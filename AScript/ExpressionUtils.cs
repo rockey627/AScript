@@ -84,6 +84,28 @@ namespace AScript
 			return ((dynamic)v1) - ((dynamic)v2);
 		}
 
+		public static object Add(object v1, int v2)
+		{
+			if (v1 == null) return v2;
+			if (v1 is int i) return i + v2;
+			if (v1 is long l) return l + v2;
+			if (v1 is double d) return d + v2;
+			if (v1 is byte b) return b + v2;
+			if (v1 is short s) return s + v2;
+			return ((dynamic)v1) + ((dynamic)v2);
+		}
+
+		public static object Subtract(object v1, int v2)
+		{
+			if (v1 == null) return -v2;
+			if (v1 is int i) return i - v2;
+			if (v1 is long l) return l - v2;
+			if (v1 is double d) return d - v2;
+			if (v1 is byte b) return b - v2;
+			if (v1 is short s) return s - v2;
+			return ((dynamic)v1) - ((dynamic)v2);
+		}
+
 		public static object Divide(object v1, object v2, bool isDouble)
 		{
 			if (isDouble)
@@ -135,6 +157,7 @@ namespace AScript
 
 		public static object BoolNot(object v1)
 		{
+			if (v1 is bool b) return !b;
 			return !((dynamic)v1);
 		}
 
@@ -207,6 +230,10 @@ namespace AScript
 		/// </summary>
 		public static object BitwiseNot(object v1)
 		{
+			if (v1 is int i) return ~i;
+			if (v1 is long l) return ~l;
+			if (v1 is byte b) return ~b;
+			if (v1 is short s) return ~s;
 			return ~((dynamic)v1);
 		}
 
@@ -215,7 +242,8 @@ namespace AScript
 		/// </summary>
 		public static object UnaryPlus(object v1)
 		{
-			return +((dynamic)v1);
+			return v1;
+			//return +((dynamic)v1);
 		}
 
 		/// <summary>
@@ -223,73 +251,12 @@ namespace AScript
 		/// </summary>
 		public static object UnaryMinus(object v1)
 		{
+			if (v1 is int i) return -i;
+			if (v1 is long l) return -l;
+			if (v1 is double d) return -d;
+			if (v1 is byte b) return -b;
+			if (v1 is short s) return -s;
 			return -((dynamic)v1);
-		}
-
-		/// <summary>
-		/// 自增/自减的快速路径
-		/// </summary>
-		/// <remarks>
-		/// 返回false表示该类型不支持快速路径，调用方应回退到dynamic。
-		/// prefix为true时结果为新值，false时结果为旧值。
-		/// 只处理int/uint/long/ulong/float/double/decimal，
-		/// byte/short/char等类型的自增语义（保持类型并回绕）由dynamic保证。
-		/// </remarks>
-		public static bool TryStep(object value, bool increment, bool prefix, out object newValue, out object result)
-		{
-			newValue = null;
-			result = null;
-			if (value == null) return false;
-			if (value is int i)
-			{
-				int n = increment ? i + 1 : i - 1;
-				newValue = n;
-				result = prefix ? (object)n : i;
-				return true;
-			}
-			if (value is long l)
-			{
-				long n = increment ? l + 1 : l - 1;
-				newValue = n;
-				result = prefix ? (object)n : l;
-				return true;
-			}
-			if (value is double d)
-			{
-				double n = increment ? d + 1 : d - 1;
-				newValue = n;
-				result = prefix ? (object)n : d;
-				return true;
-			}
-			if (value is uint ui)
-			{
-				uint n = increment ? ui + 1 : ui - 1;
-				newValue = n;
-				result = prefix ? (object)n : ui;
-				return true;
-			}
-			if (value is ulong ul)
-			{
-				ulong n = increment ? ul + 1 : ul - 1;
-				newValue = n;
-				result = prefix ? (object)n : ul;
-				return true;
-			}
-			if (value is float f)
-			{
-				float n = increment ? f + 1 : f - 1;
-				newValue = n;
-				result = prefix ? (object)n : f;
-				return true;
-			}
-			if (value is decimal m)
-			{
-				decimal n = increment ? m + 1 : m - 1;
-				newValue = n;
-				result = prefix ? (object)n : m;
-				return true;
-			}
-			return false;
 		}
 
 		public static Expression LessThan(Expression v1, Expression v2)

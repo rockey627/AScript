@@ -30,6 +30,22 @@ namespace AScript.Nodes
 			return value;
 		}
 
+		public object EvalForAssign(ScriptContext context, BuildOptions options, EvalControl control, out Type returnType, out ScriptContext ownerContext)
+		{
+			var value = context.EvalVarWithOwner(this.Name, out returnType, out ownerContext);
+			if (returnType == null && context.HasFunc(this.Name))
+			{
+				value = new ScriptFunctionObject(context, this.Name);
+				returnType = value.GetType();
+				return value;
+			}
+			if (returnType == null && (options.ThrowIfVariableNotExists ?? false))
+			{
+				throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
+			}
+			return value;
+		}
+
 		public override Expression Build(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options)
 		{
 			if (buildContext.TryGetVariableOrParameter(this.Name, out var varExpr, out _, out _, out var lastType))

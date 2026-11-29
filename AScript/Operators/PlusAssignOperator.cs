@@ -123,11 +123,11 @@ namespace AScript.Operators
 
 			if (arg0Node is VariableNode varNode)
 			{
-				var arg0 = arg0Node.Eval(e.Context, e.Options, e.Control, out var type0);
+				var arg0 = varNode.EvalForAssign(e.Context, e.Options, e.Control, out var type0, out var ownerContext);
 				var arg1 = e.Args[1].Eval(e.Context, e.Options, e.Control, out _);
 				var result = ExpressionUtils.Add(arg0, arg1);
 				e.SetResult(result, type0);
-				e.Context.SetTempVar(varNode.Name, e.Result, true);
+				(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
 				return;
 			}
 

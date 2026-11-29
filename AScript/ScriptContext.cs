@@ -870,26 +870,44 @@ namespace AScript
 
 		public object EvalVar(string name, out Type type, out int modifier)
 		{
-			var context = GetOwnerContext(name, out var value, out type, out modifier, true);
-			if (context == null)
-			{
-				// 从语言上下文中搜索
-				value = EvalVarFromLangs(name, out type, out modifier);
-			}
-			if (type == null) return value;
-			if (value == null && type.IsValueType)
-			{
-				// 值类型的变量未赋值，则取该变量时初始化
-				value = ScriptUtils.GetDefaultValue(type);
-				//(context ?? this)._TempVariables[name] = value;
-			}
-			return value;
+			//var context = GetOwnerContext(name, out var value, out type, out modifier, true);
+			//if (context == null)
+			//{
+			//	// 从语言上下文中搜索
+			//	value = EvalVarFromLangs(name, out type, out modifier);
+			//}
+			//if (type == null) return value;
+			//if (value == null && type.IsValueType)
+			//{
+			//	// 值类型的变量未赋值，则取该变量时初始化
+			//	value = ScriptUtils.GetDefaultValue(type);
+			//}
+			//return value;
+			return EvalVarWithOwner(name, out type, out modifier, out _);
 		}
 
 		public override object EvalVar(string name, out Type type)
 		{
-			var context = GetOwnerContext(name, out var value, out type, true);
-			if (context == null)
+			//var context = GetOwnerContext(name, out var value, out type, true);
+			//if (context == null)
+			//{
+			//	// 从语言上下文中搜索
+			//	value = EvalVarFromLangs(name, out type);
+			//}
+			//if (type == null) return value;
+			//if (value == null && type.IsValueType)
+			//{
+			//	// 值类型的变量未赋值，则取该变量时初始化
+			//	value = ScriptUtils.GetDefaultValue(type);
+			//}
+			//return value;
+			return EvalVarWithOwner(name, out type, out _);
+		}
+
+		public object EvalVarWithOwner(string name, out Type type, out ScriptContext ownerContext)
+		{
+			ownerContext = GetOwnerContext(name, out var value, out type, true);
+			if (ownerContext == null)
 			{
 				// 从语言上下文中搜索
 				value = EvalVarFromLangs(name, out type);
@@ -899,7 +917,23 @@ namespace AScript
 			{
 				// 值类型的变量未赋值，则取该变量时初始化
 				value = ScriptUtils.GetDefaultValue(type);
-				//(context ?? this)._TempVariables[name] = value;
+			}
+			return value;
+		}
+
+		public object EvalVarWithOwner(string name, out Type type, out int modifier, out ScriptContext ownerContext)
+		{
+			ownerContext = GetOwnerContext(name, out var value, out type, out modifier, true);
+			if (ownerContext == null)
+			{
+				// 从语言上下文中搜索
+				value = EvalVarFromLangs(name, out type, out modifier);
+			}
+			if (type == null) return value;
+			if (value == null && type.IsValueType)
+			{
+				// 值类型的变量未赋值，则取该变量时初始化
+				value = ScriptUtils.GetDefaultValue(type);
 			}
 			return value;
 		}

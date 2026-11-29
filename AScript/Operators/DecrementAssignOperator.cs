@@ -65,26 +65,21 @@ namespace AScript.Operators
 			var arg0Node = e.Args[0];
 			if (arg0Node is VariableNode varNode)
 			{
-				var arg0 = varNode.Eval(e.Context, e.Options, e.Control, out var type0);
+				var arg0 = varNode.EvalForAssign(e.Context, e.Options, e.Control, out var type0, out var ownerContext);
 				if (ScriptUtils.IsNumberType(type0))
 				{
-					if (ExpressionUtils.TryStep(arg0, false, e.IsPrefix, out var newValue, out var result))
+					//dynamic d = arg0;
+					object v = ExpressionUtils.Subtract(arg0, 1);
+					(ownerContext ?? e.Context).SetTempVar(varNode.Name, v, false);
+					if (e.IsPrefix)
 					{
-						e.SetResult(result);
-						e.Context.SetTempVar(varNode.Name, newValue, true);
+						//e.SetResult(--d);
+						e.SetResult(v);
 					}
 					else
 					{
-						dynamic d = arg0;
-						if (e.IsPrefix)
-						{
-							e.SetResult(--d);
-						}
-						else
-						{
-							e.SetResult(d--);
-						}
-						e.Context.SetTempVar(varNode.Name, d, true);
+						//e.SetResult(d--);
+						e.SetResult(arg0);
 					}
 				}
 			}
@@ -96,21 +91,26 @@ namespace AScript.Operators
 					var opLeftValue = opNode.Left.Eval(e.Context, e.Options, e.Control, out _);
 					var value = ScriptUtils.GetAndSetValue(opLeftValue, opRightNode.Name, out var type0, (m, t, v) =>
 					{
-						if (ExpressionUtils.TryStep(v, false, e.IsPrefix, out var newValue, out var result))
-						{
-							e.SetResult(result);
-							return newValue;
-						}
-						dynamic d = v;
+						//dynamic d = v;
+						//if (e.IsPrefix)
+						//{
+						//	e.SetResult(--d);
+						//}
+						//else
+						//{
+						//	e.SetResult(d--);
+						//}
+						//return d;
+						object newValue = ExpressionUtils.Subtract(v, 1);
 						if (e.IsPrefix)
 						{
-							e.SetResult(--d);
+							e.SetResult(newValue);
 						}
 						else
 						{
-							e.SetResult(d--);
+							e.SetResult(v);
 						}
-						return d;
+						return newValue;
 					});
 					return;
 				}
