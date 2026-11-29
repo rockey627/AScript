@@ -127,7 +127,7 @@ namespace AScript
 		//	{
 		//		if (_ThreadSafely)
 		//		{
-		//			lock (this)
+		//			lock (_lockObj)
 		//			{
 		//				if (_TempVariables == null)
 		//				{
@@ -148,7 +148,7 @@ namespace AScript
 		//	{
 		//		if (_ThreadSafely)
 		//		{
-		//			lock (this)
+		//			lock (_lockObj)
 		//			{
 		//				if (_TempVariableTypes == null)
 		//				{
@@ -169,7 +169,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_TempFunctions == null)
 						{
@@ -190,7 +190,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_CustomFunctions == null)
 						{
@@ -2894,15 +2894,15 @@ namespace AScript
 					handler.Build(analyzer, e);
 					if (e.IsHandled) return;
 				}
-				var tokenHandlers = context._TokenHandlers;
-				if (tokenHandlers != null)
-				{
-					for (int i = 0; i < tokenHandlers.Count; i++)
-					{
-						tokenHandlers[i].Build(analyzer, e);
-						if (e.IsHandled) return;
-					}
-				}
+				//var tokenHandlers = context._TokenHandlers;
+				//if (tokenHandlers != null)
+				//{
+				//	for (int i = 0; i < tokenHandlers.Count; i++)
+				//	{
+				//		tokenHandlers[i].Build(analyzer, e);
+				//		if (e.IsHandled) return;
+				//	}
+				//}
 				context = context.Parent;
 			}
 
@@ -2953,23 +2953,23 @@ namespace AScript
 					}
 					if (e.IsHandled) return;
 				}
-				var tokenHandlers = context._TokenHandlers;
-				if (tokenHandlers != null)
-				{
-					for (int i = 0; i < tokenHandlers.Count; i++)
-					{
-						var handler2 = tokenHandlers[i];
-						if (handler2 is IAsyncTokenHandler asyncTokenHandler)
-						{
-							await asyncTokenHandler.BuildAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
-						}
-						else
-						{
-							handler2.Build(analyzer, e);
-						}
-						if (e.IsHandled) return;
-					}
-				}
+				//var tokenHandlers = context._TokenHandlers;
+				//if (tokenHandlers != null)
+				//{
+				//	for (int i = 0; i < tokenHandlers.Count; i++)
+				//	{
+				//		var handler2 = tokenHandlers[i];
+				//		if (handler2 is IAsyncTokenHandler asyncTokenHandler)
+				//		{
+				//			await asyncTokenHandler.BuildAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
+				//		}
+				//		else
+				//		{
+				//			handler2.Build(analyzer, e);
+				//		}
+				//		if (e.IsHandled) return;
+				//	}
+				//}
 				context = context.Parent;
 			}
 
@@ -3016,7 +3016,7 @@ namespace AScript
 			}
 			if (_ThreadSafely)
 			{
-				lock (this)
+				lock (_lockObj)
 				{
 					list.Add(d);
 				}
@@ -3083,7 +3083,7 @@ namespace AScript
 			}
 			if (_ThreadSafely)
 			{
-				lock (this)
+				lock (_lockObj)
 				{
 					list.Add(customFunction);
 				}

@@ -6,6 +6,7 @@ namespace AScript.Functions
 {
 	public class LambdaFunction : IFunctionEvaluator, IFunctionBuilder
 	{
+		private readonly object _lockObj = new object();
 		private readonly LambdaExpression _lambda;
 		private Delegate _del;
 
@@ -43,7 +44,7 @@ namespace AScript.Functions
 			{
 				if (_del == null)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_del == null) _del = _lambda.Compile();
 					}

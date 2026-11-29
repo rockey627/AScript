@@ -6,7 +6,9 @@ namespace AScript
 {
 	public class ScriptModuleCollection
 	{
-		private bool _ThreadSafely;
+		private readonly bool _ThreadSafely;
+		private readonly object _lockObj = new object();
+
 		private IDictionary<string, IScriptModule> _Modules;
 		private List<string> _Dirs;
 
@@ -26,7 +28,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_Modules == null)
 						{
@@ -47,7 +49,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_Dirs == null)
 						{
@@ -85,7 +87,7 @@ namespace AScript
 			string formatDir = new System.IO.DirectoryInfo(dir).FullName.ToLower();
 			if (_ThreadSafely)
 			{
-				lock (this)
+				lock (_lockObj)
 				{
 					_Dirs.Add(formatDir);
 				}
@@ -106,7 +108,7 @@ namespace AScript
 			string formatDir = new System.IO.DirectoryInfo(dir).FullName.ToLower();
 			if (_ThreadSafely)
 			{
-				lock (this)
+				lock (_lockObj)
 				{
 					_Dirs.Remove(formatDir);
 				}

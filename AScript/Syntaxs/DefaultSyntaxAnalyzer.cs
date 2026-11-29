@@ -82,7 +82,7 @@ namespace AScript.Syntaxs
 			["["] = 200
 		};
 
-		public event EventHandler<TokenAnalyzingArgs> TokenAnalyzing;
+		//public event EventHandler<TokenAnalyzingArgs> TokenAnalyzing;
 
 		public virtual ITreeNode Build(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, TokenReader tokenReader)
 		{
@@ -514,7 +514,7 @@ namespace AScript.Syntaxs
 					try
 					{
 						e.Ignore = ignore;
-						OnTokenAnalyzing(e);
+						//OnTokenAnalyzing(e);
 						if (!e.IsHandled)
 						{
 							e.ScriptContext.HandleToken(this, e);
@@ -877,7 +877,7 @@ namespace AScript.Syntaxs
 					try
 					{
 						e.Ignore = ignore;
-						OnTokenAnalyzing(e);
+						//OnTokenAnalyzing(e);
 						if (!e.IsHandled)
 						{
 							await e.ScriptContext.HandleTokenAsync(this, e, cancellationToken).ConfigureAwait(false);
@@ -1959,11 +1959,11 @@ namespace AScript.Syntaxs
 			return ScriptUtils.EvalNumber(num);
 		}
 
-		protected virtual void OnTokenAnalyzing(TokenAnalyzingArgs e)
-		{
-			if (e.IsHandled) return;
+		//protected virtual void OnTokenAnalyzing(TokenAnalyzingArgs e)
+		//{
+		//	if (e.IsHandled) return;
 
-			this.TokenAnalyzing?.Invoke(this, e);
-		}
+		//	this.TokenAnalyzing?.Invoke(this, e);
+		//}
 	}
 }

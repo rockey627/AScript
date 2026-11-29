@@ -12,6 +12,8 @@ namespace AScript
 		protected readonly bool _ThreadSafely;
 		private readonly bool _IgnoreCase;
 
+		protected readonly object _lockObj = new object();
+
 		/// <summary>
 		/// 是否线程安全
 		/// </summary>
@@ -35,7 +37,7 @@ namespace AScript
 		// 语句处理
 		protected IDictionary<string, ITokenHandler> _TokenHandlerDict;
 
-		protected IList<ITokenHandler> _TokenHandlers;
+		//protected IList<ITokenHandler> _TokenHandlers;
 
 		/// <summary>
 		/// 程序集
@@ -81,7 +83,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_FunctionEvaluators == null)
 						{
@@ -106,7 +108,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_TokenHandlerDict == null)
 						{
@@ -125,26 +127,26 @@ namespace AScript
 			}
 		}
 
-		private void Init_TokenHandlers()
-		{
-			if (_TokenHandlers == null)
-			{
-				if (_ThreadSafely)
-				{
-					lock (this)
-					{
-						if (_TokenHandlers == null)
-						{
-							_TokenHandlers = new List<ITokenHandler>();
-						}
-					}
-				}
-				else
-				{
-					_TokenHandlers = new List<ITokenHandler>();
-				}
-			}
-		}
+		//private void Init_TokenHandlers()
+		//{
+		//	if (_TokenHandlers == null)
+		//	{
+		//		if (_ThreadSafely)
+		//		{
+		//			lock (_lockObj)
+		//			{
+		//				if (_TokenHandlers == null)
+		//				{
+		//					_TokenHandlers = new List<ITokenHandler>();
+		//				}
+		//			}
+		//		}
+		//		else
+		//		{
+		//			_TokenHandlers = new List<ITokenHandler>();
+		//		}
+		//	}
+		//}
 
 		private void Init_Assemblies()
 		{
@@ -152,7 +154,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_Assemblies == null)
 						{
@@ -177,7 +179,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_Types == null)
 						{
@@ -202,7 +204,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_Variables == null)
 						{
@@ -227,7 +229,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_VariableTypes == null)
 						{
@@ -252,7 +254,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_VariableModifiers == null)
 						{
@@ -277,7 +279,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_Functions == null)
 						{
@@ -302,7 +304,7 @@ namespace AScript
 			{
 				if (_ThreadSafely)
 				{
-					lock (this)
+					lock (_lockObj)
 					{
 						if (_ObjectMemberEnabledDict == null)
 						{
@@ -768,11 +770,11 @@ namespace AScript
 			_TokenHandlerDict[name] = handler;
 		}
 
-		public void AddTokenHandler(ITokenHandler handler)
-		{
-			Init_TokenHandlers();
-			_TokenHandlers.Add(handler);
-		}
+		//public void AddTokenHandler(ITokenHandler handler)
+		//{
+		//	Init_TokenHandlers();
+		//	_TokenHandlers.Add(handler);
+		//}
 
 		public virtual bool HasFunc(string name)
 		{
@@ -977,7 +979,7 @@ namespace AScript
 			}
 			if (_ThreadSafely)
 			{
-				lock (this)
+				lock (_lockObj)
 				{
 					list.Add(d);
 				}

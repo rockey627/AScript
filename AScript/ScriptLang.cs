@@ -124,14 +124,14 @@ namespace AScript
 				handler.Build(analyzer, e);
 				if (e.IsHandled) return;
 			}
-			if (_TokenHandlers != null)
-			{
-				for (int i = 0; i < _TokenHandlers.Count; i++)
-				{
-					_TokenHandlers[i].Build(analyzer, e);
-					if (e.IsHandled) return;
-				}
-			}
+			//if (_TokenHandlers != null)
+			//{
+			//	for (int i = 0; i < _TokenHandlers.Count; i++)
+			//	{
+			//		_TokenHandlers[i].Build(analyzer, e);
+			//		if (e.IsHandled) return;
+			//	}
+			//}
 		}
 
 		public async Task HandleTokenAsync(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e, CancellationToken cancellationToken = default)
@@ -149,22 +149,22 @@ namespace AScript
 				}
 				if (e.IsHandled) return;
 			}
-			if (_TokenHandlers != null)
-			{
-				for (int i = 0; i < _TokenHandlers.Count; i++)
-				{
-					var handler2 = _TokenHandlers[i];
-					if (handler2 is IAsyncTokenHandler asyncTokenHandler)
-					{
-						await asyncTokenHandler.BuildAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
-					}
-					else
-					{
-						handler2.Build(analyzer, e);
-					}
-					if (e.IsHandled) return;
-				}
-			}
+			//if (_TokenHandlers != null)
+			//{
+			//	for (int i = 0; i < _TokenHandlers.Count; i++)
+			//	{
+			//		var handler2 = _TokenHandlers[i];
+			//		if (handler2 is IAsyncTokenHandler asyncTokenHandler)
+			//		{
+			//			await asyncTokenHandler.BuildAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
+			//		}
+			//		else
+			//		{
+			//			handler2.Build(analyzer, e);
+			//		}
+			//		if (e.IsHandled) return;
+			//	}
+			//}
 		}
 	}
 }
