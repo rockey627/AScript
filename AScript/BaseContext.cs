@@ -64,13 +64,36 @@ namespace AScript
 		protected IDictionary<string, List<Delegate>> _Functions;
 
 		protected IDictionary<Type, bool> _ObjectMemberEnabledDict;
+		protected ScriptModuleCollection _Modules;
 
-		public ScriptModuleCollection Modules { get; private set; }
+		public ScriptModuleCollection Modules
+		{
+			get
+			{
+				if (_Modules == null)
+				{
+					if (_ThreadSafely)
+					{
+						lock (_lockObj)
+						{
+							if (_Modules == null)
+							{
+								_Modules = new ScriptModuleCollection(_ThreadSafely);
+							}
+						}
+					}
+					else
+					{
+						_Modules = new ScriptModuleCollection(_ThreadSafely);
+					}
+				}
+				return _Modules;
+			}
+		}
 
 		protected BaseContext(bool threadSafely)
 		{
 			this._ThreadSafely = threadSafely;
-			this.Modules = new ScriptModuleCollection(threadSafely);
 		}
 		protected BaseContext(bool threadSafely, bool ignoreCase) : this(threadSafely)
 		{
@@ -331,7 +354,7 @@ namespace AScript
 
 		public virtual IScriptModule GetModule(string name)
 		{
-			return this.Modules.Get(name);
+			return this._Modules?.Get(name);
 		}
 
 		public bool TryInstallModule(string name)

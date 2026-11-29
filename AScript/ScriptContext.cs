@@ -210,9 +210,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var stream = lang.GetTokenStream(charReader);
 						if (stream != null) return stream;
@@ -238,9 +239,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var synalyzer = lang.GetSyntaxAnalyzer();
 						if (synalyzer != null) return synalyzer;
@@ -266,9 +268,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var priority = lang.GetOperatorPriority(op);
 						if (priority != null) return priority;
@@ -302,9 +305,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						return lang.IsDynamic();
 					}
@@ -332,9 +336,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						return lang.IgnoreCase;
 					}
@@ -357,29 +362,31 @@ namespace AScript
 		{
 			if (string.IsNullOrEmpty(word)) return false;
 			var context = this;
+			bool needCheckLang = true;
 			while (context != null)
 			{
 				var dict = context._TokenHandlerDict;
 				if (dict != null && dict.ContainsKey(word)) return true;
+				if (needCheckLang && context._Langs != null && context._Langs.Length > 0)
+				{
+					for (int i = 0; i < context._Langs.Length; i++)
+					{
+						if (TryGetLang(context._Langs[i], out var lang))
+						{
+							return lang.IsKeywords(word);
+						}
+					}
+					needCheckLang = false;
+				}
 				context = context.Parent;
 			}
 
-			var langs = this.Langs;
-			if (langs == null || langs.Length == 0)
+			if (needCheckLang)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
-					{
-						return lang.IsKeywords(word);
-					}
-				}
-			}
-			else
-			{
-				for (int i = 0; i < langs.Length; i++)
-				{
-					if (TryGetLang(langs[i], out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						return lang.IsKeywords(word);
 					}
@@ -399,9 +406,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						return lang.IsTrue(obj);
 					}
@@ -428,77 +436,80 @@ namespace AScript
 		public override bool? IsObjectMemberEnabled(Type objType)
 		{
 			var context = this;
+			bool needCheckLang = true;
 			while (context != null)
 			{
-				//var dict = context._ObjectMemberEnabledDict;
-				//if (dict != null && dict.TryGetValue(objType, out var enabled))
-				//{
-				//	return enabled;
-				//}
 				var enabled = context.IsObjectMemberEnabledCore(objType);
 				if (enabled.HasValue) return enabled;
+				// 
+				if (needCheckLang && context._Langs != null && context._Langs.Length > 0)
+				{
+					for (int i = 0; i < context._Langs.Length; i++)
+					{
+						if (TryGetLang(context._Langs[i], out var lang))
+						{
+							enabled = lang.IsObjectMemberEnabled(objType);
+							if (enabled.HasValue) return enabled;
+						}
+					}
+					needCheckLang = false;
+				}
 				context = context.Parent;
 			}
 
-			var langs = this.Langs;
-			if (langs == null || langs.Length == 0)
+			if (needCheckLang)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var enabled = lang.IsObjectMemberEnabled(objType);
 						if (enabled.HasValue) return enabled;
 					}
 				}
 			}
-			else
-			{
-				for (int i = 0; i < langs.Length; i++)
-				{
-					if (TryGetLang(langs[i], out var lang))
-					{
-						var enabled = lang.IsObjectMemberEnabled(objType);
-						if (enabled.HasValue) return enabled;
-					}
-				}
-			}
+
 			return null;
 		}
 
 		public override IScriptModule GetModule(string name)
 		{
 			var context = this;
+			bool needCheckLang = true;
 			while (context != null)
 			{
-				var module = context.Modules.Get(name);
+				var module = context._Modules?.Get(name);
 				if (module != null) return module;
+				if (needCheckLang && context._Langs != null && context._Langs.Length > 0)
+				{
+					for (int i = 0; i < context._Langs.Length; i++)
+					{
+						if (TryGetLang(context._Langs[i], out var lang))
+						{
+							module = lang.GetModule(name);
+							if (module != null) return module;
+						}
+					}
+					needCheckLang = false;
+				}
 				context = context.Parent;
 			}
+
 			// 从语言环境获取模块
-			var langs = this.Langs;
-			if (langs == null || langs.Length == 0)
+			if (needCheckLang)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var module = lang.GetModule(name);
 						if (module != null) return module;
 					}
 				}
 			}
-			else
-			{
-				for (int i = 0; i < langs.Length; i++)
-				{
-					if (TryGetLang(langs[i], out var lang))
-					{
-						var module = lang.GetModule(name);
-						if (module != null) return module;
-					}
-				}
-			}
+
 			return null;
 		}
 
@@ -951,9 +962,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var value = lang.EvalVar(name, out type);
 						if (type != null)
@@ -986,9 +998,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var value = lang.EvalVar(name, out type);
 						if (type != null)
@@ -1038,9 +1051,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						if (lang.TryEvalVar<T>(name, out value))
 						{
@@ -1071,9 +1085,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var item in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(item, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						if (lang.TryEvalVar<T>(name, out value))
 						{
@@ -1176,9 +1191,10 @@ namespace AScript
 				var langs = this.Langs;
 				if (langs == null || langs.Length == 0)
 				{
-					foreach (var item in Script.Langs.GetDefaults())
+					var defaultLangs = Script.Langs.GetDefaults();
+					for (int i = 0; i < defaultLangs.Count; i++)
 					{
-						if (Script.Langs.TryGetValue(item, out var lang))
+						if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 						{
 							lang.EvalFunc(functionEvalArgs);
 							if (functionEvalArgs.IsHandled)
@@ -1315,9 +1331,10 @@ namespace AScript
 				var langs = this.Langs;
 				if (langs == null || langs.Length == 0)
 				{
-					foreach (var item in Script.Langs.GetDefaults())
+					var defaultLangs = Script.Langs.GetDefaults();
+					for (int i = 0; i < defaultLangs.Count; i++)
 					{
-						if (Script.Langs.TryGetValue(item, out var lang))
+						if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 						{
 							await lang.EvalFuncAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
 							if (functionEvalArgs.IsHandled)
@@ -1799,9 +1816,10 @@ namespace AScript
 				var langs = this.Langs;
 				if (langs == null || langs.Length == 0)
 				{
-					foreach (var langName in Script.Langs.GetDefaults())
+					var defaultLangs = Script.Langs.GetDefaults();
+					for (int i = 0; i < defaultLangs.Count; i++)
 					{
-						if (Script.Langs.TryGetValue(langName, out var lang))
+						if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 						{
 							lang.BuildFunc(functionBuildArgs);
 							if (functionBuildArgs.Result != null)
@@ -1917,9 +1935,10 @@ namespace AScript
 				var langs = this.Langs;
 				if (langs == null || langs.Length == 0)
 				{
-					foreach (var langName in Script.Langs.GetDefaults())
+					var defaultLangs = Script.Langs.GetDefaults();
+					for (int i = 0; i < defaultLangs.Count; i++)
 					{
-						if (Script.Langs.TryGetValue(langName, out var lang))
+						if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 						{
 							lang.BuildFunc(functionBuildArgs);
 							if (functionBuildArgs.Result != null)
@@ -2473,9 +2492,10 @@ namespace AScript
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
 			{
-				foreach (var langName in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(langName, out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						var type = lang.EvalType(name);
 						if (type != null) return type;
@@ -2886,6 +2906,7 @@ namespace AScript
 			if (e.IsHandled) return;
 
 			var context = this;
+			bool needCheckLang = true;
 			while (context != null)
 			{
 				var tokenHandlerDict = context._TokenHandlerDict;
@@ -2903,28 +2924,27 @@ namespace AScript
 				//		if (e.IsHandled) return;
 				//	}
 				//}
+				if (needCheckLang && context._Langs != null && context._Langs.Length > 0)
+				{
+					for (int i = 0; i < context._Langs.Length; i++)
+					{
+						if (TryGetLang(context._Langs[i], out var lang))
+						{
+							lang.HandleToken(analyzer, e);
+							if (e.IsHandled) return;
+						}
+					}
+					needCheckLang = false;
+				}
 				context = context.Parent;
 			}
 
-			var langs = this.Langs;
-			if (langs == null || langs.Length == 0)
+			if (needCheckLang)
 			{
-				// 所有可兼容脚本语言
-				foreach (var langName in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(langName, out var lang))
-					{
-						lang.HandleToken(analyzer, e);
-						if (e.IsHandled) return;
-					}
-				}
-			}
-			else
-			{
-				// 指定脚本语言
-				for (int i = 0; i < langs.Length; i++)
-				{
-					if (TryGetLang(langs[i], out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						lang.HandleToken(analyzer, e);
 						if (e.IsHandled) return;
@@ -2938,6 +2958,7 @@ namespace AScript
 			if (e.IsHandled) return;
 
 			var context = this;
+			bool needCheckLang = true;
 			while (context != null)
 			{
 				var tokenHandlerDict = context._TokenHandlerDict;
@@ -2970,28 +2991,27 @@ namespace AScript
 				//		if (e.IsHandled) return;
 				//	}
 				//}
+				if (needCheckLang && context._Langs != null && context._Langs.Length > 0)
+				{
+					for (int i = 0; i < context._Langs.Length; i++)
+					{
+						if (TryGetLang(context._Langs[i], out var lang))
+						{
+							await lang.HandleTokenAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
+							if (e.IsHandled) return;
+						}
+					}
+					needCheckLang = false;
+				}
 				context = context.Parent;
 			}
 
-			var langs = this.Langs;
-			if (langs == null || langs.Length == 0)
+			if (needCheckLang)
 			{
-				// 所有可兼容脚本语言
-				foreach (var langName in Script.Langs.GetDefaults())
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
 				{
-					if (Script.Langs.TryGetValue(langName, out var lang))
-					{
-						await lang.HandleTokenAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
-						if (e.IsHandled) return;
-					}
-				}
-			}
-			else
-			{
-				// 指定脚本语言
-				for (int i = 0; i < langs.Length; i++)
-				{
-					if (TryGetLang(langs[i], out var lang))
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
 						await lang.HandleTokenAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
 						if (e.IsHandled) return;
