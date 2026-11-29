@@ -982,6 +982,29 @@ namespace MyTest.Model
 		}
 
 		[TestMethod]
+		public void Test16_include02_2()
+		{
+			// include：包含模板文件，在宿主模板中渲染，可以访问宿主模板的变量
+			var tpl = @"@{ var title = ""Hello""; }@{output.Write('hi');include('template_include_01.txt')output.Write('ok')}end";
+			var template = new Template(tpl);
+			var result = template.Render(null);
+			Console.WriteLine(result);
+			Assert.AreEqual("hi[Hello]okend", result);
+		}
+
+		[TestMethod]
+		public void Test16_include02_2_CompileAll()
+		{
+			// include：包含模板文件，在宿主模板中渲染，可以访问宿主模板的变量
+			var tpl = @"@{ var title = ""Hello""; }@{output.Write('hi');include('template_include_01.txt')output.Write('ok')}end";
+			var template = new Template(tpl);
+			template.Options.CompileMode = ECompileMode.All;
+			var result = template.Render(null);
+			Console.WriteLine(result);
+			Assert.AreEqual("hi[Hello]okend", result);
+		}
+
+		[TestMethod]
 		public void Test16_include02()
 		{
 			// include：包含模板文件，在宿主模板中渲染，可以访问宿主模板的变量
@@ -1132,6 +1155,26 @@ B";
 			var result = template.Render(null);
 			Console.WriteLine(result);
 			Assert.AreEqual("beginend[Hello]", result);
+		}
+
+		[TestMethod]
+		public void Test17_include_nested_file()
+		{
+			// 嵌套 include，宿主模板中 include 之后的内容不能丢失
+			var template = new Template(new FileInfo("template_include_nested_host.txt"));
+			var result = template.Render(null);
+			Console.WriteLine(result);
+			Assert.AreEqual("A\nC\nB\n", result);
+		}
+
+		[TestMethod]
+		public async Task Test17_include_nested_file_Async()
+		{
+			// 嵌套 include，宿主模板中 include 之后的内容不能丢失
+			var template = new Template(new FileInfo("template_include_nested_host.txt"));
+			var result = await template.RenderAsync(null);
+			Console.WriteLine(result);
+			Assert.AreEqual("A\nC\nB\n", result);
 		}
 
 		[TestMethod]

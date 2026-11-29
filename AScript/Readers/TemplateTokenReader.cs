@@ -391,6 +391,12 @@ namespace AScript.Readers
 			}
 			if (!c.HasValue)
 			{
+				if (_includeStack.Count > 0)
+				{
+					// 包含的模板文件读取完毕，恢复宿主字符流
+					RestoreHostStream();
+					return null;
+				}
 				// 模板结束
 				_state = ETemplateState.End;
 				return null;
@@ -1156,6 +1162,12 @@ namespace AScript.Readers
 			}
 			if (!c.HasValue)
 			{
+				if (_includeStack.Count > 0)
+				{
+					// 包含的模板文件读取完毕，恢复宿主字符流
+					RestoreHostStream();
+					return null;
+				}
 				// 模板结束
 				_state = ETemplateState.End;
 				return null;
