@@ -50,7 +50,7 @@ namespace AScript.TokenHandlers
 			var oldScriptLangs = e.ScriptContext.Langs;
 			var oldTokenStream = e.TokenReader.TokenStream;
 			var langs = e.ScriptContext.Langs = langList.ToArray();
-			e.TokenReader.TokenStream = e.ScriptContext.GetTokenStream(e.TokenReader.CharReader) ?? oldTokenStream;
+			e.TokenReader.TokenStream = e.ScriptContext.GetTokenStream(charReader) ?? oldTokenStream;
 			var analyzer2 = (DefaultSyntaxAnalyzer)(e.ScriptContext.GetSyntaxAnalyzer() ?? analyzer);
 			ITreeNode body;
 			try
@@ -83,12 +83,6 @@ namespace AScript.TokenHandlers
 					throw new Exceptions.ScriptAnalyzingException($"invalid {e.CurrentToken} '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 				}
 				langList.Add(token.Value.Value);
-				//token = e.TokenReader.Read();
-				//if (!token.HasValue) break;
-				//if (token.Value.Type == ETokenType.String || token.Value.Value != ",")
-				//{
-				//	break;
-				//}
 				var c = await charReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 				if (!c.HasValue) return;
 				if (c.Value == ',')
@@ -96,16 +90,8 @@ namespace AScript.TokenHandlers
 					token = await e.TokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 					continue;
 				}
-				//if (!DefaultTokenStream.SpaceChars.Contains(c.Value))
-				//{
-				//	throw new Exceptions.ScriptAnalyzingException($"invalid {e.CurrentToken} '{c.Value}' at ({charReader.CurrentLine},{charReader.CurrentColumn})");
-				//}
 				break;
 			}
-			//if (token.HasValue)
-			//{
-			//	e.TokenReader.Push(token.Value);
-			//}
 			var oldScriptLangs = e.ScriptContext.Langs;
 			var oldTokenStream = e.TokenReader.TokenStream;
 			var langs = e.ScriptContext.Langs = langList.ToArray();
