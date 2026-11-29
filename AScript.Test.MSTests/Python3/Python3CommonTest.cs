@@ -55,7 +55,50 @@ list3=list1 + list2
 		}
 
 		[TestMethod]
-		public void Test26_2()
+		public async Task Test26_2_CompileAll()
+		{
+			var s = @"
+// 默认csharp语言
+int mult(int a, int b) => a*b;
+// 嵌入python3语言
+@lang python3
+def sum(a,b):
+	return a+b
+@end
+int m = 10;
+int n = 20;
+mult(m, n) + sum(m, n);
+";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			var result = await script.EvalAsync(s);
+			Console.WriteLine(result.Value);
+			Assert.AreEqual(230, result.Value);
+		}
+
+		[TestMethod]
+		public async Task Test26_2()
+		{
+			var s = @"
+// 默认csharp语言
+int mult(int a, int b) => a*b;
+// 嵌入python3语言
+@lang python3
+def sum(a,b):
+	return a+b
+@end
+int m = 10;
+int n = 20;
+mult(m, n) + sum(m, n);
+";
+			var script = new Script();
+			var result = await script.EvalAsync(s);
+			Console.WriteLine(result.Value);
+			Assert.AreEqual(230, result.Value);
+		}
+
+		[TestMethod]
+		public void Test26_CompileAll()
 		{
 			var s = @"
 // 默认csharp语言
