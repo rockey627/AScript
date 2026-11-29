@@ -814,7 +814,8 @@ namespace AScript.Readers
 				_lineHasText = false;
 				_lineHasOutput = false;
 			}
-			else if (!char.IsWhiteSpace(c))
+			//else if (!char.IsWhiteSpace(c))
+			else if (!IsWhiteSpace(c))
 			{
 				_lineHasText = true;
 			}
