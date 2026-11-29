@@ -258,6 +258,7 @@ namespace AScript.Readers
 				{
 					if (_buffer.Length > 0)
 					{
+						_reader.Push(c.Value);
 						break;
 					}
 					c = await _reader.ReadAsync(cancellationToken).ConfigureAwait(false);
