@@ -18,7 +18,7 @@ namespace AScript.Readers
 	/// <para>@ 开头为脚本行，整行记号原样透传</para>
 	/// <para>其他为文本，转换为 output.Write('文本')</para>
 	/// <para>每次只读取一个记号，通过状态记录当前解析进度</para>
-	/// <para>include('文件') 出现在脚本中时，切换字符流到指定的模板文件，读取完毕后恢复宿主字符流</para>
+	/// <para>include('文件') 出现在脚本中时，只替换字符读取器中的字符流到指定的模板文件，读取完毕后恢复宿主字符流</para>
 	/// </summary>
 	public class TemplateTokenReader : TokenReader
 	{
@@ -45,8 +45,12 @@ namespace AScript.Readers
 		/// </summary>
 		private sealed class IncludeFrame
 		{
-			/// <summary>宿主记号流</summary>
-			public ITokenStream Stream { get; set; }
+			/// <summary>宿主字符流</summary>
+			public ICharStream Stream { get; set; }
+			/// <summary>宿主行号</summary>
+			public int Line { get; set; }
+			/// <summary>宿主列号</summary>
+			public int Column { get; set; }
 			/// <summary>宿主状态</summary>
 			public ETemplateState State { get; set; }
 			/// <summary>宿主大括号深度</summary>
@@ -679,7 +683,9 @@ namespace AScript.Readers
 			// 保存宿主信息
 			_includeStack.Push(new IncludeFrame
 			{
-				Stream = this.TokenStream,
+				Stream = this.CharReader.Stream,
+				Line = this.CharReader.CurrentLine,
+				Column = this.CharReader.CurrentColumn,
 				State = _state,
 				BraceDepth = _braceDepth,
 				BlockEnd = _blockEnd,
@@ -689,8 +695,8 @@ namespace AScript.Readers
 				BaseDirectory = this.BaseDirectory,
 				LastToken = _lastToken,
 			});
-			var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.Read);
-			this.TokenStream = new DefaultTokenStream(new StreamCharStream(stream, true));
+			// 只替换字符流，记号流和字符读取器继续复用
+			this.CharReader.ChangeStream(new StreamCharStream(file.OpenRead(), true), 1, 0);
 			this.BaseDirectory = file.DirectoryName;
 			_state = ETemplateState.Text;
 		}
@@ -702,7 +708,9 @@ namespace AScript.Readers
 		{
 			if (_includeStack.Count == 0) return;
 			var frame = _includeStack.Pop();
-			this.TokenStream = frame.Stream;
+			// 包含文件的字符流不再使用，释放资源
+			var includeStream = this.CharReader.ChangeStream(frame.Stream, frame.Line, frame.Column);
+			(includeStream as IDisposable)?.Dispose();
 			this.BaseDirectory = frame.BaseDirectory;
 			_state = frame.State;
 			_braceDepth = frame.BraceDepth;

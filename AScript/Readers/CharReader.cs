@@ -10,8 +10,9 @@ namespace AScript.Readers
 	{
 		private readonly Stack<char> _peekStack = new Stack<char>();
 
-		private readonly ICharStream _stream;
 		private readonly bool _autoDisposeStream;
+
+		private ICharStream _stream;
 
 		public int CurrentLine { get; private set; } = 1;
 		public int CurrentColumn { get; private set; }
@@ -21,6 +22,15 @@ namespace AScript.Readers
 		{
 			_stream = stream;
 			_autoDisposeStream = autoDisposeStream;
+		}
+
+		public ICharStream ChangeStream(ICharStream stream, int currentLine, int currentColumn)
+		{
+			var old = _stream;
+			_stream = stream;
+			this.CurrentLine = currentLine;
+			this.CurrentColumn = currentColumn;
+			return old;
 		}
 
 		/// <summary>

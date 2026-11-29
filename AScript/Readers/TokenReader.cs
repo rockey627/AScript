@@ -11,7 +11,7 @@ namespace AScript.Readers
 
 		private readonly bool _autoDisposeStream;
 
-		public ITokenStream TokenStream { get; internal set; }
+		public ITokenStream TokenStream { get; set; }
 		public CharReader CharReader => (this.TokenStream as DefaultTokenStream).CharReader;
 
 		public TokenReader(ITokenStream stream, bool autoDisposeStream)
