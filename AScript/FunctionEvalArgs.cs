@@ -52,6 +52,11 @@ namespace AScript
 		/// </summary>
 		public Type ResultType { get; private set; }
 
+		/// <summary>
+		/// 当前执行的函数
+		/// </summary>
+		public IFunctionEvaluator Function { get; set; }
+
 		//public FunctionEvalArgs(ScriptContext context, BuildOptions options, EvalControl control, string name, IList<ITreeNode> args)
 		//	: this(context, options, control, name, false, args)
 		//{
@@ -188,6 +193,7 @@ namespace AScript
 			e.ArgValues = null;
 			e.ArgTypes = null;
 			e.IsHandled = false;
+			e.Function = null;
 			if (_pool.Count < 10)
 			{
 				_pool.Enqueue(e);

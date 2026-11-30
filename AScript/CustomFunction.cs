@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace AScript
 {
-	public class CustomFunction
+	public class CustomFunction : IFunctionEvaluator, IAsyncFunctionEvaluator
 	{
 		public string[] ArgNames { get; private set; }
 		public Type[] ArgTypes { get; set; }

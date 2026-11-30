@@ -15,6 +15,8 @@ namespace AScript.Nodes
 		private ITreeNode _Left;
 		private ITreeNode _Right;
 
+		private IFunctionEvaluator _Function;
+
 		public string Name { get; set; }
 		public int Priority { get; set; }
 		public int DataCount { get; set; }
@@ -108,13 +110,26 @@ namespace AScript.Nodes
 			else
 			{
 				var args = GetArgs(context);
+				var functionEvalArgs = FunctionEvalArgs.Create(context, options, control, this.Name, IsPrefix(), args);
 				try
 				{
-					return context.EvalFunc(options, control, this.Name, IsPrefix(), args, out returnType);
+					if (_Function != null)
+					{
+						_Function.Eval(functionEvalArgs);
+						returnType = functionEvalArgs.ResultType;
+						return functionEvalArgs.Result;
+					}
+					else
+					{
+						var result = context.EvalFunc(functionEvalArgs, out returnType);
+						_Function = functionEvalArgs.Function;
+						return result;
+					}
 				}
 				finally
 				{
 					ReturnArray(args);
+					FunctionEvalArgs.Return(functionEvalArgs);
 				}
 			}
 		}
@@ -220,6 +235,7 @@ namespace AScript.Nodes
 			_Left = null;
 			_Right = null;
 			Prefix = null;
+			_Function = null;
 		}
 
 		private static ITreeNode[] CreateArray(int count)
