@@ -9,12 +9,12 @@ namespace AScript.Test.Consoles.Benchmarks
 	[MemoryDiagnoser]
 	public class ExpressionTest08_For
 	{
-		private static readonly string s_z = "int a=0; for(int i=0;i<1000;i=i+1){a=a+i;};a";
+		private static readonly string s_z = "int a=0; for(int i=0;i<10000;i++){a+=i;};a";
 		private static readonly int r;
 
 		static ExpressionTest08_For()
 		{
-			int a = 0; for (int i = 0; i < 1000; i = i + 1) { a = a + i; }
+			int a = 0; for (int i = 0; i < 10000; i++) { a += i; }
 			r = a;
 		}
 
@@ -30,7 +30,7 @@ namespace AScript.Test.Consoles.Benchmarks
 		}
 
 		[Benchmark]
-		public void AScript2_NoCache()
+		public void AScript2_Compile()
 		{
 			var script = new AScript.Script();
 			var result = (int)script.Eval(s_z, ECompileMode.All);
@@ -40,40 +40,40 @@ namespace AScript.Test.Consoles.Benchmarks
 			}
 		}
 
-		[Benchmark]
-		public void AScript2_NoCache2()
-		{
-			var script = new AScript.Script();
-			script.Options.RewriteVariables = false;
-			var result = (int)script.Eval(s_z, ECompileMode.All);
-			if (result != r)
-			{
-				throw new Exception("result error");
-			}
-		}
+		//[Benchmark]
+		//public void AScript2_Compile2()
+		//{
+		//	var script = new AScript.Script();
+		//	script.Options.RewriteVariables = false;
+		//	var result = (int)script.Eval(s_z, ECompileMode.All);
+		//	if (result != r)
+		//	{
+		//		throw new Exception("result error");
+		//	}
+		//}
 
-		[Benchmark]
-		public void AScript3_UseCache()
-		{
-			var script = new AScript.Script();
-			var result = (int)script.Eval(s_z, -1);
-			if (result != r)
-			{
-				throw new Exception("result error");
-			}
-		}
+		//[Benchmark]
+		//public void AScript3_UseCache()
+		//{
+		//	var script = new AScript.Script();
+		//	var result = (int)script.Eval(s_z, -1);
+		//	if (result != r)
+		//	{
+		//		throw new Exception("result error");
+		//	}
+		//}
 
-		[Benchmark]
-		public void AScript3_UseCache2()
-		{
-			var script = new AScript.Script();
-			script.Options.RewriteVariables = false;
-			var result = (int)script.Eval(s_z, -1);
-			if (result != r)
-			{
-				throw new Exception("result error");
-			}
-		}
+		//[Benchmark]
+		//public void AScript3_UseCache2()
+		//{
+		//	var script = new AScript.Script();
+		//	script.Options.RewriteVariables = false;
+		//	var result = (int)script.Eval(s_z, -1);
+		//	if (result != r)
+		//	{
+		//		throw new Exception("result error");
+		//	}
+		//}
 
 		//[Benchmark]
 		//public void Emit()
