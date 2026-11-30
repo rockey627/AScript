@@ -158,13 +158,32 @@ namespace AScript.Nodes
 			else
 			{
 				var args = GetArgs(context);
+				var functionEvalArgs = FunctionEvalArgs.Create(context, options, control, this.Name, IsPrefix(), args);
 				try
 				{
-					return await context.EvalFuncAsync(options, control, this.Name, IsPrefix(), args, cancellationToken).ConfigureAwait(false);
+					if (_Function != null)
+					{
+						if (_Function is IAsyncFunctionEvaluator afe)
+						{
+							await afe.EvalAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
+						}
+						else
+						{
+							_Function.Eval(functionEvalArgs);
+						}
+						return new EvalResult(functionEvalArgs.Result, functionEvalArgs.ResultType);
+					}
+					else
+					{
+						var result = await context.EvalFuncAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
+						_Function = functionEvalArgs.Function;
+						return result;
+					}
 				}
 				finally
 				{
 					ReturnArray(args);
+					FunctionEvalArgs.Return(functionEvalArgs);
 				}
 			}
 		}

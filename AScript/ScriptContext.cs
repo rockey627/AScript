@@ -1287,140 +1287,139 @@ namespace AScript
 			var functionEvalArgs = FunctionEvalArgs.Create(this, options, control, name, isPrefix, args);
 			try
 			{
-				var context = this;
-				while (context != null)
-				{
-					// 事件
-					context.OnFunctionEval(functionEvalArgs);
-					if (functionEvalArgs.IsHandled)
-					{
-						var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-						return new EvalResult(functionEvalArgs.Result, returnType);
-					}
-					// 自定义函数
-					await EvalFuncAsync(functionEvalArgs, context._CustomFunctions, cancellationToken).ConfigureAwait(false);
-					if (functionEvalArgs.IsHandled)
-					{
-						var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-						return new EvalResult(functionEvalArgs.Result, returnType);
-					}
-					// 临时函数
-					await EvalFuncAsync(functionEvalArgs, context._TempFunctions, cancellationToken).ConfigureAwait(false);
-					if (functionEvalArgs.IsHandled)
-					{
-						var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-						return new EvalResult(functionEvalArgs.Result, returnType);
-					}
-					// 全局函数
-					await EvalFuncAsync(functionEvalArgs, context._Functions, cancellationToken).ConfigureAwait(false);
-					if (functionEvalArgs.IsHandled)
-					{
-						var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-						return new EvalResult(functionEvalArgs.Result, returnType);
-					}
-					// 
-					await EvalFuncAsync(functionEvalArgs, context._FunctionEvaluators, cancellationToken).ConfigureAwait(false);
-					if (functionEvalArgs.IsHandled)
-					{
-						var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-						return new EvalResult(functionEvalArgs.Result, returnType);
-					}
-					context = context.Parent;
-				}
-				// 脚本语言环境
-				var langs = this.Langs;
-				if (langs == null || langs.Length == 0)
-				{
-					var defaultLangs = Script.Langs.GetDefaults();
-					for (int i = 0; i < defaultLangs.Count; i++)
-					{
-						if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
-						{
-							await lang.EvalFuncAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
-							if (functionEvalArgs.IsHandled)
-							{
-								var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-								return new EvalResult(functionEvalArgs.Result, returnType);
-							}
-						}
-					}
-				}
-				else
-				{
-					foreach (var langName in langs)
-					{
-						if (TryGetLang(langName, out var lang))
-						{
-							await lang.EvalFuncAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
-							if (functionEvalArgs.IsHandled)
-							{
-								var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
-								return new EvalResult(functionEvalArgs.Result, returnType);
-							}
-						}
-					}
-				}
-			}
-			catch (Exception ex)
-			{
-				FunctionEvalArgs.Return(functionEvalArgs);
-				throw;
-			}
-			try
-			{
-				// 获取Delegate变量
-				var ownerContext = GetOwnerContext(name, out var value, out _, false);
-				if (ownerContext == null)
-				{
-					value = EvalVarFromLangs(name, out _);
-				}
-				functionEvalArgs.EvalArgs();
-				if (value is Delegate del)
-				{
-					var returnType = del.Method.ReturnType;
-					//var result = del.DynamicInvoke(functionEvalArgs.ArgValues);
-					var result = ScriptUtils.DynamicInvoke(this, del, functionEvalArgs.ArgValues, functionEvalArgs.ArgTypes);
-					return new EvalResult(result, returnType);
-				}
-				if (value is CustomFunctionObject customFunctionObject)
-				{
-					var returnType = customFunctionObject.Function.ReturnType;
-					var result = customFunctionObject.DynamicInvoke(functionEvalArgs.ArgValues);
-					return new EvalResult(result, returnType);
-				}
-				if (value is ScriptFunctionObject sfo)
-				{
-					var result = sfo.DynamicInvoke(functionEvalArgs.ArgValues);
-					return new EvalResult(result, result?.GetType() ?? typeof(object));
-				}
-				// dynamic对象
-				if (functionEvalArgs.ArgValues != null && functionEvalArgs.ArgValues.Length > 0)
-				{
-					var arg0 = functionEvalArgs.ArgValues[0];
-					if (arg0 is DynamicObject dynamicObject)
-					{
-						var dynamicArgs = new object[functionEvalArgs.ArgValues.Length - 1];
-						Array.Copy(functionEvalArgs.ArgValues, 1, dynamicArgs, 0, dynamicArgs.Length);
-						if (ScriptUtils.TryInvokeDynamicObject(dynamicObject, name, dynamicArgs, out var dynamicValue))
-						{
-							var returnType = dynamicValue?.GetType() ?? typeof(object);
-							return new EvalResult(dynamicValue, returnType);
-						}
-					}
-				}
-				// 抛出未知函数异常
-				var types = functionEvalArgs.ArgTypes;
-				//// 判断前置/后置运算符或者函数调用
-				//string funcName = isPrefix || args.Length > 1 || !DefaultAnalyzer.OperatorPriorities.ContainsKey(name) ?
-				//	$"{name}({string.Join(",", types.Select(a => (a ?? typeof(object)).FullName))})" :
-				//	$"({string.Join(",", types.Select(a => (a ?? typeof(object)).FullName))}){name}";
-				string funcName = types == null || types.Length == 0 ? $"{name}()" : $"{name}({string.Join(",", types.Select(a => (a ?? typeof(object)).FullName))})";
-				throw new Exceptions.ScriptRuntimeException($"unknown function: {funcName}");
+				return await EvalFuncAsync(functionEvalArgs, cancellationToken);
 			}
 			finally
 			{
 				FunctionEvalArgs.Return(functionEvalArgs);
 			}
+		}
+
+		public async Task<EvalResult> EvalFuncAsync(FunctionEvalArgs functionEvalArgs, CancellationToken cancellationToken = default)
+		{
+			var context = this;
+			while (context != null)
+			{
+				// 事件
+				context.OnFunctionEval(functionEvalArgs);
+				if (functionEvalArgs.IsHandled)
+				{
+					var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+					return new EvalResult(functionEvalArgs.Result, returnType);
+				}
+				// 自定义函数
+				await EvalFuncAsync(functionEvalArgs, context._CustomFunctions, cancellationToken).ConfigureAwait(false);
+				if (functionEvalArgs.IsHandled)
+				{
+					var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+					return new EvalResult(functionEvalArgs.Result, returnType);
+				}
+				// 临时函数
+				await EvalFuncAsync(functionEvalArgs, context._TempFunctions, cancellationToken).ConfigureAwait(false);
+				if (functionEvalArgs.IsHandled)
+				{
+					var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+					return new EvalResult(functionEvalArgs.Result, returnType);
+				}
+				// 全局函数
+				await EvalFuncAsync(functionEvalArgs, context._Functions, cancellationToken).ConfigureAwait(false);
+				if (functionEvalArgs.IsHandled)
+				{
+					var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+					return new EvalResult(functionEvalArgs.Result, returnType);
+				}
+				// 
+				await EvalFuncAsync(functionEvalArgs, context._FunctionEvaluators, cancellationToken).ConfigureAwait(false);
+				if (functionEvalArgs.IsHandled)
+				{
+					var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+					return new EvalResult(functionEvalArgs.Result, returnType);
+				}
+				context = context.Parent;
+			}
+			// 脚本语言环境
+			var langs = this.Langs;
+			if (langs == null || langs.Length == 0)
+			{
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
+				{
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
+					{
+						await lang.EvalFuncAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
+						if (functionEvalArgs.IsHandled)
+						{
+							var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+							return new EvalResult(functionEvalArgs.Result, returnType);
+						}
+					}
+				}
+			}
+			else
+			{
+				foreach (var langName in langs)
+				{
+					if (TryGetLang(langName, out var lang))
+					{
+						await lang.EvalFuncAsync(functionEvalArgs, cancellationToken).ConfigureAwait(false);
+						if (functionEvalArgs.IsHandled)
+						{
+							var returnType = functionEvalArgs.ResultType ?? functionEvalArgs.Result?.GetType() ?? typeof(object);
+							return new EvalResult(functionEvalArgs.Result, returnType);
+						}
+					}
+				}
+			}
+			// 获取Delegate变量
+			var ownerContext = GetOwnerContext(functionEvalArgs.Name, out var value, out _, false);
+			if (ownerContext == null)
+			{
+				value = EvalVarFromLangs(functionEvalArgs.Name, out _);
+			}
+			functionEvalArgs.EvalArgs();
+			if (value is Delegate del)
+			{
+				var returnType = del.Method.ReturnType;
+				//var result = del.DynamicInvoke(functionEvalArgs.ArgValues);
+				var result = ScriptUtils.DynamicInvoke(this, del, functionEvalArgs.ArgValues, functionEvalArgs.ArgTypes);
+				functionEvalArgs.Function = new NonGenericFunction(del.Method, del.Target);
+				return new EvalResult(result, returnType);
+			}
+			if (value is CustomFunctionObject customFunctionObject)
+			{
+				var returnType = customFunctionObject.Function.ReturnType;
+				var result = customFunctionObject.DynamicInvoke(functionEvalArgs.ArgValues);
+				functionEvalArgs.Function = customFunctionObject.Function;
+				return new EvalResult(result, returnType);
+			}
+			if (value is ScriptFunctionObject sfo)
+			{
+				var result = sfo.DynamicInvoke(functionEvalArgs.ArgValues);
+				return new EvalResult(result, result?.GetType() ?? typeof(object));
+			}
+			// dynamic对象
+			if (functionEvalArgs.ArgValues != null && functionEvalArgs.ArgValues.Length > 0)
+			{
+				var arg0 = functionEvalArgs.ArgValues[0];
+				if (arg0 is DynamicObject dynamicObject)
+				{
+					var dynamicArgs = new object[functionEvalArgs.ArgValues.Length - 1];
+					Array.Copy(functionEvalArgs.ArgValues, 1, dynamicArgs, 0, dynamicArgs.Length);
+					if (ScriptUtils.TryInvokeDynamicObject(dynamicObject, functionEvalArgs.Name, dynamicArgs, out var dynamicValue))
+					{
+						var returnType = dynamicValue?.GetType() ?? typeof(object);
+						return new EvalResult(dynamicValue, returnType);
+					}
+				}
+			}
+			// 抛出未知函数异常
+			var types = functionEvalArgs.ArgTypes;
+			//// 判断前置/后置运算符或者函数调用
+			//string funcName = isPrefix || args.Length > 1 || !DefaultAnalyzer.OperatorPriorities.ContainsKey(name) ?
+			//	$"{name}({string.Join(",", types.Select(a => (a ?? typeof(object)).FullName))})" :
+			//	$"({string.Join(",", types.Select(a => (a ?? typeof(object)).FullName))}){name}";
+			string funcName = types == null || types.Length == 0 ? $"{functionEvalArgs.Name}()" : $"{functionEvalArgs.Name}({string.Join(",", types.Select(a => (a ?? typeof(object)).FullName))})";
+			throw new Exceptions.ScriptRuntimeException($"unknown function: {funcName}");
 		}
 
 		protected static void EvalFunc(FunctionEvalArgs e, IDictionary<string, List<CustomFunction>> functions)
@@ -1458,6 +1457,7 @@ namespace AScript
 			}
 
 			await d.EvalAsync(e, cancellationToken).ConfigureAwait(false);
+			if (e.IsHandled) e.Function = d;
 		}
 
 		internal static void EvalFunc(FunctionEvalArgs e, IDictionary<string, List<Delegate>> functions)
@@ -1674,6 +1674,7 @@ namespace AScript
 			}
 			var result = ScriptUtils.DynamicInvoke(e.Context, d, argValues, argTypes, useScriptContext, hasClosure);
 			e.SetResult(result, returnType);
+			e.Function = new NonGenericFunction(d.Method, d.Target);
 		}
 
 		/// <summary>
@@ -2424,7 +2425,11 @@ namespace AScript
 				{
 					item.Eval(e);
 				}
-				if (e.IsHandled) return;
+				if (e.IsHandled)
+				{
+					e.Function = item;
+					return;
+				}
 			}
 
 			if (paramsFunc is IAsyncFunctionEvaluator paramAsyncFunctionEvaluator)
@@ -2435,6 +2440,7 @@ namespace AScript
 			{
 				paramsFunc?.Eval(e);
 			}
+			if (e.IsHandled) e.Function = paramsFunc;
 		}
 
 		public static void BuildFunc(FunctionBuildArgs e, IDictionary<string, IList<IFunctionEvaluator>> functionEvaluators)
