@@ -40,10 +40,10 @@ namespace AScript.Lang.Python3.Operators
 		{
 			if (e.Args.Count == 2 && e.Args[0] is VariableNode varNode)
 			{
-				double arg0 = Convert.ToDouble(e.Args[0].Eval(e.Context, e.Options, e.Control, out _));
+				double arg0 = Convert.ToDouble(varNode.EvalForAssign(e.Context, e.Options, e.Control, out _, out var ownerContext));
 				double arg1 = Convert.ToDouble(e.Args[1].Eval(e.Context, e.Options, e.Control, out _));
 				e.SetResult(arg0 / arg1);
-				e.Context.SetTempVar(varNode.Name, e.Result, true);
+				(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
 			}
 		}
 	}
