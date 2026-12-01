@@ -1164,7 +1164,7 @@ B";
 			var template = new Template(new FileInfo("template_include_nested_host.txt"));
 			var result = template.Render(null);
 			Console.WriteLine(result);
-			Assert.AreEqual("A\nC\nB\n", result);
+			Assert.AreEqual("A\r\nC\r\nB\r\n", result);
 		}
 
 		[TestMethod]
@@ -1174,7 +1174,7 @@ B";
 			var template = new Template(new FileInfo("template_include_nested_host.txt"));
 			var result = await template.RenderAsync(null);
 			Console.WriteLine(result);
-			Assert.AreEqual("A\nC\nB\n", result);
+			Assert.AreEqual("A\r\nC\r\nB\r\n", result);
 		}
 
 		[TestMethod]

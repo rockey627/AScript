@@ -578,8 +578,10 @@ values ('1001','tom',20),('1002','san',25),('1003','tony',18),('1004','tim',25)"
 				var result = lua.DoStringAsync("return 10 + 5").Result[0].Read<long>();
 				Console.WriteLine(result);
 
-				var result2 = lua.DoStringAsync("local a = 10 a='hello' return a").Result[0].Read<string>();
+				lua.Environment["b"] = 20;
+				var result2 = lua.DoStringAsync("local a = 10 b=30 a='hello' return a").Result[0].Read<string>();
 				Console.WriteLine(result2);
+				Console.WriteLine("b=" + lua.Environment["b"]); // 30
 
 				// 需要手动添加setmetatable函数
 				lua.Environment["setmetatable"] = new LuaFunction(async (context, cancellationToken) =>
@@ -1088,8 +1090,8 @@ exec2(26)
 			//BenchmarkRunner.Run<Benchmarks.LuaTest.LuaTest07_for>(config);
 
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01>(config);
-			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Compile>(config);
-			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
+			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Compile>(config);
+			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Cache>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03>(config);

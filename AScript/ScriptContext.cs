@@ -865,6 +865,136 @@ namespace AScript
 			return null;
 		}
 
+		//public override void SetVar(string name, object value, Type valueType)
+		//{
+		//	base.SetVar(name, value, valueType);
+		//	if (this._TempVariables != null && this._TempVariables.ContainsKey(name))
+		//	{
+		//		// 覆盖临时变量值
+		//		this._TempVariables[name] = value;
+		//		SetTempVarType(name, value, valueType);
+		//	}
+		//}
+
+		//private void SetTempVarType(string name, object value, Type type)
+		//{
+		//	if (value != null && type == value.GetType())
+		//	{
+		//		type = null;
+		//	}
+		//	if (type == null)
+		//	{
+		//		this._TempVariableTypes?.Remove(name);
+		//	}
+		//	else
+		//	{
+		//		Init_TempVariableTypes();
+		//		this._TempVariableTypes[name] = type;
+		//	}
+		//}
+
+		//public override void RemoveVar(string name)
+		//{
+		//	base.RemoveVar(name);
+		//	this._TempVariables?.Remove(name);
+		//	this._TempVariableTypes?.Remove(name);
+		//}
+
+		//public void RemoveTempVar(string name)
+		//{
+		//	this._TempVariables?.Remove(name);
+		//	this._TempVariableTypes?.Remove(name);
+		//}
+
+		public void SetTempVar(string name, object value, bool searchContext)
+		{
+			SetTempVar(name, value, null, searchContext);
+		}
+
+		public void SetTempVar<T>(string name, T value, bool searchContext)
+		{
+			SetTempVar(name, value, typeof(T), searchContext);
+		}
+
+		public void SetTempVar(string name, object value, Type valueType, bool searchContext)
+		{
+			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
+			Modifiers.ThrowIfReadOnly(name, context.GetVarModifier(name));
+			context.SetVar(name, value, valueType);
+			//context.Init_TempVariables();
+			//context._TempVariables[name] = value;
+			//context.SetTempVarType(name, value, valueType);
+		}
+
+		public void SetTempConst(string name, object value, Type valueType, bool searchContext)
+		{
+			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
+			context.SetVar(name, value, valueType);
+			//context.Init_TempVariables();
+			//context._TempVariables[name] = value;
+			//context.SetTempVarType(name, value, valueType);
+			context.SetVarModifier(name, Modifiers.CONST);
+		}
+
+		public void SetTempConst(string name, object value, bool searchContext)
+		{
+			SetTempConst(name, value, null, searchContext);
+		}
+
+		public void SetTempConst<T>(string name, T value, bool searchContext)
+		{
+			SetTempConst(name, value, typeof(T), searchContext);
+		}
+
+		public void SetTempReadonly(string name, object value, Type valueType, bool searchContext)
+		{
+			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
+			context.SetVar(name, value, valueType);
+			//context.Init_TempVariables();
+			//context._TempVariables[name] = value;
+			//context.SetTempVarType(name, value, valueType);
+			context.SetVarModifier(name, Modifiers.READONLY);
+		}
+
+		public void SetTempReadonly(string name, object value, bool searchContext)
+		{
+			SetTempReadonly(name, value, null, searchContext);
+		}
+
+		public void SetTempReadonly<T>(string name, T value, bool searchContext)
+		{
+			SetTempReadonly(name, value, typeof(T), searchContext);
+		}
+
+		/// <summary>
+		/// 获取变量的声明类型
+		/// </summary>
+		/// <param name="name">变量名</param>
+		/// <returns>变量的声明类型，如果不存在则返回 null</returns>
+		public Type GetVarType(string name)
+		{
+			//// 先检查临时变量
+			//if (_TempVariableTypes != null && _TempVariableTypes.TryGetValue(name, out var type))
+			//{
+			//	return type;
+			//}
+			//// 检查普通变量
+			//if (_VariableTypes != null && _VariableTypes.TryGetValue(name, out type))
+			//{
+			//	return type;
+			//}
+			//// 检查父上下文
+			//return Parent?.GetVarType(name);
+
+			var context = GetOwnerContext(name, out _, out var type, true);
+			if (context == null)
+			{
+				// 从语言上下文中搜索
+				EvalVarFromLangs(name, out type);
+			}
+			return type;
+		}
+
 		public object EvalVar(string name, bool searchParent)
 		{
 			return EvalVar(name, out _, searchParent);
@@ -2782,136 +2912,6 @@ namespace AScript
 			//if (del is Action<T1, T2, T3, T4, T5> act) return act;
 			//return (a1, a2, a3, a4, a5) => del.DynamicInvoke(a1, a2, a3, a4, a5);
 			//return (Action<T1, T2, T3, T4, T5>)GetFunc(name, typeof(T1), typeof(T2), typeof(T3), typeof(T4), typeof(T5));
-		}
-
-		//public override void SetVar(string name, object value, Type valueType)
-		//{
-		//	base.SetVar(name, value, valueType);
-		//	if (this._TempVariables != null && this._TempVariables.ContainsKey(name))
-		//	{
-		//		// 覆盖临时变量值
-		//		this._TempVariables[name] = value;
-		//		SetTempVarType(name, value, valueType);
-		//	}
-		//}
-
-		//private void SetTempVarType(string name, object value, Type type)
-		//{
-		//	if (value != null && type == value.GetType())
-		//	{
-		//		type = null;
-		//	}
-		//	if (type == null)
-		//	{
-		//		this._TempVariableTypes?.Remove(name);
-		//	}
-		//	else
-		//	{
-		//		Init_TempVariableTypes();
-		//		this._TempVariableTypes[name] = type;
-		//	}
-		//}
-
-		//public override void RemoveVar(string name)
-		//{
-		//	base.RemoveVar(name);
-		//	this._TempVariables?.Remove(name);
-		//	this._TempVariableTypes?.Remove(name);
-		//}
-
-		//public void RemoveTempVar(string name)
-		//{
-		//	this._TempVariables?.Remove(name);
-		//	this._TempVariableTypes?.Remove(name);
-		//}
-
-		public void SetTempVar(string name, object value, bool searchContext)
-		{
-			SetTempVar(name, value, null, searchContext);
-		}
-
-		public void SetTempVar<T>(string name, T value, bool searchContext)
-		{
-			SetTempVar(name, value, typeof(T), searchContext);
-		}
-
-		public void SetTempVar(string name, object value, Type valueType, bool searchContext)
-		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			Modifiers.ThrowIfReadOnly(name, context.GetVarModifier(name));
-			context.SetVar(name, value, valueType);
-			//context.Init_TempVariables();
-			//context._TempVariables[name] = value;
-			//context.SetTempVarType(name, value, valueType);
-		}
-
-		public void SetTempConst(string name, object value, Type valueType, bool searchContext)
-		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			context.SetVar(name, value, valueType);
-			//context.Init_TempVariables();
-			//context._TempVariables[name] = value;
-			//context.SetTempVarType(name, value, valueType);
-			context.SetVarModifier(name, Modifiers.CONST);
-		}
-
-		public void SetTempConst(string name, object value, bool searchContext)
-		{
-			SetTempConst(name, value, null, searchContext);
-		}
-
-		public void SetTempConst<T>(string name, T value, bool searchContext)
-		{
-			SetTempConst(name, value, typeof(T), searchContext);
-		}
-
-		public void SetTempReadonly(string name, object value, Type valueType, bool searchContext)
-		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			context.SetVar(name, value, valueType);
-			//context.Init_TempVariables();
-			//context._TempVariables[name] = value;
-			//context.SetTempVarType(name, value, valueType);
-			context.SetVarModifier(name, Modifiers.READONLY);
-		}
-
-		public void SetTempReadonly(string name, object value, bool searchContext)
-		{
-			SetTempReadonly(name, value, null, searchContext);
-		}
-
-		public void SetTempReadonly<T>(string name, T value, bool searchContext)
-		{
-			SetTempReadonly(name, value, typeof(T), searchContext);
-		}
-
-		/// <summary>
-		/// 获取变量的声明类型
-		/// </summary>
-		/// <param name="name">变量名</param>
-		/// <returns>变量的声明类型，如果不存在则返回 null</returns>
-		public Type GetVarType(string name)
-		{
-			//// 先检查临时变量
-			//if (_TempVariableTypes != null && _TempVariableTypes.TryGetValue(name, out var type))
-			//{
-			//	return type;
-			//}
-			//// 检查普通变量
-			//if (_VariableTypes != null && _VariableTypes.TryGetValue(name, out type))
-			//{
-			//	return type;
-			//}
-			//// 检查父上下文
-			//return Parent?.GetVarType(name);
-
-			var context = GetOwnerContext(name, out _, out var type, true);
-			if (context == null)
-			{
-				// 从语言上下文中搜索
-				EvalVarFromLangs(name, out type);
-			}
-			return type;
 		}
 
 		public void HandleToken(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
