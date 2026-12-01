@@ -67,11 +67,11 @@ namespace AScript.Functions
 
 			if (arg0Node is VariableNode varNode)
 			{
-				object arg0 = arg0Node.Eval(e.Context, e.Options, e.Control, out _);
+				object arg0 = varNode.EvalForAssign(e.Context, e.Options, e.Control, out _,out var ownerContext);
 				object arg1 = e.Args[1].Eval(e.Context, e.Options, e.Control, out _);
 				string result = string.Concat(arg0, arg1);
 				e.SetResult(result, typeof(string));
-				e.Context.SetTempVar(varNode.Name, e.Result, true);
+				(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
 				return;
 			}
 
