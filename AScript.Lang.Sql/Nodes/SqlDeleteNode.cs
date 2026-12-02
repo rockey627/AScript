@@ -151,6 +151,5 @@ namespace AScript.Lang.Sql.Nodes
 			}
 			return null;
 		}
-
 	}
 }

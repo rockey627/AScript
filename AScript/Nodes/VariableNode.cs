@@ -16,34 +16,50 @@ namespace AScript.Nodes
 
 		public override object Eval(ScriptContext context, BuildOptions options, EvalControl control, out Type returnType)
 		{
-			var value = context.EvalVar(this.Name, out returnType);
-			if (returnType == null && context.HasFunc(this.Name))
+			var v = context.GetVar(this.Name, out var typeWrapper);
+			if (v != null)
 			{
-				value = new ScriptFunctionObject(context, this.Name);
-				returnType = value.GetType();
-				return value;
+				returnType = v.Type;
+				return v.Get();
 			}
-			if (returnType == null && (options.ThrowIfVariableNotExists ?? false))
+			if (typeWrapper != null)
+			{
+				returnType = typeof(TypeWrapper);
+				return typeWrapper;
+			}
+			if (context.HasFunc(this.Name))
+			{
+				returnType = typeof(ScriptFunctionObject);
+				return new ScriptFunctionObject(context, this.Name);
+			}
+			if (options.ThrowIfVariableNotExists ?? false)
 			{
 				throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
 			}
-			return value;
+			returnType = null;
+			return null;
 		}
 
-		public object EvalForAssign(ScriptContext context, BuildOptions options, EvalControl control, out Type returnType, out ScriptContext ownerContext)
+		public Variable EvalForAssign(ScriptContext context, BuildOptions options, EvalControl control)
 		{
-			var value = context.EvalVarWithOwner(this.Name, out returnType, out ownerContext);
-			if (returnType == null && context.HasFunc(this.Name))
-			{
-				value = new ScriptFunctionObject(context, this.Name);
-				returnType = value.GetType();
-				return value;
-			}
-			if (returnType == null && (options.ThrowIfVariableNotExists ?? false))
+			var v1 = context.GetVar(this.Name);
+			if (v1 == null)
 			{
 				throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
 			}
-			return value;
+			return v1;
+			//var value = context.EvalVarWithOwner(this.Name, out returnType, out ownerContext);
+			//if (returnType == null && context.HasFunc(this.Name))
+			//{
+			//	value = new ScriptFunctionObject(context, this.Name);
+			//	returnType = value.GetType();
+			//	return value;
+			//}
+			//if (returnType == null && (options.ThrowIfVariableNotExists ?? false))
+			//{
+			//	throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
+			//}
+			//return value;
 		}
 
 		public override Expression Build(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options)

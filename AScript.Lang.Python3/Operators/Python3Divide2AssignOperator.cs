@@ -53,20 +53,23 @@ namespace AScript.Lang.Python3.Operators
 		{
 			if (e.Args.Count == 2 && e.Args[0] is VariableNode varNode)
 			{
-				var arg0 = varNode.EvalForAssign(e.Context, e.Options, e.Control, out var type0, out var ownerContext);
+				var v0 = varNode.EvalForAssign(e.Context, e.Options, e.Control);
+				v0.ThrowIfReadOnly();
 				var arg1 = e.Args[1].Eval(e.Context, e.Options, e.Control, out var type1);
-				double r = Math.Floor(Convert.ToDouble(arg0) / Convert.ToDouble(arg1));
-				if (ScriptUtils.IsIntegerType(type0) && ScriptUtils.IsIntegerType(type1))
+				double r = Math.Floor(v0.GetDouble() / Convert.ToDouble(arg1));
+				if (ScriptUtils.IsIntegerType(v0.Type) && ScriptUtils.IsIntegerType(type1))
 				{
-					var maxType = ScriptUtils.GetMaxType(type0, type1);
+					var maxType = ScriptUtils.GetMaxType(v0.Type, type1);
 					var r2 = ScriptUtils.Convert(r, maxType);
-					e.SetResult(ScriptUtils.Convert(r2, type0), type0);
+					e.SetResult(ScriptUtils.Convert(r2, v0.Type), v0.Type);
+					v0.Set(e.Result, e.ResultType);
 				}
 				else
 				{
 					e.SetResult(r);
+					v0.Set(r);
 				}
-				(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
+				//(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
 			}
 		}
 	}

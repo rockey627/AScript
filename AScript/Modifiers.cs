@@ -5,6 +5,10 @@ namespace AScript
 	public class Modifiers
 	{
 		/// <summary>
+		/// 无修饰符
+		/// </summary>
+		public const int NONE = 0;
+		/// <summary>
 		/// 只读
 		/// </summary>
 		public const int READONLY = 1;

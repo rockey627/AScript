@@ -63,8 +63,9 @@ namespace AScript.Operators
 			var arg0Node = e.Args[0];
 			if (arg0Node is VariableNode varNode)
 			{
-				var arg0 = varNode.EvalForAssign(e.Context, e.Options, e.Control, out var type0, out var ownerContext);
-				if (ScriptUtils.IsNumberType(type0))
+				var v0 = varNode.EvalForAssign(e.Context, e.Options, e.Control);
+				v0.ThrowIfReadOnly();
+				if (ScriptUtils.IsNumberType(v0.Type))
 				{
 					//dynamic d = arg0;
 					//if (e.IsPrefix)
@@ -76,8 +77,10 @@ namespace AScript.Operators
 					//	e.SetResult(d++);
 					//}
 					//e.Context.SetTempVar(varNode.Name, d, true);
+					var arg0 = v0.Get();
 					var v = ExpressionUtils.Add(arg0, 1);
-					(ownerContext ?? e.Context).SetTempVar(varNode.Name, v, false);
+					//(ownerContext ?? e.Context).SetTempVar(varNode.Name, v, false);
+					v0.Set(v, v0.Type);
 					if (e.IsPrefix)
 					{
 						e.SetResult(v);

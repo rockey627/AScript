@@ -37,9 +37,11 @@ namespace AScript.Operators
 			var arg0Node = e.Args[0];
 			if (arg0Node is VariableNode varNode)
 			{
-				var arg0 = varNode.EvalForAssign(e.Context, e.Options, e.Control, out var type0, out var ownerContext);
-				e.SetResult(arg0 ?? e.Args[1].Eval(e.Context, e.Options, e.Control, out _), type0);
-				(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
+				var v0 = varNode.EvalForAssign(e.Context, e.Options, e.Control);
+				v0.ThrowIfReadOnly();
+				e.SetResult(v0.Get() ?? e.Args[1].Eval(e.Context, e.Options, e.Control, out _), v0.Type);
+				//(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
+				v0.Set(e.Result, e.ResultType);
 			}
 			else if (arg0Node is OperatorNode opNode && opNode.Name == "." && opNode.Right is VariableNode opRightNode)
 			{

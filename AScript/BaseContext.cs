@@ -50,20 +50,13 @@ namespace AScript
 		/// <summary>
 		/// 全局变量
 		/// </summary>
-		protected IDictionary<string, object> _Variables;
-		/// <summary>
-		/// 全局变量类型
-		/// </summary>
-		protected IDictionary<string, Type> _VariableTypes;
-		/// <summary>
-		/// 变量修饰符
-		/// </summary>
-		protected IDictionary<string, int> _VariableModifiers;
+		protected IDictionary<string, Variable> _Variables;
 
 		// 支持函数重载
 		protected IDictionary<string, List<Delegate>> _Functions;
 
 		protected IDictionary<Type, bool> _ObjectMemberEnabledDict;
+
 		protected ScriptModuleCollection _Modules;
 
 		public ScriptModuleCollection Modules
@@ -232,66 +225,16 @@ namespace AScript
 						if (_Variables == null)
 						{
 							_Variables = _IgnoreCase ?
-								new ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase) :
-								new ConcurrentDictionary<string, object>();
+								new ConcurrentDictionary<string, Variable>(StringComparer.OrdinalIgnoreCase) :
+								new ConcurrentDictionary<string, Variable>();
 						}
 					}
 				}
 				else
 				{
 					_Variables = _IgnoreCase ?
-						new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) :
-						new Dictionary<string, object>();
-				}
-			}
-		}
-
-		private void Init_VariableTypes()
-		{
-			if (_VariableTypes == null)
-			{
-				if (_ThreadSafely)
-				{
-					lock (_lockObj)
-					{
-						if (_VariableTypes == null)
-						{
-							_VariableTypes = _IgnoreCase ?
-								new ConcurrentDictionary<string, Type>(StringComparer.OrdinalIgnoreCase) :
-								new ConcurrentDictionary<string, Type>();
-						}
-					}
-				}
-				else
-				{
-					_VariableTypes = _IgnoreCase ?
-						new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase) :
-						new Dictionary<string, Type>();
-				}
-			}
-		}
-
-		private void Init_VariableModifiers()
-		{
-			if (_VariableModifiers == null)
-			{
-				if (_ThreadSafely)
-				{
-					lock (_lockObj)
-					{
-						if (_VariableModifiers == null)
-						{
-							_VariableModifiers = _IgnoreCase ?
-								new ConcurrentDictionary<string, int>(StringComparer.OrdinalIgnoreCase) :
-								new ConcurrentDictionary<string, int>();
-						}
-					}
-				}
-				else
-				{
-					_VariableModifiers = _IgnoreCase ?
-						new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase) :
-						new Dictionary<string, int>();
+						new Dictionary<string, Variable>(StringComparer.OrdinalIgnoreCase) :
+						new Dictionary<string, Variable>();
 				}
 			}
 		}
@@ -488,7 +431,6 @@ namespace AScript
 			this._Assemblies?.Clear();
 			this._Types?.Clear();
 			this._Variables?.Clear();
-			this._VariableTypes?.Clear();
 			this._Functions?.Clear();
 			this._ObjectMemberEnabledDict?.Clear();
 			this.Modules.Clear();
@@ -572,14 +514,24 @@ namespace AScript
 			this._Assemblies?.Remove(name);
 		}
 
-		/// <summary>
-		/// 设置变量
-		/// </summary>
-		/// <param name="name"></param>
-		/// <param name="value"></param>
-		public void SetVar(string name, object value)
+		public Variable SetVar(string name, object value)
 		{
-			SetVar(name, value, null);
+			return SetVar(name, value, null, 0, false);
+		}
+
+		public Variable SetVar(string name, object value, Type valueType)
+		{
+			return SetVar(name, value, valueType, 0, false);
+		}
+
+		public Variable SetVar(string name, object value, Type valueType, int modifier)
+		{
+			return SetVar(name, value, valueType, modifier, false);
+		}
+
+		public Variable SetVar(string name, object value, Type valueType, bool throwIfReadOnly)
+		{
+			return SetVar(name, value, valueType, 0, throwIfReadOnly);
 		}
 
 		/// <summary>
@@ -588,29 +540,36 @@ namespace AScript
 		/// <param name="name"></param>
 		/// <param name="value"></param>
 		/// <param name="valueType"></param>
-		public virtual void SetVar(string name, object value, Type valueType)
+		/// <param name="modifier"></param>
+		/// <param name="throwIfReadOnly"></param>
+		public Variable SetVar(string name, object value, Type valueType, int modifier, bool throwIfReadOnly)
 		{
 			Init_Variables();
-			this._Variables[name] = value;
-			this._VariableModifiers?.Remove(name);
-			SetVarType(name, value, valueType);
-		}
-
-		private void SetVarType(string name, object value, Type type)
-		{
-			//if (type != null && value != null && type == value.GetType())
-			//{
-			//	type = null;
-			//}
-			if (type == null)
+			if (this._Variables.TryGetValue(name, out var variable))
 			{
-				this._VariableTypes?.Remove(name);
+				variable.Set(value, valueType, throwIfReadOnly);
+				variable.SetModifier(modifier);
 			}
 			else
 			{
-				Init_VariableTypes();
-				this._VariableTypes[name] = type;
+				this._Variables[name] = variable = new Variable(name, value, valueType, modifier);
 			}
+			return variable;
+		}
+
+		public Variable SetVar<T>(string name, T value)
+		{
+			return SetVar<T>(name, value, 0, false);
+		}
+
+		public Variable SetVar<T>(string name, T value, int modifier)
+		{
+			return SetVar<T>(name, value, modifier, false);
+		}
+
+		public Variable SetVar<T>(string name, T value, bool throwIfReadOnly)
+		{
+			return SetVar<T>(name, value, 0, throwIfReadOnly);
 		}
 
 		/// <summary>
@@ -619,10 +578,21 @@ namespace AScript
 		/// <typeparam name="T"></typeparam>
 		/// <param name="name"></param>
 		/// <param name="value"></param>
-		public void SetVar<T>(string name, T value)
+		/// <param name="modifier"></param>
+		/// <param name="throwIfReadOnly"></param>
+		public Variable SetVar<T>(string name, T value, int modifier, bool throwIfReadOnly)
 		{
-			var type = typeof(T);
-			SetVar(name, value, type.IsValueType || value != null ? null : type);
+			Init_Variables();
+			if (this._Variables.TryGetValue(name, out var variable))
+			{
+				variable.Set(value, throwIfReadOnly);
+				variable.SetModifier(modifier);
+			}
+			else
+			{
+				this._Variables[name] = variable = new Variable(name).Set(value).SetModifier(modifier);
+			}
+			return variable;
 		}
 
 		/// <summary>
@@ -632,7 +602,7 @@ namespace AScript
 		/// <param name="value"></param>
 		public void SetConst(string name, object value)
 		{
-			SetConst(name, value, null);
+			SetVar(name, value, null, Modifiers.CONST);
 		}
 
 		/// <summary>
@@ -643,8 +613,7 @@ namespace AScript
 		/// <param name="valueType"></param>
 		public void SetConst(string name, object value, Type valueType)
 		{
-			SetVar(name, value, valueType);
-			SetVarModifier(name, Modifiers.CONST);
+			SetVar(name, value, valueType, Modifiers.CONST);
 		}
 
 		/// <summary>
@@ -655,7 +624,7 @@ namespace AScript
 		/// <param name="value"></param>
 		public void SetConst<T>(string name, T value)
 		{
-			SetConst(name, value, typeof(T));
+			SetVar(name, value, Modifiers.CONST);
 		}
 
 		/// <summary>
@@ -665,7 +634,7 @@ namespace AScript
 		/// <param name="value"></param>
 		public void SetReadonly(string name, object value)
 		{
-			SetReadonly(name, value, null);
+			SetVar(name, value, null, Modifiers.READONLY);
 		}
 
 		/// <summary>
@@ -676,8 +645,7 @@ namespace AScript
 		/// <param name="valueType"></param>
 		public void SetReadonly(string name, object value, Type valueType)
 		{
-			SetVar(name, value, valueType);
-			SetVarModifier(name, Modifiers.READONLY);
+			SetVar(name, value, valueType, Modifiers.READONLY);
 		}
 
 		/// <summary>
@@ -688,42 +656,42 @@ namespace AScript
 		/// <param name="value"></param>
 		public void SetReadonly<T>(string name, T value)
 		{
-			SetReadonly(name, value, typeof(T));
-		}
-
-		/// <summary>
-		/// 设置变量修饰符
-		/// </summary>
-		/// <param name="name"></param>
-		/// <param name="modifier"></param>
-		protected void SetVarModifier(string name, int modifier)
-		{
-			Init_VariableModifiers();
-			this._VariableModifiers[name] = modifier;
-		}
-
-		/// <summary>
-		/// 获取变量修饰符
-		/// </summary>
-		/// <param name="name"></param>
-		/// <returns></returns>
-		public int GetVarModifier(string name)
-		{
-			var modifiers = this._VariableModifiers;
-			if (modifiers == null) return 0;
-			modifiers.TryGetValue(name, out var modifier);
-			return modifier;
+			SetVar(name, value, Modifiers.READONLY);
 		}
 
 		/// <summary>
 		/// 删除变量
 		/// </summary>
 		/// <param name="name"></param>
-		public virtual void RemoveVar(string name)
+		public void RemoveVar(string name)
 		{
 			this._Variables?.Remove(name);
-			this._VariableTypes?.Remove(name);
-			this._VariableModifiers?.Remove(name);
+		}
+
+		public virtual Variable GetVar(string name)
+		{
+			if (_Variables != null && _Variables.TryGetValue(name, out var v))
+			{
+				return v;
+			}
+			return null;
+		}
+
+		public virtual Variable GetVar(string name, out TypeWrapper typeWrapper)
+		{
+			if (_Variables != null && _Variables.TryGetValue(name, out var v))
+			{
+				typeWrapper = null;
+				return v;
+			}
+			// 没有变量，则查找类型
+			if (_Types != null && _Types.TryGetValue(name, out var type))
+			{
+				typeWrapper = new TypeWrapper(name, type);
+				return null;
+			}
+			typeWrapper = null;
+			return null;
 		}
 
 		public object EvalVar(string name)
@@ -735,15 +703,11 @@ namespace AScript
 		{
 			if (_Variables != null && _Variables.TryGetValue(name, out var v))
 			{
-				if (_VariableTypes == null || !_VariableTypes.TryGetValue(name, out type))
-				{
-					type = v?.GetType() ?? typeof(object);
-				}
-				return v;
+				type = v.Type;
+				return v.Get();
 			}
 			// 没有变量，则查找类
-			var mytype = EvalType(name);
-			if (mytype != null)
+			if (_Types != null && _Types.TryGetValue(name, out var mytype))
 			{
 				type = typeof(TypeWrapper);
 				return new TypeWrapper(name, mytype);
@@ -771,7 +735,7 @@ namespace AScript
 			var variables = _Variables;
 			if (variables != null && variables.TryGetValue(name, out var v))
 			{
-				value = (T)v;
+				value = v.Get<T>();
 				return true;
 			}
 			value = default;

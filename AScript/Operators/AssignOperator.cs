@@ -125,7 +125,7 @@ namespace AScript.Operators
 				}
 				else
 				{
-					declaredType = e.Context.GetVarType(varName);
+					declaredType = e.Context.GetVar(varName)?.Type;
 				}
 
 				if (e.Options?.Dynamic ?? e.Context.IsDynamicLang() ?? false)

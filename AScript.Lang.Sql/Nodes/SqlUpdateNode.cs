@@ -277,7 +277,7 @@ namespace AScript.Lang.Sql.Nodes
 				{
 					//value = p.GetValue(this.Item);
 					//return true;
-					return ()=> p.GetValue(this.Item);
+					return () => p.GetValue(this.Item);
 				}
 				//value = null;
 				//return false;

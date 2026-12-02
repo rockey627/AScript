@@ -1036,7 +1036,7 @@ exec2(26)
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest06_Func>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest06_Func2>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest07_Type>(config);
-			//BenchmarkRunner.Run<Benchmarks.ExpressionTest08_For>(config);
+			BenchmarkRunner.Run<Benchmarks.ExpressionTest08_For>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest09_if>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest10>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest11>(config);
@@ -1091,7 +1091,7 @@ exec2(26)
 
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Compile>(config);
-			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
+			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Cache>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03>(config);

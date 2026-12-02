@@ -814,6 +814,7 @@ namespace AScript
 				list.Add(Expression.Label(this.ReturnLabel));
 			}
 			// 变量回写
+			bool lastSetTemp = false;
 			if (_VariablesCount > 0 && !standalone && (options?.RewriteVariables ?? true))
 			{
 				foreach (var v in _Variables.Values)
@@ -863,6 +864,7 @@ namespace AScript
 							v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
 							searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
 					}
+					lastSetTemp = true;
 				}
 			}
 			if (this.ReturnType != typeof(void) && lastExpressionIndex > -1 && list.Count - 1 > lastExpressionIndex && lastExpression.Type != typeof(void))
@@ -873,11 +875,13 @@ namespace AScript
 					if (lastExpression is ParameterExpression)
 					{
 						check = true;
+						lastSetTemp = false;
 						list.Add(ScriptUtils.Convert(lastExpression, this.ReturnType));
 					}
 					else if (lastExpression.NodeType == ExpressionType.Assign)
 					{
 						check = true;
+						lastSetTemp = false;
 						list.Add(ScriptUtils.Convert(((BinaryExpression)lastExpression).Left, this.ReturnType));
 					}
 				}
@@ -896,6 +900,7 @@ namespace AScript
 			}
 			if (this.ReturnVariableExpression != null)
 			{
+				lastSetTemp = false;
 				if (this.ReturnType != null && this.ReturnType != typeof(void) && this.ReturnType != this.ReturnVariableExpression.Type)
 				{
 					list.Add(ScriptUtils.Convert(this.ReturnVariableExpression, this.ReturnType));
@@ -912,6 +917,10 @@ namespace AScript
 				{
 					variables.Add(this.ReturnVariableExpression);
 				}
+			}
+			if (lastSetTemp && this.ReturnType == null)
+			{
+				this.ReturnType = typeof(void);
 			}
 			// 
 			if (this.ReturnType == typeof(void))

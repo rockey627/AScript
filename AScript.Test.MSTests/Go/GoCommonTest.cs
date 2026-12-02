@@ -34,8 +34,8 @@ a+b
 			var script = new Script();
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -50,8 +50,8 @@ a+b
 			script.Options.CompileMode = ECompileMode.All;
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -65,8 +65,8 @@ a+b
 			var script = new Script();
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -81,8 +81,8 @@ a+b
 			script.Options.CompileMode = ECompileMode.All;
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -95,8 +95,8 @@ a+b
 			var script = new Script();
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -110,8 +110,8 @@ a+b
 			script.Options.CompileMode = ECompileMode.All;
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -124,8 +124,8 @@ a+b
 			var script = new Script();
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -139,8 +139,8 @@ a+b
 			script.Options.CompileMode = ECompileMode.All;
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual(30, script.Eval(s));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(int), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -153,8 +153,8 @@ a+b
 			var script = new Script();
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual("hello20", script.Eval(s));
-			Assert.AreEqual(typeof(string), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(string), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -168,8 +168,8 @@ a+b
 			script.Options.CompileMode = ECompileMode.All;
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual("hello20", script.Eval(s));
-			Assert.AreEqual(typeof(string), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(string), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -182,8 +182,8 @@ a+b
 			var script = new Script();
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual("hello20", script.Eval(s));
-			Assert.AreEqual(typeof(string), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(string), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]
@@ -197,8 +197,8 @@ a+b
 			script.Options.CompileMode = ECompileMode.All;
 			script.Context.Langs = new[] { "go" };
 			Assert.AreEqual("hello20", script.Eval(s));
-			Assert.AreEqual(typeof(string), script.Context.GetVarType("a"));
-			Assert.AreEqual(typeof(int), script.Context.GetVarType("b"));
+			Assert.AreEqual(typeof(string), script.Context.GetVar("a").Type);
+			Assert.AreEqual(typeof(int), script.Context.GetVar("b").Type);
 		}
 
 		[TestMethod]

@@ -59,7 +59,7 @@ namespace AScript.Operators
 			if (a0 is VariableNode v0)
 			{
 				var addr = Pointer.CreateVariableAddress(v0.Name);
-				var type = e.Context.GetVarType(v0.Name) ?? typeof(object);
+				var type = e.Context.GetVar(v0.Name)?.Type ?? typeof(object);
 				var pointerType = typeof(Pointer<>).MakeGenericType(type);
 				e.SetResult(Activator.CreateInstance(pointerType, addr));
 				return;

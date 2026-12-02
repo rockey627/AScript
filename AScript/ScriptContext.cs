@@ -363,7 +363,7 @@ namespace AScript
 			if (string.IsNullOrEmpty(word)) return false;
 			var context = this;
 			bool needCheckLang = true;
-			while (context != null)
+			do
 			{
 				var dict = context._TokenHandlerDict;
 				if (dict != null && dict.ContainsKey(word)) return true;
@@ -379,7 +379,7 @@ namespace AScript
 					needCheckLang = false;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 
 			if (needCheckLang)
 			{
@@ -437,7 +437,7 @@ namespace AScript
 		{
 			var context = this;
 			bool needCheckLang = true;
-			while (context != null)
+			do
 			{
 				var enabled = context.IsObjectMemberEnabledCore(objType);
 				if (enabled.HasValue) return enabled;
@@ -455,7 +455,7 @@ namespace AScript
 					needCheckLang = false;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 
 			if (needCheckLang)
 			{
@@ -477,7 +477,7 @@ namespace AScript
 		{
 			var context = this;
 			bool needCheckLang = true;
-			while (context != null)
+			do
 			{
 				var module = context._Modules?.Get(name);
 				if (module != null) return module;
@@ -494,7 +494,7 @@ namespace AScript
 					needCheckLang = false;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 
 			// 从语言环境获取模块
 			if (needCheckLang)
@@ -588,6 +588,47 @@ namespace AScript
 			return null;
 		}
 
+		public ScriptContext GetOwnerContext(string variable, out Variable v)
+		{
+			var context = this;
+			do
+			{
+				var variables = context._Variables;
+				if (variables != null && variables.TryGetValue(variable, out v))
+				{
+					return context;
+				}
+				context = context.Parent;
+			} while (context != null);
+			v = null;
+			return null;
+		}
+
+		public ScriptContext GetOwnerContext(string variable, out Variable v, out TypeWrapper typeWrapper)
+		{
+			var context = this;
+			do
+			{
+				var variables = context._Variables;
+				if (variables != null && variables.TryGetValue(variable, out v))
+				{
+					typeWrapper = null;
+					return context;
+				}
+				var types = context._Types;
+				if (types != null && types.TryGetValue(variable, out var c))
+				{
+					v = null;
+					typeWrapper = new TypeWrapper(variable, c);
+					return context;
+				}
+				context = context.Parent;
+			} while (context != null);
+			v = null;
+			typeWrapper = null;
+			return null;
+		}
+
 		/// <summary>
 		/// 获取变量所在的上下文
 		/// </summary>
@@ -598,32 +639,7 @@ namespace AScript
 		/// <returns></returns>
 		public ScriptContext GetOwnerContext(string variable, out object value, out Type type, bool searchType = false)
 		{
-			var context = this;
-			do
-			{
-				var variables = context._Variables;
-				if (variables != null && variables.TryGetValue(variable, out value))
-				{
-					var variableTypes = context._VariableTypes;
-					if (variableTypes == null || !variableTypes.TryGetValue(variable, out type))
-					{
-						type = value == null ? typeof(object) : value.GetType();
-					}
-					return context;
-				}
-				var types = context._Types;
-				if (searchType && types != null && types.TryGetValue(variable, out var c))
-				{
-					type = typeof(TypeWrapper);
-					value = new TypeWrapper(variable, c);
-					return context;
-				}
-				context = context.Parent;
-			} while (context != null);
-
-			value = null;
-			type = null;
-			return null;
+			return GetOwnerContext(variable, out value, out type, out _, searchType);
 		}
 
 		/// <summary>
@@ -640,26 +656,12 @@ namespace AScript
 			var context = this;
 			do
 			{
-				//var tempVariables = context._TempVariables;
-				//if (tempVariables != null && tempVariables.TryGetValue(variable, out value))
-				//{
-				//	var tempVariableTypes = context._TempVariableTypes;
-				//	if (tempVariableTypes == null || !tempVariableTypes.TryGetValue(variable, out type))
-				//	{
-				//		type = value == null ? typeof(object) : value.GetType();
-				//	}
-				//	modifier = context.GetVarModifier(variable);
-				//	return context;
-				//}
 				var variables = context._Variables;
-				if (variables != null && variables.TryGetValue(variable, out value))
+				if (variables != null && variables.TryGetValue(variable, out var v))
 				{
-					var variableTypes = context._VariableTypes;
-					if (variableTypes == null || !variableTypes.TryGetValue(variable, out type))
-					{
-						type = value == null ? typeof(object) : value.GetType();
-					}
-					modifier = context.GetVarModifier(variable);
+					value = v.Get();
+					type = v.Type;
+					modifier = v.Modifier;
 					return context;
 				}
 				var types = context._Types;
@@ -687,26 +689,7 @@ namespace AScript
 		/// <returns></returns>
 		public ScriptContext GetOwnerContext<T>(string variable, out T value)
 		{
-			var context = this;
-			do
-			{
-				//var tempVariables = context._TempVariables;
-				//if (tempVariables != null && tempVariables.TryGetValue(variable, out var v1))
-				//{
-				//	value = (T)v1;
-				//	return context;
-				//}
-				var variables = context._Variables;
-				if (variables != null && variables.TryGetValue(variable, out var v2))
-				{
-					value = (T)v2;
-					return context;
-				}
-				context = context.Parent;
-			} while (context != null);
-
-			value = default;
-			return null;
+			return GetOwnerContext<T>(variable, out value, out _);
 		}
 
 		/// <summary>
@@ -721,18 +704,11 @@ namespace AScript
 			var context = this;
 			do
 			{
-				//var tempVariables = context._TempVariables;
-				//if (tempVariables != null && tempVariables.TryGetValue(variable, out var v1))
-				//{
-				//	value = (T)v1;
-				//	modifier = context.GetVarModifier(variable);
-				//	return context;
-				//}
 				var variables = context._Variables;
 				if (variables != null && variables.TryGetValue(variable, out var v2))
 				{
-					value = (T)v2;
-					modifier = context.GetVarModifier(variable);
+					value = v2.Get<T>();
+					modifier = v2.Modifier;
 					return context;
 				}
 				context = context.Parent;
@@ -752,7 +728,7 @@ namespace AScript
 		{
 			string eventKey = $"{name}_{delegateType.GetHashCode()}";
 			var context = this;
-			while (context != null)
+			do
 			{
 				var events = context._Events;
 				if (events != null && events.TryGetValue(eventKey, out var e))
@@ -760,7 +736,7 @@ namespace AScript
 					return e;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 			return null;
 		}
 
@@ -784,7 +760,7 @@ namespace AScript
 		{
 			string eventKey = $"{name}_{delegateType.GetHashCode()}";
 			var context = this;
-			while (context != null)
+			do
 			{
 				var events = context._Events;
 				if (events != null && events.TryGetValue(eventKey, out var e))
@@ -792,11 +768,11 @@ namespace AScript
 					return e;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 
 			var argTypes = delegateType.GetMethod("Invoke").GetParameters().Select(a => a.ParameterType).ToArray();
 			context = this;
-			while (context != null)
+			do
 			{
 				var customFunctions = context._CustomFunctions;
 				if (customFunctions != null && customFunctions.TryGetValue(name, out var list2))
@@ -861,50 +837,9 @@ namespace AScript
 					}
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 			return null;
 		}
-
-		//public override void SetVar(string name, object value, Type valueType)
-		//{
-		//	base.SetVar(name, value, valueType);
-		//	if (this._TempVariables != null && this._TempVariables.ContainsKey(name))
-		//	{
-		//		// 覆盖临时变量值
-		//		this._TempVariables[name] = value;
-		//		SetTempVarType(name, value, valueType);
-		//	}
-		//}
-
-		//private void SetTempVarType(string name, object value, Type type)
-		//{
-		//	if (value != null && type == value.GetType())
-		//	{
-		//		type = null;
-		//	}
-		//	if (type == null)
-		//	{
-		//		this._TempVariableTypes?.Remove(name);
-		//	}
-		//	else
-		//	{
-		//		Init_TempVariableTypes();
-		//		this._TempVariableTypes[name] = type;
-		//	}
-		//}
-
-		//public override void RemoveVar(string name)
-		//{
-		//	base.RemoveVar(name);
-		//	this._TempVariables?.Remove(name);
-		//	this._TempVariableTypes?.Remove(name);
-		//}
-
-		//public void RemoveTempVar(string name)
-		//{
-		//	this._TempVariables?.Remove(name);
-		//	this._TempVariableTypes?.Remove(name);
-		//}
 
 		public void SetTempVar(string name, object value, bool searchContext)
 		{
@@ -916,44 +851,33 @@ namespace AScript
 			SetTempVar(name, value, typeof(T), searchContext);
 		}
 
-		public void SetTempVar(string name, object value, Type valueType, bool searchContext)
+		public Variable SetTempVar(string name, object value, Type valueType, bool searchContext)
 		{
 			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			Modifiers.ThrowIfReadOnly(name, context.GetVarModifier(name));
-			context.SetVar(name, value, valueType);
-			//context.Init_TempVariables();
-			//context._TempVariables[name] = value;
-			//context.SetTempVarType(name, value, valueType);
+			return context.SetVar(name, value, valueType, true);
 		}
 
-		public void SetTempConst(string name, object value, Type valueType, bool searchContext)
+		public Variable SetTempConst(string name, object value, Type valueType, bool searchContext)
 		{
 			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			context.SetVar(name, value, valueType);
-			//context.Init_TempVariables();
-			//context._TempVariables[name] = value;
-			//context.SetTempVarType(name, value, valueType);
-			context.SetVarModifier(name, Modifiers.CONST);
+			return context.SetVar(name, value, valueType, Modifiers.CONST);
 		}
 
-		public void SetTempConst(string name, object value, bool searchContext)
+		public Variable SetTempConst(string name, object value, bool searchContext)
 		{
-			SetTempConst(name, value, null, searchContext);
+			return SetTempConst(name, value, null, searchContext);
 		}
 
-		public void SetTempConst<T>(string name, T value, bool searchContext)
-		{
-			SetTempConst(name, value, typeof(T), searchContext);
-		}
-
-		public void SetTempReadonly(string name, object value, Type valueType, bool searchContext)
+		public Variable SetTempConst<T>(string name, T value, bool searchContext)
 		{
 			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			context.SetVar(name, value, valueType);
-			//context.Init_TempVariables();
-			//context._TempVariables[name] = value;
-			//context.SetTempVarType(name, value, valueType);
-			context.SetVarModifier(name, Modifiers.READONLY);
+			return context.SetVar(name, value, Modifiers.CONST);
+		}
+
+		public Variable SetTempReadonly(string name, object value, Type valueType, bool searchContext)
+		{
+			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
+			return context.SetVar(name, value, valueType, Modifiers.READONLY);
 		}
 
 		public void SetTempReadonly(string name, object value, bool searchContext)
@@ -961,38 +885,33 @@ namespace AScript
 			SetTempReadonly(name, value, null, searchContext);
 		}
 
-		public void SetTempReadonly<T>(string name, T value, bool searchContext)
+		public Variable SetTempReadonly<T>(string name, T value, bool searchContext)
 		{
-			SetTempReadonly(name, value, typeof(T), searchContext);
+			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
+			return context.SetVar(name, value, Modifiers.READONLY);
 		}
 
-		/// <summary>
-		/// 获取变量的声明类型
-		/// </summary>
-		/// <param name="name">变量名</param>
-		/// <returns>变量的声明类型，如果不存在则返回 null</returns>
-		public Type GetVarType(string name)
+		public override Variable GetVar(string name)
 		{
-			//// 先检查临时变量
-			//if (_TempVariableTypes != null && _TempVariableTypes.TryGetValue(name, out var type))
-			//{
-			//	return type;
-			//}
-			//// 检查普通变量
-			//if (_VariableTypes != null && _VariableTypes.TryGetValue(name, out type))
-			//{
-			//	return type;
-			//}
-			//// 检查父上下文
-			//return Parent?.GetVarType(name);
+			GetOwnerContext(name, out var v);
+			if (v != null) return v;
+			return GetVarFromLangs(name);
+		}
 
-			var context = GetOwnerContext(name, out _, out var type, true);
-			if (context == null)
+		public override Variable GetVar(string name, out TypeWrapper typeWrapper)
+		{
+			GetOwnerContext(name, out var v, out typeWrapper);
+			if (v != null || typeWrapper != null) return v;
+			return GetVarFromLangs(name, out typeWrapper);
+		}
+
+		public Variable GetVar(string name, bool searchParent)
+		{
+			if (!searchParent)
 			{
-				// 从语言上下文中搜索
-				EvalVarFromLangs(name, out type);
+				return base.GetVar(name);
 			}
-			return type;
+			return GetVar(name);
 		}
 
 		public object EvalVar(string name, bool searchParent)
@@ -1011,37 +930,11 @@ namespace AScript
 
 		public object EvalVar(string name, out Type type, out int modifier)
 		{
-			//var context = GetOwnerContext(name, out var value, out type, out modifier, true);
-			//if (context == null)
-			//{
-			//	// 从语言上下文中搜索
-			//	value = EvalVarFromLangs(name, out type, out modifier);
-			//}
-			//if (type == null) return value;
-			//if (value == null && type.IsValueType)
-			//{
-			//	// 值类型的变量未赋值，则取该变量时初始化
-			//	value = ScriptUtils.GetDefaultValue(type);
-			//}
-			//return value;
 			return EvalVarWithOwner(name, out type, out modifier, out _);
 		}
 
 		public override object EvalVar(string name, out Type type)
 		{
-			//var context = GetOwnerContext(name, out var value, out type, true);
-			//if (context == null)
-			//{
-			//	// 从语言上下文中搜索
-			//	value = EvalVarFromLangs(name, out type);
-			//}
-			//if (type == null) return value;
-			//if (value == null && type.IsValueType)
-			//{
-			//	// 值类型的变量未赋值，则取该变量时初始化
-			//	value = ScriptUtils.GetDefaultValue(type);
-			//}
-			//return value;
 			return EvalVarWithOwner(name, out type, out _);
 		}
 
@@ -1085,6 +978,65 @@ namespace AScript
 			if (context != null) return true;
 			// 从语言上下文中搜索
 			return TryEvalVarFromLangs<T>(name, out value);
+		}
+
+		public Variable GetVarFromLangs(string name)
+		{
+			var langs = this.Langs;
+			if (langs == null || langs.Length == 0)
+			{
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
+				{
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
+					{
+						var v = lang.GetVar(name);
+						if (v != null) return v;
+					}
+				}
+			}
+			else
+			{
+				for (int i = 0; i < langs.Length; i++)
+				{
+					if (TryGetLang(langs[i], out var lang))
+					{
+						var v = lang.GetVar(name);
+						if (v != null) return v;
+					}
+				}
+			}
+			return null;
+		}
+
+		public Variable GetVarFromLangs(string name, out TypeWrapper typeWrapper)
+		{
+			var langs = this.Langs;
+			if (langs == null || langs.Length == 0)
+			{
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
+				{
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
+					{
+						var v = lang.GetVar(name, out typeWrapper);
+						if (v != null || typeWrapper != null) return v;
+					}
+				}
+			}
+			else
+			{
+				for (int i = 0; i < langs.Length; i++)
+				{
+					if (TryGetLang(langs[i], out var lang))
+					{
+						var v = lang.GetVar(name, out typeWrapper);
+						if (v != null || typeWrapper != null) return v;
+					}
+				}
+			}
+			typeWrapper = null;
+			return null;
 		}
 
 		public object EvalVarFromLangs(string name, out Type type)
@@ -1133,11 +1085,20 @@ namespace AScript
 				{
 					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
-						var value = lang.EvalVar(name, out type);
-						if (type != null)
+						var v = lang.GetVar(name);
+						if (v != null)
 						{
-							modifier = lang.GetVarModifier(name);
-							return value;
+							type = v.Type;
+							modifier = v.Modifier;
+							return v.Get();
+						}
+						// 没有变量，则查找类
+						var mytype = lang.EvalType(name);
+						if (mytype != null)
+						{
+							type = typeof(TypeWrapper);
+							modifier = 0;
+							return new TypeWrapper(name, mytype);
 						}
 					}
 				}
@@ -1148,11 +1109,20 @@ namespace AScript
 				{
 					if (TryGetLang(langs[i], out var lang))
 					{
-						var value = lang.EvalVar(name, out type);
-						if (type != null)
+						var v = lang.GetVar(name);
+						if (v != null)
 						{
-							modifier = lang.GetVarModifier(name);
-							return value;
+							type = v.Type;
+							modifier = v.Modifier;
+							return v.Get();
+						}
+						// 没有变量，则查找类
+						var mytype = lang.EvalType(name);
+						if (mytype != null)
+						{
+							type = typeof(TypeWrapper);
+							modifier = 0;
+							return new TypeWrapper(name, mytype);
 						}
 					}
 				}
@@ -1220,9 +1190,11 @@ namespace AScript
 				{
 					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
 					{
-						if (lang.TryEvalVar<T>(name, out value))
+						var v = lang.GetVar(name);
+						if (v != null)
 						{
-							modifier = lang.GetVarModifier(name);
+							value = v.Get<T>();
+							modifier = v.Modifier;
 							return true;
 						}
 					}
@@ -1234,9 +1206,11 @@ namespace AScript
 				{
 					if (TryGetLang(langs[i], out var lang))
 					{
-						if (lang.TryEvalVar<T>(name, out value))
+						var v = lang.GetVar(name);
+						if (v != null)
 						{
-							modifier = lang.GetVarModifier(name);
+							value = v.Get<T>();
+							modifier = v.Modifier;
 							return true;
 						}
 					}
@@ -1245,6 +1219,58 @@ namespace AScript
 			value = default;
 			modifier = 0;
 			return false;
+		}
+
+		public override Type EvalType(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return null;
+			if (name.EndsWith("[]"))
+			{
+				var itemType = EvalType(name.Substring(0, name.Length - 2));
+				if (itemType == null) return null;
+				return itemType.MakeArrayType();
+			}
+			var context = this;
+			do
+			{
+				var types = context._Types;
+				if (types != null && types.TryGetValue(name, out var type))
+				{
+					return type;
+				}
+				context = context.Parent;
+			} while (context != null);
+			// 
+			return EvalTypeFromLangs(name);
+		}
+
+		private Type EvalTypeFromLangs(string name)
+		{
+			var langs = this.Langs;
+			if (langs == null || langs.Length == 0)
+			{
+				var defaultLangs = Script.Langs.GetDefaults();
+				for (int i = 0; i < defaultLangs.Count; i++)
+				{
+					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
+					{
+						var type = lang.EvalType(name);
+						if (type != null) return type;
+					}
+				}
+			}
+			else
+			{
+				foreach (var langName in langs)
+				{
+					if (TryGetLang(langName, out var lang))
+					{
+						var type = lang.EvalType(name);
+						if (type != null) return type;
+					}
+				}
+			}
+			return null;
 		}
 
 		public void EvalAction(BuildOptions options, EvalControl control, string name, IList<ITreeNode> args)
@@ -1288,7 +1314,7 @@ namespace AScript
 		public object EvalFunc(FunctionEvalArgs functionEvalArgs, out Type returnType)
 		{
 			var context = this;
-			while (context != null)
+			do
 			{
 				// 事件
 				context.OnFunctionEval(functionEvalArgs);
@@ -1326,7 +1352,7 @@ namespace AScript
 					return functionEvalArgs.Result;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 			// 脚本语言环境
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
@@ -1428,7 +1454,7 @@ namespace AScript
 		public async Task<EvalResult> EvalFuncAsync(FunctionEvalArgs functionEvalArgs, CancellationToken cancellationToken = default)
 		{
 			var context = this;
-			while (context != null)
+			do
 			{
 				// 事件
 				context.OnFunctionEval(functionEvalArgs);
@@ -1466,7 +1492,7 @@ namespace AScript
 					return new EvalResult(functionEvalArgs.Result, returnType);
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 			// 脚本语言环境
 			var langs = this.Langs;
 			if (langs == null || langs.Length == 0)
@@ -1921,7 +1947,7 @@ namespace AScript
 			try
 			{
 				var context = this;
-				while (context != null)
+				do
 				{
 					// 事件
 					context.OnFunctionBuild(functionBuildArgs);
@@ -1943,7 +1969,7 @@ namespace AScript
 					}
 					// 
 					context = context.Parent;
-				}
+				} while (context != null);
 
 				// 从脚本语言环境中构建
 				var langs = this.Langs;
@@ -2040,7 +2066,7 @@ namespace AScript
 			try
 			{
 				var context = this;
-				while (context != null)
+				do
 				{
 					// 事件
 					context.OnFunctionBuild(functionBuildArgs);
@@ -2062,7 +2088,7 @@ namespace AScript
 					}
 					// 
 					context = context.Parent;
-				}
+				} while (context != null);
 
 				// 从脚本语言环境中构建
 				var langs = this.Langs;
@@ -2607,62 +2633,10 @@ namespace AScript
 			}
 		}
 
-		public override Type EvalType(string name)
-		{
-			if (string.IsNullOrEmpty(name)) return null;
-			if (name.EndsWith("[]"))
-			{
-				var itemType = EvalType(name.Substring(0, name.Length - 2));
-				if (itemType == null) return null;
-				return itemType.MakeArrayType();
-			}
-			var context = this;
-			while (context != null)
-			{
-				var types = context._Types;
-				if (types != null && types.TryGetValue(name, out var type))
-				{
-					return type;
-				}
-				context = context.Parent;
-			}
-			// 
-			return EvalTypeFromLangs(name);
-		}
-
-		private Type EvalTypeFromLangs(string name)
-		{
-			var langs = this.Langs;
-			if (langs == null || langs.Length == 0)
-			{
-				var defaultLangs = Script.Langs.GetDefaults();
-				for (int i = 0; i < defaultLangs.Count; i++)
-				{
-					if (Script.Langs.TryGetValue(defaultLangs[i], out var lang))
-					{
-						var type = lang.EvalType(name);
-						if (type != null) return type;
-					}
-				}
-			}
-			else
-			{
-				foreach (var langName in langs)
-				{
-					if (TryGetLang(langName, out var lang))
-					{
-						var type = lang.EvalType(name);
-						if (type != null) return type;
-					}
-				}
-			}
-			return null;
-		}
-
 		public override bool HasFunc(string name)
 		{
 			var context = this;
-			while (context != null)
+			do
 			{
 				var customFunctions = context._CustomFunctions;
 				if (customFunctions != null && customFunctions.ContainsKey(name)) return true;
@@ -2671,7 +2645,7 @@ namespace AScript
 				var functions = context._Functions;
 				if (functions != null && functions.ContainsKey(name)) return true;
 				context = context.Parent;
-			}
+			} while (context != null);
 			return false;
 		}
 
@@ -2758,7 +2732,7 @@ namespace AScript
 		public Delegate GetFunc(string name, IList<Type> argTypes, out bool useScriptContext, out bool hasClosure, out int paramsIndex)
 		{
 			var context = this;
-			while (context != null)
+			do
 			{
 				var customFunctions = context._CustomFunctions;
 				if (customFunctions != null && customFunctions.TryGetValue(name, out var list2))
@@ -2789,7 +2763,7 @@ namespace AScript
 					if (func != null) return func;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 			hasClosure = false;
 			useScriptContext = false;
 			paramsIndex = -1;
@@ -2920,7 +2894,7 @@ namespace AScript
 
 			var context = this;
 			bool needCheckLang = true;
-			while (context != null)
+			do
 			{
 				var tokenHandlerDict = context._TokenHandlerDict;
 				if (tokenHandlerDict != null && tokenHandlerDict.TryGetValue(e.CurrentToken.Value, out var handler))
@@ -2950,7 +2924,7 @@ namespace AScript
 					needCheckLang = false;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 
 			if (needCheckLang)
 			{
@@ -2972,7 +2946,7 @@ namespace AScript
 
 			var context = this;
 			bool needCheckLang = true;
-			while (context != null)
+			do
 			{
 				var tokenHandlerDict = context._TokenHandlerDict;
 				if (tokenHandlerDict != null && tokenHandlerDict.TryGetValue(e.CurrentToken.Value, out var handler))
@@ -3017,7 +2991,7 @@ namespace AScript
 					needCheckLang = false;
 				}
 				context = context.Parent;
-			}
+			} while (context != null);
 
 			if (needCheckLang)
 			{
