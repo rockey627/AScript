@@ -158,6 +158,91 @@ namespace AScript.Nodes
 						tempController.Continue = false;
 					}
 				}
+				else if (listResult is IList list2)
+				{
+					// 默认遍历模式（遍历值）
+					List<object> sharedList = null;
+					ScriptContext bodyContext = null;
+					for (int k = 0; k < list2.Count; k++)
+					{
+						var item = list2[k];
+						if (this.VarDefines != null)
+						{
+							// 解构列表项赋值到各个变量
+							IList itemList = null;
+							if (item is IList list)
+							{
+								itemList = list;
+							}
+							else
+							{
+								// 支持 Tuple/ValueTuple 解构
+								var itemType = item.GetType();
+								if (itemType.IsGenericType)
+								{
+									var genericType = itemType.GetGenericTypeDefinition();
+									if (genericType.Name.StartsWith("Tuple`"))
+									{
+										if (sharedList == null) sharedList = new List<object>();
+										else sharedList.Clear();
+										itemList = sharedList;
+										for (int i = 0; i < 8; i++)
+										{
+											var prop = itemType.GetProperty($"Item{i + 1}");
+											if (prop == null) break;
+											itemList.Add(prop.GetValue(item));
+										}
+									}
+#if !NET45
+									else if (genericType.Name.StartsWith("ValueTuple`"))
+									{
+										if (sharedList == null) sharedList = new List<object>();
+										else sharedList.Clear();
+										itemList = sharedList;
+										for (int i = 0; i < 8; i++)
+										{
+											var field = itemType.GetField($"Item{i + 1}");
+											if (field == null) break;
+											itemList.Add(field.GetValue(item));
+										}
+									}
+#endif
+								}
+							}
+							int itemIndex = 0;
+							for (int i = 0; i < this.VarDefines.Count; i++)
+							{
+								var varDefine = this.VarDefines[i];
+								if (varDefine == null) continue;
+								if (!IsNiming(varDefine))
+								{
+									tempContext.SetVar(varDefine.Name, itemList == null || itemList.Count == 0 ? item : itemList[itemIndex++], null);
+								}
+								else
+								{
+									itemIndex++;
+								}
+								if (itemList == null || itemList.Count == 0 || itemIndex >= itemList.Count) break;
+							}
+						}
+						else if (!IsNiming(this.VarDefine))
+						{
+							this.VarDefine.Eval(tempContext, options, null, out var varType);
+							tempContext.SetVar(this.VarDefine.Name, item, item == null ? varType : null);
+						}
+						if (bodyContext == null)
+						{
+							bodyContext = ScriptContext.Create(tempContext);
+						}
+						else
+						{
+							bodyContext.Clear();
+						}
+						bodyResult = this.Body.Eval(bodyContext, options, tempController, out bodyType);
+						if (tempController.Terminal || tempController.Break) break;
+						tempController.Continue = false;
+					}
+				}
 				else
 				{
 					// 默认遍历模式（遍历值）
