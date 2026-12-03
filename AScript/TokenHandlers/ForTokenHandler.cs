@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using AScript.Nodes;
 using AScript.Syntaxs;
 
@@ -17,7 +17,7 @@ namespace AScript.TokenHandlers
 				e.TokenReader.Push(e.CurrentToken);
 				return;
 			}
-			// 
+			//
 			var createFullOptions = new BuildOptions(e.Options) { CreateFullTreeNode = true };
 			analyzer.ValidateNextToken(e.TokenReader, "(");
 			// 执行初始化语句
@@ -33,9 +33,20 @@ namespace AScript.TokenHandlers
 			var bodyBuilder = analyzer.BuildOneStatement2(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore, noblock: true);
 			if (!e.Ignore)
 			{
+				// 判断：for(var i=0; i<10; i++)格式
+				// 判断：for(int i=0; i<=10; i+=1)格式
+				// 判断：for(int i=10; i>0; i=i-2)格式
+				// 符合以上格式则创建ForIntNode
+				if (ForIntNode.TryCreateForIntNode(initBuilder, conditionBuilder, postBuilder, bodyBuilder, out var forIntNode))
+				{
+					e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forIntNode);
+					return;
+				}
+				//
 				var forNode = new ForNode { Init = initBuilder, Condition = conditionBuilder, Body = bodyBuilder, Post = postBuilder };
 				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forNode);
 			}
 		}
+
 	}
 }

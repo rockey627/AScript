@@ -120,6 +120,11 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			var bodyBuilder = analyzer.BuildOneStatement2(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore, noblock: true);
 			if (!e.Ignore)
 			{
+				if (ForIntNode.TryCreateForIntNode(initBuilder, conditionBuilder, postBuilder, bodyBuilder, out var forIntNode))
+				{
+					e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forIntNode);
+					return;
+				}
 				var forNode = new ForNode { Init = initBuilder, Condition = conditionBuilder, Body = bodyBuilder, Post = postBuilder };
 				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forNode);
 			}

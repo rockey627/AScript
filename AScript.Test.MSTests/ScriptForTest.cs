@@ -12,6 +12,45 @@ namespace AScript.Test.MSTests
 	public class ScriptForTest
 	{
 		[TestMethod]
+		public void Test14_readonly_CompileAll()
+		{
+			string s = @"
+int n = 0;
+for(readonly var i=1;i<=12;i++)
+{
+	n+=i;
+}
+n";
+			int n = 0;
+			for (var i = 1; i <= 12; i++)
+			{
+				n += i;
+			}
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(n, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test14_readonly()
+		{
+			string s = @"
+int n = 0;
+for(readonly var i=1;i<=12;i++)
+{
+	n+=i;
+}
+n";
+			int n = 0;
+			for (var i = 1; i <= 12; i++)
+			{
+				n += i;
+			}
+			var script = new Script();
+			Assert.AreEqual(n, script.Eval(s));
+		}
+
+		[TestMethod]
 		public void Test13_3()
 		{
 			string s = @"

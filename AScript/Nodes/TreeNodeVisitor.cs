@@ -105,7 +105,18 @@ namespace AScript.Nodes
 			{
 				return VisitMultiNode(multiNode);
 			}
+			if (node is ForIntNode forIntNode)
+			{
+				return VisitForIntNode(forIntNode);
+			}
 			return node;
+		}
+
+		public virtual ITreeNode VisitForIntNode(ForIntNode forIntNode)
+		{
+			forIntNode.Var = (VariableNode)VisitVariableNode(forIntNode.Var);
+			forIntNode.Body = Visit(forIntNode.Body);
+			return forIntNode;
 		}
 
 		public virtual ITreeNode VisitDefineVarNode(DefineVarNode defineVarNode)

@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace AScript.Nodes
 {
@@ -80,8 +82,7 @@ namespace AScript.Nodes
 				breakLabel);
 			// 初始化
 			var initExpression = Expression.Assign(loopVar, Expression.Constant(this.Start));
-			return Expression.Block(new[] { loopVar },
-				tempBuildContext.BuildBlock(scriptContext, options, initExpression, loopExpression));
+			return tempBuildContext.BuildBlock(scriptContext, options, initExpression, loopExpression);
 		}
 
 		public override object Eval(ScriptContext context, BuildOptions options, EvalControl control, out Type returnType)
@@ -91,6 +92,13 @@ namespace AScript.Nodes
 			if (this.Var == null)
 			{
 				throw new ScriptAnalyzingException("require variable in for statement");
+			}
+
+			var mode = options.CompileMode;
+			if (mode.HasValue && ((mode.Value & ECompileMode.Loop) == ECompileMode.Loop))
+			{
+				// 编译循环
+				return ScriptUtils.EvalWithCompile(context, options, control, this, out returnType);
 			}
 
 			Variable v;
@@ -112,10 +120,9 @@ namespace AScript.Nodes
 			{
 				if (this.IncludeEnd)
 				{
-					for (int i = this.Start; i <= this.End; i += this.Step)
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i <= this.End; i += this.Step, v.Set(i, v.Type))
 					{
-						v.Set(i, v.Type);
-
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
 
@@ -132,10 +139,9 @@ namespace AScript.Nodes
 				}
 				else
 				{
-					for (int i = this.Start; i < this.End; i += this.Step)
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i < this.End; i += this.Step, v.Set(i, v.Type))
 					{
-						v.Set(i, v.Type);
-
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
 
@@ -155,10 +161,9 @@ namespace AScript.Nodes
 			{
 				if (this.IncludeEnd)
 				{
-					for (int i = this.Start; i >= this.End; i += this.Step)
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i >= this.End; i += this.Step, v.Set(i, v.Type))
 					{
-						v.Set(i, v.Type);
-
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
 
@@ -175,14 +180,137 @@ namespace AScript.Nodes
 				}
 				else
 				{
-					for (int i = this.Start; i > this.End; i += this.Step)
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i > this.End; i += this.Step, v.Set(i, v.Type))
 					{
-						v.Set(i, v.Type);
-
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
 
 						bodyResult = this.Body.Eval(bodyContext, options, forControl, out returnType);
+						if (forControl.Terminal || forControl.Break) break;
+						forControl.Continue = false;
+
+						// 循环体内部可能会修改变量值
+						if (v.Modifier == 0)
+						{
+							i = (int)v.Get();
+						}
+					}
+				}
+			}
+
+			return bodyResult;
+		}
+
+		public override async Task<EvalResult> EvalAsync(ScriptContext context, BuildOptions options, EvalControl control, CancellationToken cancellationToken = default)
+		{
+			if (this.Body == null) return new EvalResult(null, typeof(void));
+			if (this.Var == null)
+			{
+				throw new ScriptAnalyzingException("require variable in for statement");
+			}
+
+			var mode = options.CompileMode;
+			if (mode.HasValue && ((mode.Value & ECompileMode.Loop) == ECompileMode.Loop))
+			{
+				// 编译循环
+				return ScriptUtils.EvalWithCompile(context, options, control, this);
+			}
+
+			Variable v;
+			EvalResult bodyResult = default;
+			ScriptContext bodyContext = null;
+			ScriptContext forContext = new ScriptContext(context);
+			EvalControl forControl = new EvalControl(control, true);
+
+			if (this.Var is DefineVarNode defineVarNode)
+			{
+				v = forContext.SetTempVar(this.Var.Name, null, typeof(int), defineVarNode.Modifier);
+			}
+			else
+			{
+				v = forContext.SetTempVar(this.Var.Name, null, typeof(int), true);
+			}
+
+			if (this.Step > 0)
+			{
+				if (this.IncludeEnd)
+				{
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i <= this.End; i += this.Step, v.Set(i, v.Type))
+					{
+						cancellationToken.ThrowIfCancellationRequested();
+
+						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
+						else bodyContext.Clear();
+
+						bodyResult = await this.Body.EvalAsync(bodyContext, options, forControl, cancellationToken).ConfigureAwait(false);
+						if (forControl.Terminal || forControl.Break) break;
+						forControl.Continue = false;
+
+						// 循环体内部可能会修改变量值
+						if (v.Modifier == 0)
+						{
+							i = (int)v.Get();
+						}
+					}
+				}
+				else
+				{
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i < this.End; i += this.Step, v.Set(i, v.Type))
+					{
+						cancellationToken.ThrowIfCancellationRequested();
+
+						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
+						else bodyContext.Clear();
+
+						bodyResult = await this.Body.EvalAsync(bodyContext, options, forControl, cancellationToken).ConfigureAwait(false);
+						if (forControl.Terminal || forControl.Break) break;
+						forControl.Continue = false;
+
+						// 循环体内部可能会修改变量值
+						if (v.Modifier == 0)
+						{
+							i = (int)v.Get();
+						}
+					}
+				}
+			}
+			else
+			{
+				if (this.IncludeEnd)
+				{
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i >= this.End; i += this.Step, v.Set(i, v.Type))
+					{
+						cancellationToken.ThrowIfCancellationRequested();
+
+						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
+						else bodyContext.Clear();
+
+						bodyResult = await this.Body.EvalAsync(bodyContext, options, forControl, cancellationToken).ConfigureAwait(false);
+						if (forControl.Terminal || forControl.Break) break;
+						forControl.Continue = false;
+
+						// 循环体内部可能会修改变量值
+						if (v.Modifier == 0)
+						{
+							i = (int)v.Get();
+						}
+					}
+				}
+				else
+				{
+					v.Set(this.Start, v.Type);
+					for (int i = this.Start; i > this.End; i += this.Step, v.Set(i, v.Type))
+					{
+						cancellationToken.ThrowIfCancellationRequested();
+
+						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
+						else bodyContext.Clear();
+
+						bodyResult = await this.Body.EvalAsync(bodyContext, options, forControl, cancellationToken).ConfigureAwait(false);
 						if (forControl.Terminal || forControl.Break) break;
 						forControl.Continue = false;
 
@@ -211,6 +339,156 @@ namespace AScript.Nodes
 			this.Step = default;
 			this.Body = null;
 			this.IncludeEnd = default;
+		}
+
+		/// <summary>
+		/// 尝试将for语句转换为ForIntNode
+		/// <para>支持格式：for(var i=0; i&lt;10; i++)、for(int i=0; i&lt;=10; i+=1)、for(int i=10; i&gt;0; i=i-2)</para>
+		/// </summary>
+		public static bool TryCreateForIntNode(ITreeNode init, ITreeNode condition, ITreeNode post, ITreeNode body, out ForIntNode forIntNode)
+		{
+			forIntNode = null;
+			// 初始化语句：变量定义 = 整型常量
+			if (!(init is OperatorNode initOp) || initOp.Name != "=") return false;
+			if (!(initOp.Left is VariableNode varNode)) return false;
+			if (!TryGetIntValue(initOp.Right, out int start)) return false;
+			// 条件语句：i < n / i <= n / i > n / i >= n
+			if (!(condition is OperatorNode conditionOp)) return false;
+			bool includeEnd;
+			bool ascending;
+			switch (conditionOp.Name)
+			{
+				case "<":
+					includeEnd = false;
+					ascending = true;
+					break;
+				case "<=":
+					includeEnd = true;
+					ascending = true;
+					break;
+				case ">":
+					includeEnd = false;
+					ascending = false;
+					break;
+				case ">=":
+					includeEnd = true;
+					ascending = false;
+					break;
+				default:
+					return false;
+			}
+			if (!(conditionOp.Left is VariableNode conditionVar) || conditionVar.Name != varNode.Name) return false;
+			if (!TryGetIntValue(conditionOp.Right, out int end)) return false;
+			// 后置语句：i++ / i-- / i+=n / i-=n / i=i+n / i=i-n
+			if (!TryGetStep(post, varNode.Name, out int step)) return false;
+			// 步长为0或者步长方向与条件不一致时不能使用ForIntNode
+			if (step == 0) return false;
+			if (ascending != (step > 0)) return false;
+			//
+			forIntNode = new ForIntNode
+			{
+				Var = varNode,
+				Start = start,
+				End = end,
+				Step = step,
+				IncludeEnd = includeEnd,
+				Body = body
+			};
+			// 初始化节点中的变量定义节点被复用，这里解除引用，避免被回收
+			initOp.Left.Parent = null;
+			initOp.Left = null;
+			return true;
+		}
+
+		/// <summary>
+		/// 获取后置语句中的步长
+		/// </summary>
+		private static bool TryGetStep(ITreeNode post, string varName, out int step)
+		{
+			step = 0;
+			if (!(post is OperatorNode postOp)) return false;
+			switch (postOp.Name)
+			{
+				case "++":
+					if (postOp.Left != null && postOp.Right != null) return false;
+					if (postOp.Right != null)
+					{
+						// ++i
+						if (!(postOp.Right is VariableNode varNode) || varNode.Name != varName) return false;
+					}
+					else
+					{
+						// i++
+						if (!(postOp.Left is VariableNode varNode) || varNode.Name != varName) return false;
+					}
+					step = 1;
+					return true;
+				case "--":
+					if (postOp.Left != null && postOp.Right != null) return false;
+					if (postOp.Right != null)
+					{
+						// --i
+						if (!(postOp.Right is VariableNode varNode) || varNode.Name != varName) return false;
+					}
+					else
+					{
+						// i--
+						if (!(postOp.Left is VariableNode varNode) || varNode.Name != varName) return false;
+					}
+					step = -1;
+					return true;
+				case "+=":
+					if (!(postOp.Left is VariableNode varNode3) || varNode3.Name != varName) return false;
+					if (!TryGetIntValue(postOp.Right, out int addValue)) return false;
+					step = addValue;
+					return true;
+				case "-=":
+					if (!(postOp.Left is VariableNode varNode4) || varNode4.Name != varName) return false;
+					if (!TryGetIntValue(postOp.Right, out int subValue)) return false;
+					step = -subValue;
+					return true;
+				case "=":
+					// i = i + n / i = i - n
+					if (!(postOp.Left is VariableNode leftVar) || leftVar.Name != varName) return false;
+					if (!(postOp.Right is OperatorNode rightOp)) return false;
+					if (!(rightOp.Left is VariableNode rightVar) || rightVar.Name != varName) return false;
+					if (!TryGetIntValue(rightOp.Right, out int value)) return false;
+					if (rightOp.Name == "+")
+					{
+						step = value;
+						return true;
+					}
+					if (rightOp.Name == "-")
+					{
+						step = -value;
+						return true;
+					}
+					return false;
+				default:
+					return false;
+			}
+		}
+
+		/// <summary>
+		/// 获取整型常量的值
+		/// </summary>
+		private static bool TryGetIntValue(ITreeNode node, out int value)
+		{
+			value = 0;
+			if (node is ObjectNode objectNode)
+			{
+				if (objectNode.Data is int intValue)
+				{
+					value = intValue;
+					return true;
+				}
+				if (objectNode.Data is long longValue && longValue < int.MaxValue)
+				{
+					value = (int)longValue;
+					return true;
+				}
+			}
+			return false;
 		}
 	}
 }
