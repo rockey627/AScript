@@ -707,7 +707,7 @@ namespace AScript
 				var variables = context._Variables;
 				if (variables != null && variables.TryGetValue(variable, out var v2))
 				{
-					value = v2.Get<T>();
+					value = (T)v2.Get();
 					modifier = v2.Modifier;
 					return context;
 				}
@@ -853,14 +853,45 @@ namespace AScript
 
 		public Variable SetTempVar(string name, object value, Type valueType, bool searchContext)
 		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			return context.SetVar(name, value, valueType, true);
+			if (searchContext)
+			{
+				GetOwnerContext(name, out Variable v);
+				if (v != null)
+				{
+					v.Set(value, valueType, true);
+					return v;
+				}
+			}
+			Init_Variables();
+			var variable = new Variable(name, value, valueType);
+			_Variables[name] = variable;
+			return variable;
+		}
+
+		public Variable SetTempVar(string name, object value, Type valueType, int modifier)
+		{
+			Init_Variables();
+			var variable = new Variable(name, value, valueType, modifier);
+			_Variables[name] = variable;
+			return variable;
 		}
 
 		public Variable SetTempConst(string name, object value, Type valueType, bool searchContext)
 		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			return context.SetVar(name, value, valueType, Modifiers.CONST);
+			if (searchContext)
+			{
+				GetOwnerContext(name, out Variable v);
+				if (v != null)
+				{
+					v.Set(value, valueType);
+					v.SetModifier(Modifiers.CONST);
+					return v;
+				}
+			}
+			Init_Variables();
+			var variable = new Variable(name, value, valueType, Modifiers.CONST);
+			_Variables[name] = variable;
+			return variable;
 		}
 
 		public Variable SetTempConst(string name, object value, bool searchContext)
@@ -870,14 +901,25 @@ namespace AScript
 
 		public Variable SetTempConst<T>(string name, T value, bool searchContext)
 		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			return context.SetVar(name, value, Modifiers.CONST);
+			return SetTempConst(name, value, typeof(T), searchContext);
 		}
 
 		public Variable SetTempReadonly(string name, object value, Type valueType, bool searchContext)
 		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			return context.SetVar(name, value, valueType, Modifiers.READONLY);
+			if (searchContext)
+			{
+				GetOwnerContext(name, out Variable v);
+				if (v != null)
+				{
+					v.Set(value, valueType);
+					v.SetModifier(Modifiers.READONLY);
+					return v;
+				}
+			}
+			Init_Variables();
+			var variable = new Variable(name, value, valueType, Modifiers.READONLY);
+			_Variables[name] = variable;
+			return variable;
 		}
 
 		public void SetTempReadonly(string name, object value, bool searchContext)
@@ -887,8 +929,7 @@ namespace AScript
 
 		public Variable SetTempReadonly<T>(string name, T value, bool searchContext)
 		{
-			var context = searchContext ? (GetOwnerContext(name) ?? this) : this;
-			return context.SetVar(name, value, Modifiers.READONLY);
+			return SetTempReadonly(name, value, typeof(T), searchContext);
 		}
 
 		public override Variable GetVar(string name)
@@ -1193,7 +1234,7 @@ namespace AScript
 						var v = lang.GetVar(name);
 						if (v != null)
 						{
-							value = v.Get<T>();
+							value = (T)v.Get();
 							modifier = v.Modifier;
 							return true;
 						}
@@ -1209,7 +1250,7 @@ namespace AScript
 						var v = lang.GetVar(name);
 						if (v != null)
 						{
-							value = v.Get<T>();
+							value = (T)v.Get();
 							modifier = v.Modifier;
 							return true;
 						}

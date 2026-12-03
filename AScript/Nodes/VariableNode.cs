@@ -144,22 +144,24 @@ namespace AScript.Nodes
 			}
 			var mainBuildContext = buildContext.Main;
 			// 是否在执行上下文中存在变量
-			var ownerContext = scriptContext.GetOwnerContext(this.Name, out var value, out var type, out int modifier);
-			if (type == null)
-			{
-				scriptContext.EvalVarFromLangs(this.Name, out type, out modifier);
-			}
-			if (ownerContext == null)
+			//var ownerContext = scriptContext.GetOwnerContext(this.Name, out var value, out var type, out int modifier);
+			//if (type == null)
+			//{
+			//	scriptContext.EvalVarFromLangs(this.Name, out type, out modifier);
+			//}
+			var v = scriptContext.GetVar(this.Name);
+			if (v == null)
 			{
 				buildContext.LocalVariables.Add(this.Name);
 			}
 			else
 			{
-				Modifiers.ThrowIfReadOnly(this.Name, modifier);
+				//Modifiers.ThrowIfReadOnly(this.Name, modifier);
+				v.ThrowIfReadOnly();
 				// 标记变量有变化
 				mainBuildContext.ChangedVariables.Add(this.Name);
 			}
-			if (type == null)
+			if (v == null)
 			{
 				//if (options.ThrowIfVariableNotExists ?? false)
 				//{
@@ -168,19 +170,19 @@ namespace AScript.Nodes
 				//type = typeof(object);
 				return null;
 			}
-			varExpr = Expression.Variable(type, this.Name);
+			varExpr = Expression.Variable(v.Type, this.Name);
 			// 从ScriptContext中取值
 			//var call = Expression.Call(buildContext.GetScriptContextParameter(), ExpressionUtils.Method_ScriptContext_EvalVar, Expression.Constant(this.Name));
 			//var assign = Expression.Assign(varExpr, Expression.Convert(call, type));
 			if (options?.Standalone ?? false)
 			{
-				var assign = Expression.Assign(varExpr, Expression.Constant(value, type));
+				var assign = Expression.Assign(varExpr, Expression.Constant(v.Get(), v.Type));
 				mainBuildContext.PrevExpressions.Add(assign);
 				mainBuildContext.LocalVariables.Add(this.Name);
 			}
 			else
 			{
-				var call = BuildCallEvalVarExpression(mainBuildContext.Root, this.Name, type);
+				var call = BuildCallEvalVarExpression(mainBuildContext.Root, this.Name, v.Type);
 				var assign = Expression.Assign(varExpr, call);
 				mainBuildContext.PrevExpressions.Add(assign);
 			}

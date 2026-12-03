@@ -50,8 +50,8 @@ namespace AScript.Lang.Sql.Nodes
 			{
 				table.Columns.Add(this.Columns[i]);
 			}
-			context.SetTempVar(this.Name, table, false);
 			returnType = typeof(SqlTable);
+			context.SetTempVar(this.Name, table, returnType, false);
 			return table;
 		}
 	}

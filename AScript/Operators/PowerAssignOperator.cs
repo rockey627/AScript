@@ -44,7 +44,7 @@ namespace AScript.Operators
 				var v0 = varNode.EvalForAssign(e.Context, e.Options, e.Control);
 				v0.ThrowIfReadOnly();
 				var v2 = e.Args[1].Eval(e.Context, e.Options, e.Control, out _);
-				var r = Math.Pow(v0.GetDouble(), Convert.ToDouble(v2));
+				var r = Math.Pow(Convert.ToDouble(v0.Get()), Convert.ToDouble(v2));
 				e.SetResult(ScriptUtils.Convert(r, v0.Type));
 				//(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
 				v0.Set(e.Result, v0.Type);

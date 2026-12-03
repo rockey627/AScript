@@ -214,7 +214,7 @@ namespace AScript
 			}
 		}
 
-		private void Init_Variables()
+		protected void Init_Variables()
 		{
 			if (_Variables == null)
 			{
@@ -735,7 +735,7 @@ namespace AScript
 			var variables = _Variables;
 			if (variables != null && variables.TryGetValue(name, out var v))
 			{
-				value = v.Get<T>();
+				value = (T)v.Get();
 				return true;
 			}
 			value = default;

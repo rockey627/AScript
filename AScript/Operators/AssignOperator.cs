@@ -112,20 +112,29 @@ namespace AScript.Operators
 
 				// 获取变量名和声明类型
 				Type declaredType;
-				int modifier = 0;
+				int modifier;
+				Variable v;
 				if (arg0 is DefineVarNode def)
 				{
 					modifier = def.Modifier;
-					declaredType = def.SystemType ?? e.Context.EvalType(def.Type);
-					// 先设置变量类型
-					if (declaredType != null && declaredType != typeof(object) && declaredType != typeof(void))
-					{
-						e.Context.SetTempVar(varName, null, declaredType, false);
-					}
+					declaredType = def.EvalType(e.Context);
+					v = e.Context.SetTempVar(varName, null, declaredType, modifier);
+					//// 先设置变量类型
+					//if (declaredType != null && declaredType != typeof(object) && declaredType != typeof(void))
+					//{
+					//	e.Context.SetTempVar(varName, null, declaredType, false);
+					//}
 				}
 				else
 				{
-					declaredType = e.Context.GetVar(varName)?.Type;
+					modifier = 0;
+					v = e.Context.GetVar(varName);
+					if (v == null) declaredType = null;
+					else
+					{
+						v.ThrowIfReadOnly();
+						declaredType = v.Type;
+					}
 				}
 
 				if (e.Options?.Dynamic ?? e.Context.IsDynamicLang() ?? false)
@@ -147,21 +156,29 @@ namespace AScript.Operators
 					}
 				}
 
-				//if (value is Delegate del)
+				////if (value is Delegate del)
+				////{
+				////	e.Context.AddTempFunc(varName, del);
+				////}
+				////else if (value is CustomFunctionObject customFunctionObject)
+				////{
+				////	e.Context.AddFunc(customFunctionObject.Function);
+				////}
+				//if (Modifiers.IsReadOnly(modifier))
 				//{
-				//	e.Context.AddTempFunc(varName, del);
+				//	e.Context.SetTempConst(varName, value, type, false);
 				//}
-				//else if (value is CustomFunctionObject customFunctionObject)
+				//else
 				//{
-				//	e.Context.AddFunc(customFunctionObject.Function);
+				//	e.Context.SetTempVar(varName, value, type, true);
 				//}
-				if (Modifiers.IsReadOnly(modifier))
+				if (v == null)
 				{
-					e.Context.SetTempConst(varName, value, type, false);
+					e.Context.SetTempVar(varName, value, type, modifier);
 				}
 				else
 				{
-					e.Context.SetTempVar(varName, value, type, true);
+					v.Set(value, type);
 				}
 				e.SetResult(value, type);
 				return;
@@ -840,7 +857,7 @@ namespace AScript.Operators
 			BuildContext ownerBuildContext = null;
 			if (arg0Node is DefineVarNode defineVar)
 			{
-				declaredType = defineVar.SystemType ?? e.ScriptContext.EvalType(defineVar.Type);
+				declaredType = defineVar.EvalType(e.ScriptContext);
 				if (declaredType != null && (declaredType == typeof(object) || declaredType == typeof(void)))
 				{
 					declaredType = null;

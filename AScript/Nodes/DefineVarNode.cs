@@ -20,15 +20,7 @@ namespace AScript.Nodes
 
 		public override object Eval(ScriptContext context, BuildOptions options, EvalControl control, out Type returnType)
 		{
-			if (this.SystemType == null)
-			{
-				this.SystemType = string.IsNullOrEmpty(this.Type) ? typeof(object) : context.EvalType(this.Type);
-			}
-			var definedType = this.SystemType;
-			if (definedType == null)
-			{
-				throw new ScriptAnalyzingException("unknown type:" + this.Type);
-			}
+			var definedType = EvalType(context);
 			if (Modifiers.IsReadOnly(this.Modifier))
 			{
 				context.SetTempConst(this.Name, null, definedType, false);
@@ -43,11 +35,7 @@ namespace AScript.Nodes
 
 		public override Expression Build(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options)
 		{
-			var type = this.SystemType ?? scriptContext.EvalType(this.Type);
-			if (type == null)
-			{
-				throw new ScriptAnalyzingException("unknown type:" + this.Type);
-			}
+			var type = EvalType(scriptContext);
 			if (buildContext.Variables.TryGetValue(this.Name, out var existsVar))
 			{
 				if (existsVar.Type != typeof(object) && type != typeof(object) && existsVar.Type != type)
@@ -64,6 +52,26 @@ namespace AScript.Nodes
 				buildContext.VariableModifiers[this.Name] = this.Modifier;
 			}
 			return v;
+		}
+
+		public Type EvalType(ScriptContext context)
+		{
+			if (this.SystemType == null)
+			{
+				if (string.IsNullOrEmpty(this.Type))
+				{
+					this.SystemType = typeof(object);
+				}
+				else
+				{
+					this.SystemType = context.EvalType(this.Type);
+					if (this.SystemType == null)
+					{
+						throw new ScriptAnalyzingException("unknown type:" + this.Type);
+					}
+				}
+			}
+			return this.SystemType;
 		}
 
 		public override void Clear()

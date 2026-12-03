@@ -90,7 +90,7 @@ namespace AScript.Operators
 				if (_Double)
 				{
 					double arg1 = Convert.ToDouble(e.Args[1].Eval(e.Context, e.Options, e.Control, out _));
-					var result = v0.GetDouble() / arg1;
+					var result = Convert.ToDouble(v0.Get()) / arg1;
 					e.SetResult(result);
 					v0.Set(result);
 				}

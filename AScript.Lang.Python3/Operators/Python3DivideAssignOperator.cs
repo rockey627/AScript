@@ -43,7 +43,7 @@ namespace AScript.Lang.Python3.Operators
 				var v0 = varNode.EvalForAssign(e.Context, e.Options, e.Control);
 				v0.ThrowIfReadOnly();
 				double arg1 = Convert.ToDouble(e.Args[1].Eval(e.Context, e.Options, e.Control, out _));
-				double result = v0.GetDouble() / arg1;
+				double result = Convert.ToDouble(v0.Get()) / arg1;
 				e.SetResult(result);
 				//(ownerContext ?? e.Context).SetTempVar(varNode.Name, e.Result, false);
 				v0.Set(result);
