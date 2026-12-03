@@ -21,14 +21,15 @@ namespace AScript.Nodes
 		public override object Eval(ScriptContext context, BuildOptions options, EvalControl control, out Type returnType)
 		{
 			var definedType = EvalType(context);
-			if (Modifiers.IsReadOnly(this.Modifier))
-			{
-				context.SetTempConst(this.Name, null, definedType, false);
-			}
-			else
-			{
-				context.SetTempVar(this.Name, null, definedType, false);
-			}
+			//if (Modifiers.IsReadOnly(this.Modifier))
+			//{
+			//	context.SetTempConst(this.Name, null, definedType, false);
+			//}
+			//else
+			//{
+			//	context.SetTempVar(this.Name, null, definedType, false);
+			//}
+			context.SetTempVar(this.Name, null, definedType, this.Modifier);
 			returnType = definedType;
 			return null;
 		}

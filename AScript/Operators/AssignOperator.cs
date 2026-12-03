@@ -509,18 +509,19 @@ namespace AScript.Operators
 				}
 				if (!string.IsNullOrEmpty(defineVarNode.Name) && defineVarNode.Name != "_")
 				{
-					if (Modifiers.IsConst(defineVarNode.Modifier))
-					{
-						e.Context.SetTempConst(defineVarNode.Name, value, valueType, false);
-					}
-					else if (Modifiers.IsReadOnly(defineVarNode.Modifier))
-					{
-						e.Context.SetTempReadonly(defineVarNode.Name, value, valueType, false);
-					}
-					else
-					{
-						e.Context.SetTempVar(defineVarNode.Name, value, valueType, false);
-					}
+					//if (Modifiers.IsConst(defineVarNode.Modifier))
+					//{
+					//	e.Context.SetTempConst(defineVarNode.Name, value, valueType, false);
+					//}
+					//else if (Modifiers.IsReadOnly(defineVarNode.Modifier))
+					//{
+					//	e.Context.SetTempReadonly(defineVarNode.Name, value, valueType, false);
+					//}
+					//else
+					//{
+					//	e.Context.SetTempVar(defineVarNode.Name, value, valueType, false);
+					//}
+					e.Context.SetTempVar(defineVarNode.Name, value, valueType, defineVarNode.Modifier);
 				}
 				return;
 			}

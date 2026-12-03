@@ -550,80 +550,108 @@ namespace AScript
 			this._CustomFunctions?.Clear();
 		}
 
-		/// <summary>
-		/// 获取变量所在的上下文
-		/// </summary>
-		/// <param name="variable"></param>
-		/// <param name="searchType"></param>
-		/// <returns></returns>
-		public ScriptContext GetOwnerContext(string variable‌, bool searchType = false)
-		{
-			var context = this;
-			do
-			{
-				//var tempVariables = context._TempVariables;
-				//if (tempVariables != null && tempVariables.TryGetValue(variable, out value))
-				//{
-				//	var tempVariableTypes = context._TempVariableTypes;
-				//	if (tempVariableTypes == null || !tempVariableTypes.TryGetValue(variable, out type))
-				//	{
-				//		type = value == null ? typeof(object) : value.GetType();
-				//	}
-				//	modifier = context.GetVarModifier(variable);
-				//	return context;
-				//}
-				var variables = context._Variables;
-				if (variables != null && variables.ContainsKey(variable))
-				{
-					return context;
-				}
-				var types = context._Types;
-				if (searchType && types != null && types.ContainsKey(variable))
-				{
-					return context;
-				}
-				context = context.Parent;
-			} while (context != null);
+		///// <summary>
+		///// 获取变量所在的上下文
+		///// </summary>
+		///// <param name="variable"></param>
+		///// <param name="searchType"></param>
+		///// <returns></returns>
+		//public ScriptContext GetOwnerContext(string variable‌, bool searchType = false)
+		//{
+		//	var context = this;
+		//	do
+		//	{
+		//		//var tempVariables = context._TempVariables;
+		//		//if (tempVariables != null && tempVariables.TryGetValue(variable, out value))
+		//		//{
+		//		//	var tempVariableTypes = context._TempVariableTypes;
+		//		//	if (tempVariableTypes == null || !tempVariableTypes.TryGetValue(variable, out type))
+		//		//	{
+		//		//		type = value == null ? typeof(object) : value.GetType();
+		//		//	}
+		//		//	modifier = context.GetVarModifier(variable);
+		//		//	return context;
+		//		//}
+		//		var variables = context._Variables;
+		//		if (variables != null && variables.ContainsKey(variable))
+		//		{
+		//			return context;
+		//		}
+		//		var types = context._Types;
+		//		if (searchType && types != null && types.ContainsKey(variable))
+		//		{
+		//			return context;
+		//		}
+		//		context = context.Parent;
+		//	} while (context != null);
 
-			return null;
-		}
+		//	return null;
+		//}
 
-		public ScriptContext GetOwnerContext(string variable, out Variable v)
+		private ScriptContext GetOwnerContext(string variable, out Variable v)
 		{
-			var context = this;
-			do
+			var variables = _Variables;
+			if (variables != null && variables.TryGetValue(variable, out v))
 			{
-				var variables = context._Variables;
+				return this;
+			}
+			var context = this.Parent;
+			while (context != null)
+			{
+				variables = context._Variables;
 				if (variables != null && variables.TryGetValue(variable, out v))
 				{
+					//// 缓存到当前上下文
+					//Init_Variables();
+					//_Variables[variable] = v;
 					return context;
 				}
 				context = context.Parent;
-			} while (context != null);
+			}
 			v = null;
 			return null;
 		}
 
-		public ScriptContext GetOwnerContext(string variable, out Variable v, out TypeWrapper typeWrapper)
+		private ScriptContext GetOwnerContext(string variable, out Variable v, out TypeWrapper typeWrapper)
 		{
-			var context = this;
-			do
+			var variables = _Variables;
+			if (variables != null && variables.TryGetValue(variable, out v))
 			{
-				var variables = context._Variables;
+				typeWrapper = null;
+				return this;
+			}
+			var types = _Types;
+			if (types != null && types.TryGetValue(variable, out var c))
+			{
+				v = null;
+				typeWrapper = new TypeWrapper(variable, c);
+				return this;
+			}
+
+			var context = this.Parent;
+			while (context != null)
+			{
+				variables = context._Variables;
 				if (variables != null && variables.TryGetValue(variable, out v))
 				{
 					typeWrapper = null;
+					//// 缓存到当前上下文
+					//Init_Variables();
+					//_Variables[variable] = v;
 					return context;
 				}
-				var types = context._Types;
-				if (types != null && types.TryGetValue(variable, out var c))
+				types = context._Types;
+				if (types != null && types.TryGetValue(variable, out c))
 				{
 					v = null;
 					typeWrapper = new TypeWrapper(variable, c);
+					//// 缓存到当前上下文
+					//Init_Types();
+					//_Types[variable] = c;
 					return context;
 				}
 				context = context.Parent;
-			} while (context != null);
+			}
 			v = null;
 			typeWrapper = null;
 			return null;
@@ -637,7 +665,7 @@ namespace AScript
 		/// <param name="type"></param>
 		/// <param name="searchType"></param>
 		/// <returns></returns>
-		public ScriptContext GetOwnerContext(string variable, out object value, out Type type, bool searchType = false)
+		private ScriptContext GetOwnerContext(string variable, out object value, out Type type, bool searchType = false)
 		{
 			return GetOwnerContext(variable, out value, out type, out _, searchType);
 		}
@@ -651,34 +679,65 @@ namespace AScript
 		/// <param name="modifier‌">变量修饰符</param>
 		/// <param name="searchType"></param>
 		/// <returns></returns>
-		public ScriptContext GetOwnerContext(string variable, out object value, out Type type, out int modifier‌, bool searchType = false)
+		private ScriptContext GetOwnerContext(string variable, out object value, out Type type, out int modifier‌, bool searchType = false)
 		{
-			var context = this;
-			do
+			Variable v;
+			TypeWrapper typeWrapper;
+			ScriptContext context;
+			if (searchType)
 			{
-				var variables = context._Variables;
-				if (variables != null && variables.TryGetValue(variable, out var v))
-				{
-					value = v.Get();
-					type = v.Type;
-					modifier = v.Modifier;
-					return context;
-				}
-				var types = context._Types;
-				if (searchType && types != null && types.TryGetValue(variable, out var c))
-				{
-					type = typeof(TypeWrapper);
-					value = new TypeWrapper(variable, c);
-					modifier = 0;
-					return context;
-				}
-				context = context.Parent;
-			} while (context != null);
+				context = GetOwnerContext(variable, out v, out typeWrapper);
+			}
+			else
+			{
+				context = GetOwnerContext(variable, out v);
+				typeWrapper = null;
+			}
+			if (v != null)
+			{
+				value = v.Get();
+				type = v.Type;
+				modifier = v.Modifier;
+			}
+			else if (typeWrapper != null)
+			{
+				type = typeof(TypeWrapper);
+				value = typeWrapper;
+				modifier = 0;
+			}
+			else
+			{
+				value = null;
+				type = null;
+				modifier = 0;
+			}
+			return context;
+			//var context = this;
+			//do
+			//{
+			//	var variables = context._Variables;
+			//	if (variables != null && variables.TryGetValue(variable, out var v))
+			//	{
+			//		value = v.Get();
+			//		type = v.Type;
+			//		modifier = v.Modifier;
+			//		return context;
+			//	}
+			//	var types = context._Types;
+			//	if (searchType && types != null && types.TryGetValue(variable, out var c))
+			//	{
+			//		type = typeof(TypeWrapper);
+			//		value = new TypeWrapper(variable, c);
+			//		modifier = 0;
+			//		return context;
+			//	}
+			//	context = context.Parent;
+			//} while (context != null);
 
-			value = null;
-			type = null;
-			modifier = 0;
-			return null;
+			//value = null;
+			//type = null;
+			//modifier = 0;
+			//return null;
 		}
 
 		/// <summary>
@@ -687,7 +746,7 @@ namespace AScript
 		/// <param name="variable"></param>
 		/// <param name="value"></param>
 		/// <returns></returns>
-		public ScriptContext GetOwnerContext<T>(string variable, out T value)
+		private ScriptContext GetOwnerContext<T>(string variable, out T value)
 		{
 			return GetOwnerContext<T>(variable, out value, out _);
 		}
@@ -699,23 +758,35 @@ namespace AScript
 		/// <param name="value"></param>
 		/// <param name="modifier‌">变量修饰符</param>
 		/// <returns></returns>
-		public ScriptContext GetOwnerContext<T>(string variable, out T value, out int modifier‌)
+		private ScriptContext GetOwnerContext<T>(string variable, out T value, out int modifier‌)
 		{
-			var context = this;
-			do
+			var context = GetOwnerContext(variable, out var v);
+			if (v != null)
 			{
-				var variables = context._Variables;
-				if (variables != null && variables.TryGetValue(variable, out var v2))
-				{
-					value = (T)v2.Get();
-					modifier = v2.Modifier;
-					return context;
-				}
-				context = context.Parent;
-			} while (context != null);
-			value = default;
-			modifier = 0;
-			return null;
+				value = (T)v.Get();
+				modifier = v.Modifier;
+			}
+			else
+			{
+				value = default;
+				modifier = default;
+			}
+			return context;
+			//var context = this;
+			//do
+			//{
+			//	var variables = context._Variables;
+			//	if (variables != null && variables.TryGetValue(variable, out var v2))
+			//	{
+			//		value = (T)v2.Get();
+			//		modifier = v2.Modifier;
+			//		return context;
+			//	}
+			//	context = context.Parent;
+			//} while (context != null);
+			//value = default;
+			//modifier = 0;
+			//return null;
 		}
 
 		public TDelegate GetEvent<TDelegate>(string name) where TDelegate : Delegate

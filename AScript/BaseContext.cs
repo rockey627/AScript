@@ -189,7 +189,7 @@ namespace AScript
 			}
 		}
 
-		private void Init_Types()
+		protected void Init_Types()
 		{
 			if (_Types == null)
 			{

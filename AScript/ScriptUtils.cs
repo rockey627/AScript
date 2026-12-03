@@ -1570,12 +1570,18 @@ namespace AScript
 				return true;
 			}
 			if (scriptContext != null
-				&& scriptContext.GetOwnerContext(varName, out _, out _, searchType: false) != null)
+				&& scriptContext.GetVar(varName) != null)
 			{
 				return true;
 			}
-			scriptContext.EvalVarFromLangs(varName, out var type);
-			return type != null;
+			return false;
+			//if (scriptContext != null
+			//	&& scriptContext.GetOwnerContext(varName, out _, out _, searchType: false) != null)
+			//{
+			//	return true;
+			//}
+			//scriptContext.EvalVarFromLangs(varName, out var type);
+			//return type != null;
 		}
 
 		/// <summary>
