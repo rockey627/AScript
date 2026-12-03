@@ -1683,7 +1683,7 @@ namespace AScript
 			return buildContext.Compile(this.Context, buildOptions, body);
 		}
 
-		public Delegate CompileGlobal(string expression, string[] argNames, Type[] argTypes)
+		public Delegate CompileGlobal(string expression, string[] argNames, Type[] argTypes, Type returnType = null)
 		{
 			if (string.IsNullOrEmpty(expression)) return null;
 			int argTypesCount = argTypes == null ? 0 : argTypes.Length;
@@ -1693,7 +1693,10 @@ namespace AScript
 				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
-			var buildContext = new BuildContext();
+			var buildContext = new BuildContext
+			{
+				ReturnType = returnType
+			};
 			if (argTypesCount > 0)
 			{
 				for (int i = 0; i < argTypesCount; i++)
@@ -1706,7 +1709,7 @@ namespace AScript
 			return Compile(buildContext, this.Context, this.Options, expression);
 		}
 
-		public Delegate CompileGlobal(Stream expression, string[] argNames, Type[] argTypes)
+		public Delegate CompileGlobal(Stream expression, string[] argNames, Type[] argTypes, Type returnType = null)
 		{
 			if (expression == null) return null;
 			int argTypesCount = argTypes == null ? 0 : argTypes.Length;
@@ -1716,7 +1719,10 @@ namespace AScript
 				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
-			var buildContext = new BuildContext();
+			var buildContext = new BuildContext
+			{
+				ReturnType = returnType
+			};
 			if (argTypesCount > 0)
 			{
 				for (int i = 0; i < argTypesCount; i++)
