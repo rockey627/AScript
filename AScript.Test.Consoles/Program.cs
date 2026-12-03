@@ -8,6 +8,7 @@ using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Running;
 using DynamicExpresso;
 using IronPython.Hosting;
+using JinianNet.JNTemplate;
 using Lua;
 using Microsoft.CodeAnalysis.CSharp.Scripting;
 using Microsoft.EntityFrameworkCore;
@@ -77,11 +78,41 @@ namespace AScript.Test.Consoles
 			//Test28_Template();
 			//Test29_Template_Compile();
 			//Test30_Template_entity();
+			//Test31_JNTemplate();
 			//Console.WriteLine(GetResult());
 			//var p = Expression.Constant(new Person());
 			//Console.WriteLine(Expression.PropertyOrField(p, "name"));
 			Console.WriteLine("end");
 			Console.ReadLine();
+		}
+
+		static void Test31_JNTemplate()
+		{
+			JinianNet.JNTemplate.Engine.Configure(options =>
+			{
+				options.Mode = EngineMode.Compiled;
+				options.EnableCache = true;
+			});
+			string _template_text = "Hello ${name1}, my name is ${name2}";
+
+			{
+				var template = JinianNet.JNTemplate.Engine.CreateTemplate(_template_text);
+				template.Set("name1", "Tom");
+				template.Set("name2", "John");
+				var r = template.Render();
+				Console.WriteLine(r);
+
+				template.Set("name1", "Lily");
+				Console.WriteLine(template.Render());
+			}
+
+			{
+				var template = JinianNet.JNTemplate.Engine.CreateTemplate(_template_text);
+				template.Set("name1", "张三");
+				template.Set("name2", "李四");
+				var r = template.Render();
+				Console.WriteLine(r);
+			}
 		}
 
 		static void Test30_Template_entity()
@@ -1036,7 +1067,7 @@ exec2(26)
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest06_Func>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest06_Func2>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest07_Type>(config);
-			BenchmarkRunner.Run<Benchmarks.ExpressionTest08_For>(config);
+			//BenchmarkRunner.Run<Benchmarks.ExpressionTest08_For>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest09_if>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest10>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest11>(config);
@@ -1091,7 +1122,8 @@ exec2(26)
 
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Compile>(config);
-			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
+			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Cache>(config);
+			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Cache>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03>(config);
@@ -1148,6 +1180,9 @@ exec2(26)
 			//new Benchmarks.TemplateTest.TemplateTest01().JNTemplate();
 			//new Benchmarks.TemplateTest.TemplateTest01().Scriban01();
 			//new Benchmarks.TemplateTest.TemplateTest01_Compile().Razor();
+			//new Benchmarks.TemplateTest.TemplateTest01_Compile().Razor2();
+			//new Benchmarks.TemplateTest.TemplateTest01_Cache().Template();
+			//new Benchmarks.TemplateTest.TemplateTest01_Cache().Template_Compile();
 			//new Benchmarks.TemplateTest.TemplateTest02().Template();
 			//new Benchmarks.TemplateTest.TemplateTest02().JNTemplate();
 			//new Benchmarks.TemplateTest.TemplateTest02_Compile().Template();

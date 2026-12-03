@@ -31,9 +31,12 @@ namespace AScript
 			CacheVersion = (tpl, cacheKey) => (tpl as FileInfo)?.LastWriteTime.ToFileTimeUtc().ToString()
 		};
 
+		public static readonly Cache<Delegate> Cache = new Cache<Delegate>();
+
 		private readonly object _template;
 
 		private Delegate _compiled;
+		private bool _standalone;
 
 		/// <summary>
 		/// 模板上下文
@@ -200,7 +203,7 @@ namespace AScript
 		public Template<TModel> Compile<TModel>(bool standalone = false)
 		{
 			Compile(typeof(TModel), standalone);
-			return new Template<TModel>(this.Context, (Action<TModel, IOutput>)_compiled);
+			return new Template<TModel>(this, _compiled, standalone);
 		}
 
 		/// <summary>
@@ -215,6 +218,13 @@ namespace AScript
 		/// <returns></returns>
 		/// <exception cref="NotSupportedException"></exception>
 		public Template Compile(Type modelType, bool standalone = false)
+		{
+			_standalone = standalone;
+			_compiled = DoCompile(modelType, standalone);
+			return this;
+		}
+
+		private Delegate DoCompile(Type modelType, bool standalone = false)
 		{
 			var script = new Script(new ScriptContext(this.Context));
 			script.Options.ThrowIfVariableNotExists = this.Options.ThrowIfVariableNotExists;
@@ -241,29 +251,28 @@ namespace AScript
 			if (modelType == null) modelType = typeof(object);
 			if (_template is string s)
 			{
-				_compiled = script.Compile(s, new[] { this.Options.ModelVar, this.Options.OutputVar }, new Type[] { modelType, typeof(IOutput) }, typeof(void));
+				return script.CompileGlobal(s, new[] { "<>__template_owner__", this.Options.ModelVar, this.Options.OutputVar }, new Type[] { typeof(Template), modelType, typeof(IOutput) }, typeof(void));
 			}
 			else if (_template is FileInfo fileInfo)
 			{
-				_compiled = script.Compile(fileInfo.OpenRead(), new[] { this.Options.ModelVar, this.Options.OutputVar }, new Type[] { modelType, typeof(IOutput) }, typeof(void));
+				return script.CompileGlobal(fileInfo.OpenRead(), new[] { "<>__template_owner__", this.Options.ModelVar, this.Options.OutputVar }, new Type[] { typeof(Template), modelType, typeof(IOutput) }, typeof(void));
 			}
 			else if (_template is Stream stream)
 			{
-				_compiled = script.Compile(stream, new[] { this.Options.ModelVar, this.Options.OutputVar }, new Type[] { modelType, typeof(IOutput) }, typeof(void));
+				return script.CompileGlobal(stream, new[] { "<>__template_owner__", this.Options.ModelVar, this.Options.OutputVar }, new Type[] { typeof(Template), modelType, typeof(IOutput) }, typeof(void));
 			}
 			else if (_template is Func<string> fs)
 			{
-				_compiled = script.Compile(fs(), new[] { this.Options.ModelVar, this.Options.OutputVar }, new Type[] { modelType, typeof(IOutput) }, typeof(void));
+				return script.CompileGlobal(fs(), new[] { "<>__template_owner__", this.Options.ModelVar, this.Options.OutputVar }, new Type[] { typeof(Template), modelType, typeof(IOutput) }, typeof(void));
 			}
 			else if (_template is Func<Stream> fstream)
 			{
-				_compiled = script.Compile(fstream(), new[] { this.Options.ModelVar, this.Options.OutputVar }, new Type[] { modelType, typeof(IOutput) }, typeof(void));
+				return script.CompileGlobal(fstream(), new[] { "<>__template_owner__", this.Options.ModelVar, this.Options.OutputVar }, new Type[] { typeof(Template), modelType, typeof(IOutput) }, typeof(void));
 			}
 			else
 			{
 				throw new NotSupportedException($"unsuport template of type '{_template.GetType()}'");
 			}
-			return this;
 		}
 
 		/// <summary>
@@ -277,7 +286,21 @@ namespace AScript
 			{
 				if (_compiled != null)
 				{
-					_compiled.DynamicInvoke(model, output);
+					if (_standalone)
+					{
+						_compiled.DynamicInvoke(this, model, output);
+					}
+					else
+					{
+						_compiled.DynamicInvoke(this.Context, this, model, output);
+					}
+					return;
+				}
+				if (TryRenderWithCache(model, output)) return;
+				if ((this.Options.CompileMode ?? ECompileMode.None) == ECompileMode.All)
+				{
+					var d = DoCompile(model?.GetType(), true);
+					d.DynamicInvoke(this, model, output);
 					return;
 				}
 				var script = CreateScript(new ScriptContext(this.Context), model, output);
@@ -301,6 +324,7 @@ namespace AScript
 		/// </summary>
 		/// <param name="model"></param>
 		/// <param name="output"></param>
+		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
 		public async Task RenderAsync(object model, IOutput output, CancellationToken cancellationToken = default)
 		{
@@ -308,7 +332,21 @@ namespace AScript
 			{
 				if (_compiled != null)
 				{
-					_compiled.DynamicInvoke(model, output);
+					if (_standalone)
+					{
+						_compiled.DynamicInvoke(this, model, output);
+					}
+					else
+					{
+						_compiled.DynamicInvoke(this.Context, this, model, output);
+					}
+					return;
+				}
+				if (TryRenderWithCache(model, output)) return;
+				if ((this.Options.CompileMode ?? ECompileMode.None) == ECompileMode.All)
+				{
+					var d = DoCompile(model?.GetType(), true);
+					d.DynamicInvoke(this, model, output);
 					return;
 				}
 				var script = CreateScript(new ScriptContext(this.Context), model, output);
@@ -327,6 +365,45 @@ namespace AScript
 			}
 		}
 
+		private bool TryRenderWithCache(object model, IOutput output)
+		{
+			var cacheTime = this.CacheTime;
+			var cacheKey = this.CacheKey;
+			string cacheVersion = null;
+			if (cacheTime == 0) return false;
+
+			if (string.IsNullOrEmpty(cacheKey))
+			{
+				if (_template is string st) cacheKey = st;
+				else if (_template is FileInfo fi) cacheKey = fi.FullName;
+				else return false;
+			}
+			if (this.CacheVersion is Func<string> cvf)
+			{
+				cacheVersion = cvf();
+			}
+			else if (this.CacheVersion is Func<string, string> cvfk)
+			{
+				cacheVersion = cvfk(cacheKey);
+			}
+			else
+			{
+				cacheVersion = this.CacheVersion?.ToString();
+			}
+			if (string.IsNullOrEmpty(cacheVersion))
+			{
+				cacheVersion = this.Options.CacheVersion?.Invoke(_template, cacheKey);
+			}
+			// 
+			if (!Cache.TryGetValue(cacheKey, cacheVersion, out var d))
+			{
+				d = DoCompile(model?.GetType(), false);
+				Cache.SetValue(cacheKey, d, cacheTime, cacheVersion);
+			}
+			d.DynamicInvoke(this.Context, this, model, output);
+			return true;
+		}
+
 		/// <summary>
 		/// 创建脚本，并注册模板的内置函数
 		/// </summary>
@@ -343,7 +420,7 @@ namespace AScript
 			script.Options.RewriteVariables = false;
 			script.Options.TokenReaderFunc = (stream, autoDisposeStream) => new TemplateTokenReader(stream, autoDisposeStream)
 			{
-				Output = this.CacheTime == 0 ? output : null,
+				Output = output,
 				OutputVar = this.Options.OutputVar,
 				OutputMethod = Method_Output_Write,
 				OutputMethodAsync = Method_Output_WriteAsync,
@@ -352,6 +429,7 @@ namespace AScript
 			};
 			script.Context.SetVar(this.Options.OutputVar, output);
 			script.Context.SetVar(this.Options.ModelVar, model);
+			script.Context.SetVar("<>__template_owner__", this);
 			// load(path)和load(path,model)：加载模板文件并单独渲染
 			// 这里不能使用闭包捕获 model/output，编译后的委托会被缓存（Script.Cache），
 			// 闭包会让缓存的委托一直持有首次渲染时的 model/output。
@@ -381,51 +459,25 @@ namespace AScript
 		/// <param name="script"></param>
 		private void EvalTemplate(Script script)
 		{
-			var cacheTime = this.CacheTime;
-			var cacheKey = this.CacheKey;
-			string cacheVersion = null;
-			if (cacheTime != 0)
-			{
-				if (string.IsNullOrEmpty(cacheKey) && _template is string st)
-				{
-					cacheKey = st;
-				}
-				if (this.CacheVersion is Func<string> cvf)
-				{
-					cacheVersion = cvf();
-				}
-				else if (this.CacheVersion is Func<string, string> cvfk)
-				{
-					cacheVersion = cvfk(cacheKey);
-				}
-				else
-				{
-					cacheVersion = this.CacheVersion?.ToString();
-				}
-				if (string.IsNullOrEmpty(cacheVersion))
-				{
-					cacheVersion = this.Options.CacheVersion?.Invoke(_template, cacheKey);
-				}
-			}
 			if (_template is string s)
 			{
-				script.Eval(s, cacheTime, cacheKey, cacheVersion);
+				script.Eval(s);
 			}
 			else if (_template is FileInfo fi)
 			{
-				script.EvalFile(fi.FullName, cacheTime, cacheKey, cacheVersion);
+				script.EvalFile(fi.FullName);
 			}
 			else if (_template is Stream stream)
 			{
-				script.Eval(stream, cacheTime, cacheKey, cacheVersion);
+				script.Eval(stream);
 			}
 			else if (_template is Func<string> stringFunc)
 			{
-				script.Eval(stringFunc, cacheTime, cacheKey, cacheVersion);
+				script.Eval(stringFunc);
 			}
 			else if (_template is Func<Stream> streamFunc)
 			{
-				script.Eval(streamFunc, cacheTime, cacheKey, cacheVersion);
+				script.Eval(streamFunc);
 			}
 			else
 			{
@@ -440,51 +492,25 @@ namespace AScript
 		/// <returns></returns>
 		private Task EvalTemplateAsync(Script script, CancellationToken cancellationToken)
 		{
-			var cacheTime = this.CacheTime;
-			var cacheKey = this.CacheKey;
-			string cacheVersion = null;
-			if (cacheTime != 0)
-			{
-				if (string.IsNullOrEmpty(cacheKey) && _template is string st)
-				{
-					cacheKey = st;
-				}
-				if (this.CacheVersion is Func<string> cvf)
-				{
-					cacheVersion = cvf();
-				}
-				else if (this.CacheVersion is Func<string, string> cvfk)
-				{
-					cacheVersion = cvfk(cacheKey);
-				}
-				else
-				{
-					cacheVersion = this.CacheVersion?.ToString();
-				}
-				if (string.IsNullOrEmpty(cacheVersion))
-				{
-					cacheVersion = this.Options.CacheVersion?.Invoke(_template, cacheKey);
-				}
-			}
 			if (_template is string s)
 			{
-				return script.EvalAsync(s, cacheTime, cacheKey, cacheVersion, cancellationToken);
+				return script.EvalAsync(s, cancellationToken: cancellationToken);
 			}
 			else if (_template is FileInfo fi)
 			{
-				return script.EvalFileAsync(fi.FullName, cacheTime, cacheKey, cacheVersion, cancellationToken);
+				return script.EvalFileAsync(fi.FullName, cancellationToken: cancellationToken);
 			}
 			else if (_template is Stream stream)
 			{
-				return script.EvalAsync(stream, cacheTime, cacheKey, cacheVersion, cancellationToken);
+				return script.EvalAsync(stream, cancellationToken: cancellationToken);
 			}
 			else if (_template is Func<string> stringFunc)
 			{
-				return script.EvalAsync(stringFunc, cacheTime, cacheKey, cacheVersion, cancellationToken);
+				return script.EvalAsync(stringFunc, cancellationToken: cancellationToken);
 			}
 			else if (_template is Func<Stream> streamFunc)
 			{
-				return script.EvalAsync(streamFunc, cacheTime, cacheKey, cacheVersion, cancellationToken);
+				return script.EvalAsync(streamFunc, cancellationToken: cancellationToken);
 			}
 			else
 			{
@@ -727,6 +753,7 @@ namespace AScript
 			public void Build(FunctionBuildArgs e)
 			{
 				if (e.Args == null || e.Args.Count != 1 && e.Args.Count != 2) return;
+				var scriptContext = e.BuildContext.GetScriptContextParameter();
 				var path = e.BuildArgs(0);
 				if (_template._template is FileInfo fi)
 				{
@@ -738,8 +765,10 @@ namespace AScript
 				}
 				var fileInfoConstruct = typeof(FileInfo).GetConstructor(new[] { typeof(string) });
 				var fileInfo = Expression.New(fileInfoConstruct, path);
-				var template = Expression.Call(Expression.Constant(_template), Method_Template_Clone, fileInfo);
 				var parameters = e.BuildContext.Parameters;
+				//var ownerTemplate = Expression.Convert(Expression.Call(scriptContext, ScriptUtils.Method_ScriptContext_EvalVar, Expression.Constant("<>__template_owner__")), typeof(Template));
+				var ownerTemplate = parameters["<>__template_owner__"];
+				var template = Expression.Call(ownerTemplate, Method_Template_Clone, fileInfo);
 				// 预编译路径（Template.Compile）：model/output 是委托参数，直接引用
 				if (parameters.TryGetValue(_template.Options.OutputVar, out var outputParameter)
 					&& parameters.TryGetValue(_template.Options.ModelVar, out var modelParameter))
@@ -750,7 +779,6 @@ namespace AScript
 				}
 				// 渲染路径（Template.Render）：model/output 是 ScriptContext 中的变量，
 				// 必须在运行时读取，否则编译后的委托被缓存后会一直使用首次渲染时的 model/output
-				var scriptContext = e.BuildContext.GetScriptContextParameter();
 				var runtimeModel = e.Args.Count == 1
 					? Expression.Call(scriptContext, ScriptUtils.Method_ScriptContext_EvalVar, Expression.Constant(_template.Options.ModelVar))
 					: e.BuildArgs(1);
@@ -794,14 +822,17 @@ namespace AScript
 
 	public class Template<TModel>
 	{
-		private readonly Action<TModel, Template.IOutput> _compiled;
+		private readonly Delegate _compiled;
 
-		public ScriptContext Context { get; private set; }
+		private readonly bool _standalone;
+		private readonly Template _owner;
+		public ScriptContext Context => _owner.Context;
 
-		public Template(ScriptContext context, Action<TModel, Template.IOutput> compiled)
+		public Template(Template owner, Delegate compiled, bool standalone)
 		{
-			this.Context = context;
+			this._owner = owner;
 			this._compiled = compiled;
+			this._standalone = standalone;
 		}
 
 		/// <summary>
@@ -813,7 +844,14 @@ namespace AScript
 		{
 			try
 			{
-				_compiled(model, output);
+				if (_standalone)
+				{
+					((Action<Template, TModel, Template.IOutput>)_compiled).Invoke(_owner, model, output);
+				}
+				else
+				{
+					((Action<ScriptContext, Template, TModel, Template.IOutput>)_compiled).Invoke(this.Context, _owner, model, output);
+				}
 			}
 			finally
 			{
