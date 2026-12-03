@@ -24,20 +24,40 @@ namespace AScript.Lang.Lua.Nodes
 				// 编译循环
 				return ScriptUtils.EvalWithCompile(context, options, control, this, out returnType);
 			}
-			var varName = ((VariableNode)VarNode).Name;
-			var startObj = StartNode.Eval(context, options, null, out _);
-			var endObj = EndNode.Eval(context, options, null, out _);
-			var stepObj = StepNode == null ? (object)1 : StepNode.Eval(context, options, null, out _);
 
+			Variable v;
 			var tempContext = ScriptContext.Create(context);
 			var tempControl = new EvalControl(control, true);
+			var varName = ((VariableNode)VarNode).Name;
+			var startObj = StartNode.Eval(context, options, null, out var startType);
+			var endObj = EndNode.Eval(context, options, null, out var endType);
+			Type stepType;
+			object stepObj;
+			if (StepNode == null)
+			{
+				stepObj = 1L;
+				stepType = typeof(long);
+			}
+			else
+			{
+				stepObj = StepNode.Eval(context, options, null, out stepType);
+			}
+
+			if (this.VarNode is DefineVarNode defineVarNode)
+			{
+				v = tempContext.SetTempVar(varName, null, startType, defineVarNode.Modifier);
+			}
+			else
+			{
+				v = tempContext.SetTempVar(varName, null, startType, true);
+			}
 
 			object bodyResult = null;
 			Type bodyReturnType = null;
 
-			if (ScriptUtils.IsIntegerType(startObj.GetType())
-				&& ScriptUtils.IsIntegerType(endObj.GetType())
-				&& ScriptUtils.IsIntegerType(stepObj.GetType()))
+			if (ScriptUtils.IsIntegerType(startType)
+				&& ScriptUtils.IsIntegerType(endType)
+				&& ScriptUtils.IsIntegerType(stepType))
 			{
 				var start = Convert.ToInt64(startObj);
 				var end = Convert.ToInt64(endObj);
@@ -45,11 +65,11 @@ namespace AScript.Lang.Lua.Nodes
 				if (step > 0)
 				{
 					ScriptContext loopContext = null;
-					for (var i = start; i <= end; i += step)
+					v.Set(start, v.Type);
+					for (var i = start; i <= end; i += step, v.Set(i, v.Type))
 					{
 						if (this.Body != null)
 						{
-							tempContext.SetVar(varName, i);
 							if (loopContext == null)
 							{
 								loopContext = ScriptContext.Create(tempContext);
@@ -64,11 +84,11 @@ namespace AScript.Lang.Lua.Nodes
 				else
 				{
 					ScriptContext loopContext = null;
-					for (var i = start; i >= end; i += step)
+					v.Set(start, v.Type);
+					for (var i = start; i >= end; i += step, v.Set(i, v.Type))
 					{
 						if (this.Body != null)
 						{
-							tempContext.SetVar(varName, i);
 							if (loopContext == null)
 							{
 								loopContext = ScriptContext.Create(tempContext);
@@ -89,11 +109,11 @@ namespace AScript.Lang.Lua.Nodes
 				if (step > 0D)
 				{
 					ScriptContext loopContext = null;
-					for (var i = start; i <= end; i += step)
+					v.Set(start, v.Type);
+					for (var i = start; i <= end; i += step, v.Set(i, v.Type))
 					{
 						if (this.Body != null)
 						{
-							tempContext.SetVar(varName, i);
 							if (loopContext == null)
 							{
 								loopContext = ScriptContext.Create(tempContext);
@@ -108,11 +128,11 @@ namespace AScript.Lang.Lua.Nodes
 				else
 				{
 					ScriptContext loopContext = null;
-					for (var i = start; i >= end; i += step)
+					v.Set(start, v.Type);
+					for (var i = start; i >= end; i += step, v.Set(i, v.Type))
 					{
 						if (this.Body != null)
 						{
-							tempContext.SetVar(varName, i);
 							if (loopContext == null)
 							{
 								loopContext = ScriptContext.Create(tempContext);
