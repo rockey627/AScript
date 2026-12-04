@@ -295,25 +295,7 @@ namespace AScript
 		{
 			try
 			{
-				if (_compiled != null)
-				{
-					if (_standalone)
-					{
-						_compiled.DynamicInvoke(this, model, output);
-					}
-					else
-					{
-						_compiled.DynamicInvoke(this.Context, this, model, output);
-					}
-					return;
-				}
-				if (TryRenderWithCache(model, output)) return;
-				if ((_options?.CompileMode ?? DefaultOptions.CompileMode ?? ECompileMode.None) == ECompileMode.All)
-				{
-					var d = DoCompile(model?.GetType(), true);
-					d.DynamicInvoke(this, model, output);
-					return;
-				}
+				if (TryRenderWithCompile(model, output)) return;
 				var script = CreateScript(new ScriptContext(this.Context), model, output);
 				// 兼容模板中的异步调用
 				script.Context.AddFunc("await", AwaitFunction.Instance);
@@ -341,25 +323,7 @@ namespace AScript
 		{
 			try
 			{
-				if (_compiled != null)
-				{
-					if (_standalone)
-					{
-						_compiled.DynamicInvoke(this, model, output);
-					}
-					else
-					{
-						_compiled.DynamicInvoke(this.Context, this, model, output);
-					}
-					return;
-				}
-				if (TryRenderWithCache(model, output)) return;
-				if ((_options?.CompileMode ?? DefaultOptions.CompileMode ?? ECompileMode.None) == ECompileMode.All)
-				{
-					var d = DoCompile(model?.GetType(), true);
-					d.DynamicInvoke(this, model, output);
-					return;
-				}
+				if (TryRenderWithCompile(model, output)) return;
 				var script = CreateScript(new ScriptContext(this.Context), model, output);
 				// 异步支持
 				script.Context.AddFunc("await", AwaitFunction.Instance);
@@ -374,6 +338,51 @@ namespace AScript
 			{
 				(output as IDisposable)?.Dispose();
 			}
+		}
+
+		private bool TryRenderWithCompile(object model, IOutput output)
+		{
+			if (_compiled != null)
+			{
+				if (_standalone)
+				{
+					if (_compiled is Action<Template, object, IOutput> ac)
+					{
+						ac.Invoke(this, model, output);
+					}
+					else
+					{
+						_compiled.DynamicInvoke(this, model, output);
+					}
+				}
+				else
+				{
+					if (_compiled is Action<ScriptContext, Template, object, IOutput> ac)
+					{
+						ac.Invoke(this.Context, this, model, output);
+					}
+					else
+					{
+						_compiled.DynamicInvoke(this.Context, this, model, output);
+					}
+				}
+				return true;
+			}
+			if (TryRenderWithCache(model, output)) return true;
+			if ((_options?.CompileMode ?? DefaultOptions.CompileMode ?? ECompileMode.None) == ECompileMode.All)
+			{
+				var d = DoCompile(model?.GetType(), true);
+				if (d is Action<Template, object, IOutput> ac)
+				{
+					ac.Invoke(this, model, output);
+				}
+				else
+				{
+					d.DynamicInvoke(this, model, output);
+				}
+				return true;
+			}
+			return false;
 		}
 
 		private bool TryRenderWithCache(object model, IOutput output)
@@ -391,7 +400,7 @@ namespace AScript
 					// 字符串模板无需计算版本号
 					if (this.CacheVersion == null)
 					{
-						cacheVersion = "";
+						cacheVersion = string.Empty;
 					}
 				}
 				else if (_template is FileInfo fi) cacheKey = fi.FullName;
@@ -423,7 +432,14 @@ namespace AScript
 				d = DoCompile(model?.GetType(), false);
 				Cache.SetValue(cacheKey, d, cacheTime, cacheVersion);
 			}
-			d.DynamicInvoke(this.Context, this, model, output);
+			if (d is Action<ScriptContext, Template, object, IOutput> ac)
+			{
+				ac.Invoke(this.Context, this, model, output);
+			}
+			else
+			{
+				d.DynamicInvoke(this.Context, this, model, output);
+			}
 			return true;
 		}
 
