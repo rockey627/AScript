@@ -118,7 +118,7 @@ namespace AScript.Operators
 				{
 					modifier = def.Modifier;
 					declaredType = def.EvalType(e.Context);
-					v = e.Context.SetTempVar(varName, null, declaredType, modifier);
+					v = e.Context.SetVar(varName, null, declaredType, modifier);
 					//// 先设置变量类型
 					//if (declaredType != null && declaredType != typeof(object) && declaredType != typeof(void))
 					//{
@@ -174,7 +174,7 @@ namespace AScript.Operators
 				//}
 				if (v == null)
 				{
-					e.Context.SetTempVar(varName, value, type, modifier);
+					e.Context.SetVar(varName, value, type, modifier);
 				}
 				else
 				{
@@ -509,19 +509,7 @@ namespace AScript.Operators
 				}
 				if (!string.IsNullOrEmpty(defineVarNode.Name) && defineVarNode.Name != "_")
 				{
-					//if (Modifiers.IsConst(defineVarNode.Modifier))
-					//{
-					//	e.Context.SetTempConst(defineVarNode.Name, value, valueType, false);
-					//}
-					//else if (Modifiers.IsReadOnly(defineVarNode.Modifier))
-					//{
-					//	e.Context.SetTempReadonly(defineVarNode.Name, value, valueType, false);
-					//}
-					//else
-					//{
-					//	e.Context.SetTempVar(defineVarNode.Name, value, valueType, false);
-					//}
-					e.Context.SetTempVar(defineVarNode.Name, value, valueType, defineVarNode.Modifier);
+					e.Context.SetVar(defineVarNode.Name, value, valueType, defineVarNode.Modifier);
 				}
 				return;
 			}
@@ -534,7 +522,7 @@ namespace AScript.Operators
 				}
 				if (!string.IsNullOrEmpty(variableNode.Name) && variableNode.Name != "_")
 				{
-					e.Context.SetTempVar(variableNode.Name, value, valueType, true);
+					e.Context.SetTempVar(variableNode.Name, value, valueType);
 				}
 				return;
 			}

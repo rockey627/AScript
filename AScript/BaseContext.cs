@@ -214,7 +214,7 @@ namespace AScript
 			}
 		}
 
-		protected void Init_Variables()
+		private void Init_Variables()
 		{
 			if (_Variables == null)
 			{
@@ -516,84 +516,97 @@ namespace AScript
 
 		public Variable SetVar(string name, object value)
 		{
-			return SetVar(name, value, null, 0, false);
+			return SetVar(name, value, null, 0);
 		}
 
 		public Variable SetVar(string name, object value, Type valueType)
 		{
-			return SetVar(name, value, valueType, 0, false);
-		}
-
-		public Variable SetVar(string name, object value, Type valueType, int modifier)
-		{
-			return SetVar(name, value, valueType, modifier, false);
-		}
-
-		public Variable SetVar(string name, object value, Type valueType, bool throwIfReadOnly)
-		{
-			return SetVar(name, value, valueType, 0, throwIfReadOnly);
+			return SetVar(name, value, valueType, 0);
 		}
 
 		/// <summary>
-		/// 设置变量
+		/// 设置变量（覆盖原有对象）
 		/// </summary>
 		/// <param name="name"></param>
 		/// <param name="value"></param>
 		/// <param name="valueType"></param>
 		/// <param name="modifier"></param>
-		/// <param name="throwIfReadOnly"></param>
-		public Variable SetVar(string name, object value, Type valueType, int modifier, bool throwIfReadOnly)
+		/// <returns></returns>
+		public Variable SetVar(string name, object value, Type valueType, int modifier)
 		{
+			//return SetVar(name, value, valueType, modifier, false);
 			Init_Variables();
-			if (this._Variables.TryGetValue(name, out var variable))
-			{
-				variable.Set(value, valueType, throwIfReadOnly);
-				variable.SetModifier(modifier);
-			}
-			else
-			{
-				this._Variables[name] = variable = new Variable(name, value, valueType, modifier);
-			}
+			var variable = new Variable(name, value, valueType, modifier);
+			_Variables[name] = variable;
 			return variable;
 		}
 
+		//public Variable SetVar(string name, object value, Type valueType, bool throwIfReadOnly)
+		//{
+		//	return SetVar(name, value, valueType, 0, throwIfReadOnly);
+		//}
+
+		///// <summary>
+		///// 设置变量
+		///// </summary>
+		///// <param name="name"></param>
+		///// <param name="value"></param>
+		///// <param name="valueType"></param>
+		///// <param name="modifier"></param>
+		///// <param name="throwIfReadOnly"></param>
+		//public Variable SetVar(string name, object value, Type valueType, int modifier, bool throwIfReadOnly)
+		//{
+		//	Init_Variables();
+		//	if (this._Variables.TryGetValue(name, out var variable))
+		//	{
+		//		variable.Set(value, valueType, throwIfReadOnly);
+		//		variable.SetModifier(modifier);
+		//	}
+		//	else
+		//	{
+		//		this._Variables[name] = variable = new Variable(name, value, valueType, modifier);
+		//	}
+		//	return variable;
+		//}
+
 		public Variable SetVar<T>(string name, T value)
 		{
-			return SetVar<T>(name, value, 0, false);
+			return SetVar<T>(name, value, 0);
 		}
 
 		public Variable SetVar<T>(string name, T value, int modifier)
 		{
-			return SetVar<T>(name, value, modifier, false);
+			//return SetVar<T>(name, value, modifier, false);
+			return SetVar(name, (object)value, typeof(T), modifier);
 		}
 
-		public Variable SetVar<T>(string name, T value, bool throwIfReadOnly)
-		{
-			return SetVar<T>(name, value, 0, throwIfReadOnly);
-		}
+		//public Variable SetVar<T>(string name, T value, bool throwIfReadOnly)
+		//{
+		//	return SetVar<T>(name, value, 0, throwIfReadOnly);
+		//}
 
-		/// <summary>
-		/// 设置变量
-		/// </summary>
-		/// <typeparam name="T"></typeparam>
-		/// <param name="name"></param>
-		/// <param name="value"></param>
-		/// <param name="modifier"></param>
-		/// <param name="throwIfReadOnly"></param>
-		public Variable SetVar<T>(string name, T value, int modifier, bool throwIfReadOnly)
-		{
-			Init_Variables();
-			if (this._Variables.TryGetValue(name, out var variable))
-			{
-				variable.Set(value, throwIfReadOnly);
-				variable.SetModifier(modifier);
-			}
-			else
-			{
-				this._Variables[name] = variable = new Variable(name).Set(value).SetModifier(modifier);
-			}
-			return variable;
-		}
+		///// <summary>
+		///// 设置变量
+		///// </summary>
+		///// <typeparam name="T"></typeparam>
+		///// <param name="name"></param>
+		///// <param name="value"></param>
+		///// <param name="modifier"></param>
+		///// <param name="throwIfReadOnly"></param>
+		//public Variable SetVar<T>(string name, T value, int modifier, bool throwIfReadOnly)
+		//{
+		//	Init_Variables();
+		//	if (this._Variables.TryGetValue(name, out var variable))
+		//	{
+		//		variable.Set(value, throwIfReadOnly);
+		//		variable.SetModifier(modifier);
+		//	}
+		//	else
+		//	{
+		//		this._Variables[name] = variable = new Variable(name).Set(value).SetModifier(modifier);
+		//	}
+		//	return variable;
+		//}
 
 		/// <summary>
 		/// 设置常量（脚本中不可修改该常量）

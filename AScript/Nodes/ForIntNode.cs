@@ -109,11 +109,11 @@ namespace AScript.Nodes
 
 			if (this.Var is DefineVarNode defineVarNode)
 			{
-				v = forContext.SetTempVar(this.Var.Name, null, typeof(int), defineVarNode.Modifier);
+				v = forContext.SetVar(this.Var.Name, null, typeof(int), defineVarNode.Modifier);
 			}
 			else
 			{
-				v = forContext.SetTempVar(this.Var.Name, null, typeof(int), true);
+				v = forContext.SetTempVar(this.Var.Name, null, typeof(int));
 			}
 
 			if (this.Step > 0)
@@ -225,11 +225,11 @@ namespace AScript.Nodes
 
 			if (this.Var is DefineVarNode defineVarNode)
 			{
-				v = forContext.SetTempVar(this.Var.Name, null, typeof(int), defineVarNode.Modifier);
+				v = forContext.SetVar(this.Var.Name, null, typeof(int), defineVarNode.Modifier);
 			}
 			else
 			{
-				v = forContext.SetTempVar(this.Var.Name, null, typeof(int), true);
+				v = forContext.SetTempVar(this.Var.Name, null, typeof(int));
 			}
 
 			if (this.Step > 0)

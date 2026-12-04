@@ -912,95 +912,61 @@ namespace AScript
 			return null;
 		}
 
-		public void SetTempVar(string name, object value, bool searchContext)
+		public void SetTempVar(string name, object value)
 		{
-			SetTempVar(name, value, null, searchContext);
+			SetTempVar(name, value, null, 0);
 		}
 
-		public void SetTempVar<T>(string name, T value, bool searchContext)
+		public void SetTempVar<T>(string name, T value)
 		{
-			SetTempVar(name, value, typeof(T), searchContext);
+			SetTempVar(name, value, typeof(T), 0);
 		}
 
-		public Variable SetTempVar(string name, object value, Type valueType, bool searchContext)
+		public Variable SetTempVar(string name, object value, Type valueType)
 		{
-			if (searchContext)
-			{
-				GetOwnerContext(name, out Variable v);
-				if (v != null)
-				{
-					v.Set(value, valueType, true);
-					return v;
-				}
-			}
-			Init_Variables();
-			var variable = new Variable(name, value, valueType);
-			_Variables[name] = variable;
-			return variable;
+			return SetTempVar(name, value, valueType, 0);
 		}
 
 		public Variable SetTempVar(string name, object value, Type valueType, int modifier)
 		{
-			Init_Variables();
-			var variable = new Variable(name, value, valueType, modifier);
-			_Variables[name] = variable;
-			return variable;
-		}
-
-		public Variable SetTempConst(string name, object value, Type valueType, bool searchContext)
-		{
-			if (searchContext)
+			GetOwnerContext(name, out Variable v);
+			if (v != null)
 			{
-				GetOwnerContext(name, out Variable v);
-				if (v != null)
-				{
-					v.Set(value, valueType);
-					v.SetModifier(Modifiers.CONST);
-					return v;
-				}
+				v.Set(value, valueType, true);
+				v.SetModifier(modifier);
+				return v;
 			}
-			Init_Variables();
-			var variable = new Variable(name, value, valueType, Modifiers.CONST);
-			_Variables[name] = variable;
-			return variable;
+			return SetVar(name, value, valueType, modifier);
 		}
 
-		public Variable SetTempConst(string name, object value, bool searchContext)
+		public Variable SetTempConst(string name, object value, Type valueType)
 		{
-			return SetTempConst(name, value, null, searchContext);
+			return SetTempVar(name, value, valueType, Modifiers.CONST);
 		}
 
-		public Variable SetTempConst<T>(string name, T value, bool searchContext)
+		public Variable SetTempConst(string name, object value)
 		{
-			return SetTempConst(name, value, typeof(T), searchContext);
+			return SetTempVar(name, value, null, Modifiers.CONST);
 		}
 
-		public Variable SetTempReadonly(string name, object value, Type valueType, bool searchContext)
+		public Variable SetTempConst<T>(string name, T value)
 		{
-			if (searchContext)
-			{
-				GetOwnerContext(name, out Variable v);
-				if (v != null)
-				{
-					v.Set(value, valueType);
-					v.SetModifier(Modifiers.READONLY);
-					return v;
-				}
-			}
-			Init_Variables();
-			var variable = new Variable(name, value, valueType, Modifiers.READONLY);
-			_Variables[name] = variable;
-			return variable;
+			return SetTempVar(name, value, typeof(T), Modifiers.CONST);
 		}
 
-		public void SetTempReadonly(string name, object value, bool searchContext)
+		public Variable SetTempReadonly(string name, object value, Type valueType)
 		{
-			SetTempReadonly(name, value, null, searchContext);
+			return SetTempVar(name, value, valueType, Modifiers.READONLY);
 		}
 
-		public Variable SetTempReadonly<T>(string name, T value, bool searchContext)
+		public Variable SetTempReadonly(string name, object value)
 		{
-			return SetTempReadonly(name, value, typeof(T), searchContext);
+			return SetTempVar(name, value, null, Modifiers.READONLY);
+		}
+
+		public Variable SetTempReadonly<T>(string name, T value)
+		{
+			return SetTempVar(name, value, typeof(T), Modifiers.READONLY);
 		}
 
 		public override Variable GetVar(string name)

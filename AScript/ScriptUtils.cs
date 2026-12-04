@@ -43,9 +43,10 @@ namespace AScript
 		public static readonly MethodInfo Method_ScriptContext_EvalVar = typeof(ScriptContext).GetMethods(BindingFlags.Instance | BindingFlags.Public).FirstOrDefault(a => a.Name == "EvalVar" && !a.IsGenericMethod && a.GetParameters().Length == 1);
 		public static readonly MethodInfo Method_ScriptContext_EvalVar_T = typeof(ScriptContext).GetMethods(BindingFlags.Instance | BindingFlags.Public).FirstOrDefault(a => a.Name == "EvalVar" && a.IsGenericMethod && a.GetParameters().Length == 1);
 		//public static readonly MethodInfo Method_ScriptContext_EvalVar = typeof(ScriptContext).GetMethod("EvalVar", new Type[] { typeof(string) });
-		public static readonly MethodInfo Method_ScriptContext_SetTempVar = typeof(ScriptContext).GetMethod("SetTempVar", new Type[] { typeof(string), typeof(object), typeof(Type), typeof(bool) });
-		public static readonly MethodInfo Method_ScriptContext_SetTempConst = typeof(ScriptContext).GetMethod("SetTempConst", new Type[] { typeof(string), typeof(object), typeof(Type), typeof(bool) });
-		public static readonly MethodInfo Method_ScriptContext_SetTempReadonly = typeof(ScriptContext).GetMethod("SetTempReadonly", new Type[] { typeof(string), typeof(object), typeof(Type), typeof(bool) });
+		public static readonly MethodInfo Method_ScriptContext_SetVar = typeof(ScriptContext).GetMethod("SetVar", new Type[] { typeof(string), typeof(object), typeof(Type), typeof(int) });
+		public static readonly MethodInfo Method_ScriptContext_SetTempVar = typeof(ScriptContext).GetMethod("SetTempVar", new Type[] { typeof(string), typeof(object), typeof(Type), typeof(int) });
+		//public static readonly MethodInfo Method_ScriptContext_SetTempConst = typeof(ScriptContext).GetMethod("SetTempConst", new Type[] { typeof(string), typeof(object), typeof(Type) });
+		//public static readonly MethodInfo Method_ScriptContext_SetTempReadonly = typeof(ScriptContext).GetMethod("SetTempReadonly", new Type[] { typeof(string), typeof(object), typeof(Type) });
 		public static readonly MethodInfo Method_ScriptContext_EvalFunc_Values = typeof(ScriptContext).GetMethod("EvalFunc", new Type[] { typeof(string), typeof(IList<object>), typeof(IList<Type>) });
 		public static readonly MethodInfo Method_ScriptContext_AddTempFunc = typeof(ScriptContext).GetMethod("AddTempFunc", new Type[] { typeof(string), typeof(Delegate) });
 		public static readonly MethodInfo Method_ScriptContext_IsTrue = typeof(ScriptContext).GetMethod("IsTrue", new Type[] { typeof(object) });

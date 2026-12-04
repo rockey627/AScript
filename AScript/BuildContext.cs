@@ -830,31 +830,44 @@ namespace AScript
 						}
 					}
 					else if (_ChangedVariables == null || !_ChangedVariables.Contains(v.Name)) continue;
-					if (_VariableModifiers != null && _VariableModifiers.TryGetValue(v.Name, out var modifier)
-						&& Modifiers.IsReadOnly(modifier))
-					{
-						if (Modifiers.IsConst(modifier))
-						{
-							list.Add(Expression.Call(
-								scriptContextParameter,
-								ScriptUtils.Method_ScriptContext_SetTempConst,
-								Expression.Constant(v.Name),
-								v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
-								v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
-								searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
-						}
-						else
-						{
-							list.Add(Expression.Call(
-								scriptContextParameter,
-								ScriptUtils.Method_ScriptContext_SetTempReadonly,
-								Expression.Constant(v.Name),
-								v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
-								v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
-								searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
-						}
-					}
-					else
+					// 
+					int modifier = 0;
+					_VariableModifiers?.TryGetValue(v.Name, out modifier);
+					//if (_VariableModifiers != null && _VariableModifiers.TryGetValue(v.Name, out var modifier)
+					//	&& Modifiers.IsReadOnly(modifier))
+					//{
+					//	if (Modifiers.IsConst(modifier))
+					//	{
+					//		list.Add(Expression.Call(
+					//			scriptContextParameter,
+					//			ScriptUtils.Method_ScriptContext_SetTempConst,
+					//			Expression.Constant(v.Name),
+					//			v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
+					//			v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
+					//			searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
+					//	}
+					//	else
+					//	{
+					//		list.Add(Expression.Call(
+					//			scriptContextParameter,
+					//			ScriptUtils.Method_ScriptContext_SetTempReadonly,
+					//			Expression.Constant(v.Name),
+					//			v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
+					//			v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
+					//			searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
+					//	}
+					//}
+					//else
+					//{
+					//	list.Add(Expression.Call(
+					//		scriptContextParameter,
+					//		ScriptUtils.Method_ScriptContext_SetTempVar,
+					//		Expression.Constant(v.Name),
+					//		v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
+					//		v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
+					//		searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
+					//}
+					if (searchParent)
 					{
 						list.Add(Expression.Call(
 							scriptContextParameter,
@@ -862,7 +875,17 @@ namespace AScript
 							Expression.Constant(v.Name),
 							v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
 							v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
-							searchParent ? ScriptUtils.Constant_true : ScriptUtils.Constant_false));
+							Expression.Constant(modifier)));
+					}
+					else
+					{
+						list.Add(Expression.Call(
+							scriptContextParameter,
+							ScriptUtils.Method_ScriptContext_SetVar,
+							Expression.Constant(v.Name),
+							v.Type.IsValueType ? Expression.Convert(v, typeof(object)) : (Expression)v,
+							v.Type.IsValueType ? ScriptUtils.Constant_null_Type : Expression.Constant(v.Type),
+							Expression.Constant(modifier)));
 					}
 					lastSetTemp = true;
 				}

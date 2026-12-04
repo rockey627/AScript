@@ -48,7 +48,7 @@ namespace AScript.Operators
 				Expression.Constant(name),
 				valueExpr,
 				typeExpr,
-				ScriptUtils.Constant_true);
+				Expression.Constant(0));
 		}
 
 		public void Eval(FunctionEvalArgs e)

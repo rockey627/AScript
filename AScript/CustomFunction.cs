@@ -46,14 +46,16 @@ namespace AScript
 				returnType = this.ReturnType;
 				return null;
 			}
+			Variable returnVar = null;
 			if (!string.IsNullOrEmpty(this.ReturnVarName))
 			{
-				tempContext.SetVar(this.ReturnVarName, null, this.ReturnType);
+				returnVar = tempContext.SetVar(this.ReturnVarName, null, this.ReturnType);
 			}
 			var result = this.Body.Eval(tempContext, options, new EvalControl { ReturnVarName = this.ReturnVarName }, out returnType);
-			if (!string.IsNullOrEmpty(this.ReturnVarName))
+			if (returnVar != null)
 			{
-				return tempContext.EvalVar(this.ReturnVarName, out returnType);
+				returnType = returnVar.Type;
+				return returnVar.Get();
 			}
 			return result;
 		}
@@ -75,14 +77,16 @@ namespace AScript
 				e.SetResult(null, this.ReturnType);
 				return;
 			}
+			Variable returnVar = null;
 			if (!string.IsNullOrEmpty(this.ReturnVarName))
 			{
-				tempContext.SetVar(this.ReturnVarName, null, this.ReturnType);
+				returnVar = tempContext.SetVar(this.ReturnVarName, null, this.ReturnType);
 			}
 			var value = this.Body.Eval(tempContext, e.Options, new EvalControl { ReturnVarName = this.ReturnVarName }, out var returnType);
-			if (!string.IsNullOrEmpty(this.ReturnVarName))
+			if (returnVar != null)
 			{
-				value = tempContext.EvalVar(this.ReturnVarName, out returnType);
+				returnType = returnVar.Type;
+				value = returnVar.Get();
 			}
 			e.SetResult(value, returnType);
 		}
@@ -104,15 +108,15 @@ namespace AScript
 				e.SetResult(null, this.ReturnType);
 				return;
 			}
+			Variable returnVar = null;
 			if (!string.IsNullOrEmpty(this.ReturnVarName))
 			{
-				tempContext.SetVar(this.ReturnVarName, null, this.ReturnType);
+				returnVar = tempContext.SetVar(this.ReturnVarName, null, this.ReturnType);
 			}
 			var result = await this.Body.EvalAsync(tempContext, e.Options, new EvalControl { ReturnVarName = this.ReturnVarName }, cancellationToken).ConfigureAwait(false);
-			if (!string.IsNullOrEmpty(this.ReturnVarName))
+			if (returnVar != null)
 			{
-				var value = tempContext.EvalVar(this.ReturnVarName, out var returnType);
-				e.SetResult(value, returnType);
+				e.SetResult(returnVar.Get(), returnVar.Type);
 			}
 			else
 			{

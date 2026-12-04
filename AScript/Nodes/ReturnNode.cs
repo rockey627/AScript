@@ -27,7 +27,7 @@ namespace AScript.Nodes
 				string returnVarName = control.Root.ReturnVarName;
 				if (!string.IsNullOrEmpty(returnVarName))
 				{
-					context.SetTempVar(returnVarName, result, returnType, true);
+					context.SetTempVar(returnVarName, result, returnType);
 				}
 				return result;
 			}
@@ -56,7 +56,7 @@ namespace AScript.Nodes
 				string returnVarName = control.Root.ReturnVarName;
 				if (!string.IsNullOrEmpty(returnVarName))
 				{
-					context.SetTempVar(returnVarName, result.Value, result.Type, true);
+					context.SetTempVar(returnVarName, result.Value, result.Type);
 				}
 				return result;
 			}

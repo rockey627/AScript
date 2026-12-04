@@ -45,11 +45,11 @@ namespace AScript.Lang.Lua.Nodes
 
 			if (this.VarNode is DefineVarNode defineVarNode)
 			{
-				v = tempContext.SetTempVar(varName, null, startType, defineVarNode.Modifier);
+				v = tempContext.SetVar(varName, null, startType, defineVarNode.Modifier);
 			}
 			else
 			{
-				v = tempContext.SetTempVar(varName, null, startType, true);
+				v = tempContext.SetTempVar(varName, null, startType);
 			}
 
 			object bodyResult = null;

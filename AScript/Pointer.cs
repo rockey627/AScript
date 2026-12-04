@@ -107,7 +107,7 @@ namespace AScript
 
 			public object SetValue(ScriptContext scriptContext, object value)
 			{
-				scriptContext.SetTempVar(this.Name, value, null, true);
+				scriptContext.SetTempVar(this.Name, value, null);
 				return value;
 			}
 		}
