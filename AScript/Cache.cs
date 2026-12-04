@@ -10,11 +10,7 @@ namespace AScript
 		public bool IsDisposed { get; private set; }
 
 		// 定时器/版本号/数据
-#if NET45
-		private readonly ConcurrentDictionary<string, Tuple<Timer, string, T>> _Cache = new ConcurrentDictionary<string, Tuple<Timer, string, T>>();
-#else
-		private readonly ConcurrentDictionary<string, (Timer, string, T)> _Cache = new ConcurrentDictionary<string, (Timer, string, T)>();
-#endif
+		private readonly ConcurrentDictionary<string, CacheItem<T>> _Cache = new ConcurrentDictionary<string, CacheItem<T>>();
 
 		public int Count => _Cache.Count;
 
@@ -22,7 +18,10 @@ namespace AScript
 		{
 			if (_Cache.TryRemove((string)state, out var t))
 			{
-				t.Item1?.Dispose();
+				if (t.Timer != null)
+				{
+					try { t.Timer.Dispose(); } catch { }
+				}
 			}
 		}
 
@@ -30,7 +29,7 @@ namespace AScript
 		{
 			if (_Cache.TryGetValue(key, out var t))
 			{
-				value = t.Item3;
+				value = t.Value;
 				return true;
 			}
 			value = default;
@@ -40,9 +39,9 @@ namespace AScript
 		public bool TryGetValue(string key, string version, out T value)
 		{
 			if (_Cache.TryGetValue(key, out var t) && 
-				(string.IsNullOrEmpty(version) || t.Item2 == version))
+				(string.IsNullOrEmpty(version) || t.Version == version))
 			{
-				value = t.Item3;
+				value = t.Value;
 				return true;
 			}
 			value = default;
@@ -53,8 +52,11 @@ namespace AScript
 		{
 			if (_Cache.TryRemove(key, out var t))
 			{
-				t.Item1?.Dispose();
-				value = t.Item3;
+				if (t.Timer != null)
+				{
+					try { t.Timer.Dispose(); } catch { }
+				}
+				value = t.Value;
 				return true;
 			}
 			value = default;
@@ -65,7 +67,10 @@ namespace AScript
 		{
 			if (_Cache.TryRemove(key, out var t))
 			{
-				t.Item1?.Dispose();
+				if (t.Timer != null)
+				{
+					try { t.Timer.Dispose(); } catch { }
+				}
 			}
 		}
 
@@ -79,7 +84,7 @@ namespace AScript
 			Timer timer = null;
 			if (_Cache.TryGetValue(key, out var t))
 			{
-				timer = t.Item1;
+				timer = t.Timer;
 				if (timeout <= 0 && timer != null)
 				{
 					timer.Dispose();
@@ -89,6 +94,7 @@ namespace AScript
 
 			if (timeout > 0)
 			{
+				if (timeout < 100) timeout = 100;
 				if (timer == null)
 				{
 					timer = new Timer(Timer_Callback, key, timeout, -1);
@@ -99,11 +105,7 @@ namespace AScript
 				}
 			}
 
-#if NET45
-			_Cache[key] = Tuple.Create(timer, version, value);
-#else
-			_Cache[key] = (timer, version, value);
-#endif
+			_Cache[key] = new CacheItem<T>(timer, version, value);
 		}
 
 		public void Dispose()
@@ -111,7 +113,10 @@ namespace AScript
 			this.IsDisposing = true;
 			foreach (var item in _Cache.Values)
 			{
-				item.Item1?.Dispose();
+				if (item.Timer != null)
+				{
+					try { item.Timer.Dispose(); } catch { }
+				}
 			}
 			_Cache.Clear();
 			this.IsDisposed = true;
