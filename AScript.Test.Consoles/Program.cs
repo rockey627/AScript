@@ -1197,6 +1197,8 @@ exec2(26)
 			//new Benchmarks.TemplateTest.TemplateTest03_Cache().Template();
 			//new Benchmarks.TemplateTest.TemplateTest03_Cache().JNTemplate();
 			//new Benchmarks.TemplateTest.TemplateTest04().ATemplate_解释模式();
+			//new Benchmarks.TemplateTest.TemplateTest04().ATemplate_编译模式();
+			//new Benchmarks.TemplateTest.TemplateTest04().ATemplate_缓存模式();
 			//new Benchmarks.TemplateTest.TemplateTest04().Razor_缓存模式();
 			//new Benchmarks.TemplateTest.TemplateTest04().JNTemplate();
 		}

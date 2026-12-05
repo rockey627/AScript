@@ -66,6 +66,7 @@ namespace AScript.Test.Consoles.Benchmarks.TemplateTest
 			template.Context.SetVar("timeMode", 2);
 			template.Context.SetVar("orders", _Orders);
 			template.Render(null);
+			//template.Render(null, _SaveDir + "result_orders_ATemplate_CompileAll.html");
 		}
 
 		[Benchmark]
@@ -77,6 +78,7 @@ namespace AScript.Test.Consoles.Benchmarks.TemplateTest
 			template.Context.SetVar("timeMode", 2);
 			template.Context.SetVar("orders", _Orders);
 			var result = template.Render(null);
+			//template.Render(null, _SaveDir + "result_orders_ATemplate_Cache.html");
 		}
 
 		[Benchmark]
