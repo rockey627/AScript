@@ -20,12 +20,14 @@
 * [AScript之编译递归函数](https://www.cnblogs.com/rockey627/p/22831561)
 * [AScript之字符串模板](https://www.cnblogs.com/rockey627/p/23539216)
 * [基于AScript的Go脚本语言发布啦](https://www.cnblogs.com/rockey627/p/23772104)
+* [AScript正式推出Template模板引擎](https://www.cnblogs.com/rockey627/p/23794430)
+* [ATemplate一个堪比Razor的模板引擎](https://www.cnblogs.com/rockey627/p/23882740)
 
 QQ交流群：1124393316
 
 ## 介绍
 
-C#动态脚本解析、编译、执行引擎；Template模板引擎。
+C#动态脚本解析、编译、执行引擎；ATemplate模板引擎。
 
 * 支持注入变量
 * 支持定义变量
