@@ -66,7 +66,7 @@ namespace AScript.Lang.Go.TokenHandlers
 				var body = analyzer.BuildOneStatement2(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore, noblock: true);
 				if (!e.Ignore)
 				{
-					if (ForIntNode.TryCreateForIntNode(init, condition, post, body, out var forIntNode))
+					if (ForIntNode.TryCreateForIntNode(e.BuildContext, e.ScriptContext, e.Options, init, condition, post, body, out var forIntNode))
 					{
 						e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forIntNode);
 						return;

@@ -1,5 +1,6 @@
 ﻿using AScript.Exceptions;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Threading;
@@ -12,6 +13,7 @@ namespace AScript.Nodes
 		public VariableNode Var { get; set; }
 		public int Start { get; set; }
 		public int End { get; set; }
+		public Variable EndVar { get; set; }
 		public int Step { get; set; }
 		public ITreeNode Body { get; set; }
 
@@ -121,7 +123,8 @@ namespace AScript.Nodes
 				if (this.IncludeEnd)
 				{
 					v.Set(this.Start, v.Type);
-					for (int i = this.Start; i <= this.End; i += this.Step, v.Set(i, v.Type))
+					int end = this.EndVar == null ? this.End : GetIntValue(this.EndVar);
+					for (int i = this.Start; i <= end; i += this.Step, v.Set(i, v.Type))
 					{
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
@@ -131,16 +134,16 @@ namespace AScript.Nodes
 						forControl.Continue = false;
 
 						// 循环体内部可能会修改变量值
-						if (v.Modifier == 0)
-						{
-							i = (int)v.Get();
-						}
+						if (v.Modifier == 0) i = (int)v.Get();
+						// 循环体内部可能会修改End变量值
+						if (this.EndVar != null) end = GetIntValue(this.EndVar);
 					}
 				}
 				else
 				{
 					v.Set(this.Start, v.Type);
-					for (int i = this.Start; i < this.End; i += this.Step, v.Set(i, v.Type))
+					int end = this.EndVar == null ? this.End : GetIntValue(this.EndVar);
+					for (int i = this.Start; i < end; i += this.Step, v.Set(i, v.Type))
 					{
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
@@ -150,10 +153,9 @@ namespace AScript.Nodes
 						forControl.Continue = false;
 
 						// 循环体内部可能会修改变量值
-						if (v.Modifier == 0)
-						{
-							i = (int)v.Get();
-						}
+						if (v.Modifier == 0) i = (int)v.Get();
+						// 循环体内部可能会修改End变量值
+						if (this.EndVar != null) end = GetIntValue(this.EndVar);
 					}
 				}
 			}
@@ -162,7 +164,8 @@ namespace AScript.Nodes
 				if (this.IncludeEnd)
 				{
 					v.Set(this.Start, v.Type);
-					for (int i = this.Start; i >= this.End; i += this.Step, v.Set(i, v.Type))
+					int end = this.EndVar == null ? this.End : GetIntValue(this.EndVar);
+					for (int i = this.Start; i >= end; i += this.Step, v.Set(i, v.Type))
 					{
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
@@ -172,16 +175,16 @@ namespace AScript.Nodes
 						forControl.Continue = false;
 
 						// 循环体内部可能会修改变量值
-						if (v.Modifier == 0)
-						{
-							i = (int)v.Get();
-						}
+						if (v.Modifier == 0) i = (int)v.Get();
+						// 循环体内部可能会修改End变量值
+						if (this.EndVar != null) end = GetIntValue(this.EndVar);
 					}
 				}
 				else
 				{
 					v.Set(this.Start, v.Type);
-					for (int i = this.Start; i > this.End; i += this.Step, v.Set(i, v.Type))
+					int end = this.EndVar == null ? this.End : GetIntValue(this.EndVar);
+					for (int i = this.Start; i > end; i += this.Step, v.Set(i, v.Type))
 					{
 						if (bodyContext == null) bodyContext = new ScriptContext(forContext);
 						else bodyContext.Clear();
@@ -191,10 +194,9 @@ namespace AScript.Nodes
 						forControl.Continue = false;
 
 						// 循环体内部可能会修改变量值
-						if (v.Modifier == 0)
-						{
-							i = (int)v.Get();
-						}
+						if (v.Modifier == 0) i = (int)v.Get();
+						// 循环体内部可能会修改End变量值
+						if (this.EndVar != null) end = GetIntValue(this.EndVar);
 					}
 				}
 			}
@@ -345,13 +347,13 @@ namespace AScript.Nodes
 		/// 尝试将for语句转换为ForIntNode
 		/// <para>支持格式：for(var i=0; i&lt;10; i++)、for(int i=0; i&lt;=10; i+=1)、for(int i=10; i&gt;0; i=i-2)</para>
 		/// </summary>
-		public static bool TryCreateForIntNode(ITreeNode init, ITreeNode condition, ITreeNode post, ITreeNode body, out ForIntNode forIntNode)
+		public static bool TryCreateForIntNode(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, ITreeNode init, ITreeNode condition, ITreeNode post, ITreeNode body, out ForIntNode forIntNode)
 		{
 			forIntNode = null;
 			// 初始化语句：变量定义 = 整型常量
 			if (!(init is OperatorNode initOp) || initOp.Name != "=") return false;
 			if (!(initOp.Left is VariableNode varNode)) return false;
-			if (!TryGetIntValue(initOp.Right, out int start)) return false;
+			if (!TryGetIntValue(buildContext, scriptContext, options, initOp.Right, out int start, out var startVar)) return false;
 			// 条件语句：i < n / i <= n / i > n / i >= n
 			if (!(condition is OperatorNode conditionOp)) return false;
 			bool includeEnd;
@@ -378,18 +380,20 @@ namespace AScript.Nodes
 					return false;
 			}
 			if (!(conditionOp.Left is VariableNode conditionVar) || conditionVar.Name != varNode.Name) return false;
-			if (!TryGetIntValue(conditionOp.Right, out int end)) return false;
+			if (!TryGetIntValue(buildContext, scriptContext, options, conditionOp.Right, out int end, out var endVar)) return false;
 			// 后置语句：i++ / i-- / i+=n / i-=n / i=i+n / i=i-n
 			if (!TryGetStep(post, varNode.Name, out int step)) return false;
 			// 步长为0或者步长方向与条件不一致时不能使用ForIntNode
 			if (step == 0) return false;
 			if (ascending != (step > 0)) return false;
 			//
+			if (startVar != null) start = GetIntValue(startVar);
 			forIntNode = new ForIntNode
 			{
 				Var = varNode,
 				Start = start,
 				End = end,
+				EndVar = endVar,
 				Step = step,
 				IncludeEnd = includeEnd,
 				Body = body
@@ -398,6 +402,16 @@ namespace AScript.Nodes
 			initOp.Left.Parent = null;
 			initOp.Left = null;
 			return true;
+		}
+
+		private static int GetIntValue(Variable v)
+		{
+			var obj = v.Get();
+			if (obj is int i) return i;
+			if (obj is long l) return (int)l;
+			if (obj is string s) return s.Length;
+			if (obj is ICollection list) return list.Count;
+			throw new Exceptions.ScriptRuntimeException($"unsupport variable {v.Name}");
 		}
 
 		/// <summary>
@@ -487,6 +501,94 @@ namespace AScript.Nodes
 					value = (int)longValue;
 					return true;
 				}
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 获取整型常量的值
+		/// </summary>
+		private static bool TryGetIntValue(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, ITreeNode node, out int value, out Variable variable)
+		{
+			value = 0;
+			variable = null;
+			if (node is ObjectNode objectNode)
+			{
+				if (objectNode.Data is int intValue)
+				{
+					value = intValue;
+					return true;
+				}
+				if (objectNode.Data is long longValue && longValue < int.MaxValue)
+				{
+					value = (int)longValue;
+					return true;
+				}
+				return false;
+			}
+			if (node is VariableNode variableNode)
+			{
+				// 必须是解释执行模式
+				if ((options.CreateFullTreeNode ?? false) || (options.CreateFullStatement ?? false) || (options.CompileMode ?? ECompileMode.None) != ECompileMode.None)
+				{
+					return false;
+				}
+				variable = scriptContext.GetVar(variableNode.Name);
+				if (variable.Type == typeof(int) || variable.Type == typeof(long))
+				{
+					if (Modifiers.IsReadOnly(variable.Modifier))
+					{
+						value = Convert.ToInt32(variable.Get());
+						variable = null;
+					}
+					return true;
+				}
+				return false;
+			}
+			// list.Count/array.Length
+			if (node is OperatorNode opNode && opNode.Name == "." 
+				&& (opNode.Left is VariableNode leftNode) && (opNode.Right is VariableNode rightNode)
+				&& (rightNode.Name == "Count" || rightNode.Name == "Length"))
+			{
+				// 必须是解释执行模式
+				if ((options.CreateFullTreeNode ?? false) || (options.CreateFullStatement ?? false) || (options.CompileMode ?? ECompileMode.None) != ECompileMode.None)
+				{
+					return false;
+				}
+				variable = scriptContext.GetVar(leftNode.Name);
+				var obj = variable.Get();
+				if (obj is string s)
+				{
+					if (Modifiers.IsReadOnly(variable.Modifier))
+					{
+						value = s.Length;
+						variable = null;
+					}
+					return true;
+				}
+				if (obj is Array arr)
+				{
+					if (Modifiers.IsReadOnly(variable.Modifier))
+					{
+						value = arr.Length;
+						variable = null;
+					}
+					return true;
+				}
+				if (obj is IList list)
+				{
+					if (list.IsReadOnly)
+					{
+						value = list.Count;
+						variable = null;
+					}
+					return true;
+				}
+				if (obj is ICollection)
+				{
+					return true;
+				}
+				return false;
 			}
 			return false;
 		}

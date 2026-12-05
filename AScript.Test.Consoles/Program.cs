@@ -1067,7 +1067,7 @@ exec2(26)
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest06_Func>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest06_Func2>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest07_Type>(config);
-			//BenchmarkRunner.Run<Benchmarks.ExpressionTest08_For>(config);
+			BenchmarkRunner.Run<Benchmarks.ExpressionTest08_For>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest09_if>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest10>(config);
 			//BenchmarkRunner.Run<Benchmarks.ExpressionTest11>(config);
@@ -1129,13 +1129,13 @@ exec2(26)
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03_Cache>(config);
-			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest04>(config);
+			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest04>(config);
 
 			//new Benchmarks.PythonTest01().AScript1();
 			//new Benchmarks.ExpressionTest05_Var().AScript2_NoCache();
 			//new Benchmarks.ExpressionTest06_Func().AScript1_3();
 			//new Benchmarks.ExpressionTest06_Func().AScript2_NoCache();
-			//new Benchmarks.ExpressionTest08_For().AScript2_NoCache();
+			//new Benchmarks.ExpressionTest08_For().AScript2();
 			//new Benchmarks.ExpressionTest09().AScript();
 			//new Benchmarks.ExpressionTest10().AScript();
 			//new Benchmarks.ExpressionTest12().AScript();

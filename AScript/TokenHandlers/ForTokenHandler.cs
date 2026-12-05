@@ -37,7 +37,7 @@ namespace AScript.TokenHandlers
 				// 判断：for(int i=0; i<=10; i+=1)格式
 				// 判断：for(int i=10; i>0; i=i-2)格式
 				// 符合以上格式则创建ForIntNode
-				if (ForIntNode.TryCreateForIntNode(initBuilder, conditionBuilder, postBuilder, bodyBuilder, out var forIntNode))
+				if (ForIntNode.TryCreateForIntNode(e.BuildContext, e.ScriptContext, e.Options, initBuilder, conditionBuilder, postBuilder, bodyBuilder, out var forIntNode))
 				{
 					e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forIntNode);
 					return;

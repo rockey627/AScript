@@ -12,6 +12,68 @@ namespace AScript.Test.MSTests
 	public class ScriptForTest
 	{
 		[TestMethod]
+		public void Test16_CompileAll()
+		{
+			string s = @"
+int n = 0;
+var list = new List<int> { 10, 20, 30, 40, 50 };
+for(var i = 0; i < list.Count; i++)
+{
+	n+=list[i];
+}
+n";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(150, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test16()
+		{
+			string s = @"
+int n = 0;
+var list = new List<int> { 10, 20, 30, 40, 50 };
+for(var i = 0; i < list.Count; i++)
+{
+	n+=list[i];
+}
+n";
+			var script = new Script();
+			Assert.AreEqual(150, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test15_CompileAll()
+		{
+			string s = @"
+int n = 0;
+var arr = new int[] { 10, 20, 30, 40, 50 };
+for(var i = 0; i < arr.Length; i++)
+{
+	n+=arr[i];
+}
+n";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(150, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test15()
+		{
+			string s = @"
+int n = 0;
+var arr = new int[] { 10, 20, 30, 40, 50 };
+for(var i = 0; i < arr.Length; i++)
+{
+	n+=arr[i];
+}
+n";
+			var script = new Script();
+			Assert.AreEqual(150, script.Eval(s));
+		}
+
+		[TestMethod]
 		public void Test14_readonly_CompileAll()
 		{
 			string s = @"
