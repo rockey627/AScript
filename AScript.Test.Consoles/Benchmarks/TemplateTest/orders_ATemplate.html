@@ -1,0 +1,37 @@
+﻿@* 使用AScript.Template模板引擎 *@
+@{
+	var now = DateTime.Now;
+}
+<html>
+	<head>
+		<title>${title}</title>
+		<link rel="stylesheet" href="orders.css">
+	</head>
+	<body>
+		<div>
+			@if (timeMode == 1) {
+			当前时间：${now.ToString('yyyy-MM-dd HH:mm:ss')}
+			@} else if (timeMode == 2) {
+			当前日期：${now.ToString('yyyy-MM-dd')}
+			@} else {
+			当前时间：${now.ToString('HH:mm:ss')}
+			@}
+		</div>
+		<div>
+			<table>
+				<tr><th>序号</th><th>单号</th><th>用户</th><th>商品数量</th><th>金额</th><th>下单日期</th></tr>
+				@for(var i = 0; i < orders.Count; i++) {
+				@var order = orders[i];
+				<tr>
+					<td>${i+1}</td>
+					<td>${order.OrderNo}</td>
+					<td>${order.UserName}</td>
+					<td>${order.ProductCount}</td>
+					<td>${order.Amount}</td>
+					<td>${order.Created.ToString('yyyy-MM-dd')}</td>
+				</tr>
+				@}
+			</table>
+		</div>
+	</body>
+</html>

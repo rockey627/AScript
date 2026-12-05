@@ -1123,12 +1123,13 @@ exec2(26)
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest01_Cache>(config);
-			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
+			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest02_Cache>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03_Compile>(config);
 			//BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest03_Cache>(config);
+			BenchmarkRunner.Run<Benchmarks.TemplateTest.TemplateTest04>(config);
 
 			//new Benchmarks.PythonTest01().AScript1();
 			//new Benchmarks.ExpressionTest05_Var().AScript2_NoCache();
@@ -1195,6 +1196,9 @@ exec2(26)
 			//new Benchmarks.TemplateTest.TemplateTest03_Compile().JNTemplate();
 			//new Benchmarks.TemplateTest.TemplateTest03_Cache().Template();
 			//new Benchmarks.TemplateTest.TemplateTest03_Cache().JNTemplate();
+			//new Benchmarks.TemplateTest.TemplateTest04().ATemplate_解释模式();
+			//new Benchmarks.TemplateTest.TemplateTest04().Razor_缓存模式();
+			//new Benchmarks.TemplateTest.TemplateTest04().JNTemplate();
 		}
 
 	}

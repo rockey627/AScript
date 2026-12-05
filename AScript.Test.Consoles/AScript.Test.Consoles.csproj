@@ -29,7 +29,6 @@
 		<PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
 		<PackageReference Include="NLua" Version="1.7.9" />
 		<PackageReference Include="RazorEngine.NetCore" Version="3.1.1" />
-		<PackageReference Include="RazorEngineCore" Version="2026.1.1" />
 		<PackageReference Include="Scriban" Version="7.6.1" />
 		<PackageReference Include="Z.Expressions.Eval" Version="6.3.13" />
 	</ItemGroup>
@@ -56,10 +55,22 @@
 		<None Update="Benchmarks\JavaScriptTest\utils.js">
 		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
+		<None Update="Benchmarks\TemplateTest\orders.css">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<None Update="Benchmarks\TemplateTest\orders_JNTemplate.html">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<None Update="Benchmarks\TemplateTest\orders_Razor.html">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
 		<None Update="Benchmarks\TemplateTest\template_01_JN.txt">
 		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
 		<None Update="Benchmarks\TemplateTest\template_01.txt">
+		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+		</None>
+		<None Update="Benchmarks\TemplateTest\orders_ATemplate.html">
 		  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
 		<None Update="entity_lua.tpl">

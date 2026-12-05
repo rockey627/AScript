@@ -16,8 +16,6 @@ namespace AScript.Test.Consoles.Benchmarks.TemplateTest
 		private static readonly string _template_text_razor = "Hello @Model.name1, my name is @Model.name2";
 		private static readonly string _result = "Hello Tom, my name is John";
 
-		private static RazorEngineCore.RazorEngine razor = new RazorEngineCore.RazorEngine();
-
 		static TemplateTest01_Cache()
 		{
 			// 编译缓存
@@ -42,25 +40,6 @@ namespace AScript.Test.Consoles.Benchmarks.TemplateTest
 			}
 		}
 
-		private AScript.Template _Template;
-
-		[Benchmark]
-		public void Template_Compile()
-		{
-			if (_Template == null)
-			{
-				_Template = new Template(_template_text);
-				_Template.Context.SetVar("name1", "Tom");
-				_Template.Context.SetVar("name2", "John");
-				_Template.Compile(null, false);
-			}
-			var r = _Template.Render(null);
-			if (r != _result)
-			{
-				throw new Exception("result error");
-			}
-		}
-
 		[Benchmark]
 		public void JNTemplate()
 		{
@@ -74,24 +53,8 @@ namespace AScript.Test.Consoles.Benchmarks.TemplateTest
 			}
 		}
 
-		private RazorEngineCore.IRazorEngineCompiledTemplate _Razor_CompiledTemplate;
-
 		[Benchmark]
 		public void Razor()
-		{
-			if (_Razor_CompiledTemplate == null)
-			{
-				_Razor_CompiledTemplate = razor.Compile(_template_text_razor);
-			}
-			var r = _Razor_CompiledTemplate.Run(new { name1 = "Tom", name2 = "John" });
-			if (r != _result)
-			{
-				throw new Exception("result error");
-			}
-		}
-
-		[Benchmark]
-		public void Razor2()
 		{
 			var model = new { name1 = "Tom", name2 = "John" };
 			var r = RazorEngine.Engine.Razor.RunCompile(_template_text_razor, "key1", null, model, null);
