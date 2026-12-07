@@ -577,7 +577,7 @@ namespace AScript.Nodes
 				}
 				if (obj is IList list)
 				{
-					if (list.IsReadOnly)
+					if (Modifiers.IsReadOnly(variable.Modifier) && list.IsReadOnly)
 					{
 						value = list.Count;
 						variable = null;
