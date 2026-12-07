@@ -2865,7 +2865,8 @@ namespace AScript
 			if (buildContext == null) buildContext = new BuildContext();
 			var tokenStream = GetTokenStream(scriptContext, expression);
 			BuildOptions buildOptions;
-			if (options.CreateFullTreeNode ?? false) buildOptions = options;
+			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
+			else if (options.CreateFullTreeNode ?? false) buildOptions = options;
 			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
 			var node = GetSyntaxAnalyzer(scriptContext).Build(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false));
 			if (node is TreeBuilder treeBuilder)
