@@ -3,7 +3,6 @@ using AScript.Lang.JavaScript;
 using AScript.Lang.JavaScript.axios;
 using AScript.Lang.Lua;
 using AScript.Lang.Sql;
-using AScript.Test.Consoles.Benchmarks.FleeTest;
 using BenchmarkDotNet.Configs;
 using BenchmarkDotNet.Running;
 using DynamicExpresso;
@@ -24,6 +23,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
+using static AScript.Test.Consoles.Benchmarks.TemplateTest.TemplateTest04;
 
 namespace AScript.Test.Consoles
 {
@@ -42,7 +42,7 @@ namespace AScript.Test.Consoles
 		static void Main(string[] args)
 		{
 			Console.WriteLine("Hello, World!");
-			Test01_Benchmark();
+			//Test01_Benchmark();
 			//Test02();
 			//Test03();
 			//Test04();
@@ -79,11 +79,40 @@ namespace AScript.Test.Consoles
 			//Test29_Template_Compile();
 			//Test30_Template_entity();
 			//Test31_JNTemplate();
+			Test32_Template_html();
 			//Console.WriteLine(GetResult());
 			//var p = Expression.Constant(new Person());
 			//Console.WriteLine(Expression.PropertyOrField(p, "name"));
 			Console.WriteLine("end");
 			Console.ReadLine();
+		}
+
+		static void Test32_Template_html()
+		{
+			var orders = new List<Order>
+			{
+				new Order { OrderNo = "M20260001", UserName = "周一", ProductCount = 2, Amount = 35.7m, Created = new DateTime(2026, 11, 5) },
+				new Order { OrderNo = "M20260002", UserName = "周二", ProductCount = 1, Amount = 23.0m, Created = new DateTime(2026, 11, 15) },
+				new Order { OrderNo = "M20260003", UserName = "周三", ProductCount = 5, Amount = 149.83m, Created = new DateTime(2026, 11, 8) },
+				new Order { OrderNo = "M20260004", UserName = "周四", ProductCount = 3, Amount = 235.1m, Created = new DateTime(2026, 11, 23) },
+				new Order { OrderNo = "M20260005", UserName = "周五", ProductCount = 4, Amount = 97.3m, Created = new DateTime(2026, 11, 7) },
+				new Order { OrderNo = "M20260006", UserName = "周六", ProductCount = 1, Amount = 12.6m, Created = new DateTime(2026, 11, 5) },
+				new Order { OrderNo = "M20260007", UserName = "周日", ProductCount = 3, Amount = 56.7m, Created = new DateTime(2026, 11, 8) },
+				new Order { OrderNo = "M20260008", UserName = "张三", ProductCount = 2, Amount = 73.9m, Created = new DateTime(2026, 11, 15) },
+				new Order { OrderNo = "M20260009", UserName = "李四", ProductCount = 6, Amount = 135.4m, Created = new DateTime(2026, 11, 2) },
+				new Order { OrderNo = "M20260010", UserName = "王五", ProductCount = 2, Amount = 65.3m, Created = new DateTime(2026, 11, 5) },
+			};
+			var template = new AScript.Template(new FileInfo("orders_template.html"));
+			// 启用模板缓存（文件模板默认缓存key为文件完整路径，默认版本号为文件修改时间戳）
+			template.WithCache(-1, null);
+			// 注入订单实体类型
+			template.Context.AddType<Order>();
+			// 注入业务数据
+			template.Context.SetVar("title", "订单列表");
+			template.Context.SetVar("timeMode", 2);
+			template.Context.SetVar("orders", orders);
+			// 渲染输出
+			template.Render(null, "orders.html");
 		}
 
 		static void Test31_JNTemplate()
