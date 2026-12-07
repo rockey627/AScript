@@ -5,6 +5,20 @@ namespace AScript.Nodes
 {
 	public abstract class TreeNodeVisitor
 	{
+		private Dictionary<Type, Func<ITreeNode, ITreeNode>> _Visitors;
+
+		public Dictionary<Type, Func<ITreeNode, ITreeNode>> Visitors
+		{
+			get
+			{
+				if (_Visitors == null)
+				{
+					_Visitors = new Dictionary<Type, Func<ITreeNode, ITreeNode>>();
+				}
+				return _Visitors;
+			}
+		}
+
 		public virtual void Visit(IList<ITreeNode> nodes)
 		{
 			if (nodes == null || nodes.Count == 0) return;
@@ -108,6 +122,10 @@ namespace AScript.Nodes
 			if (node is ForIntNode forIntNode)
 			{
 				return VisitForIntNode(forIntNode);
+			}
+			if (_Visitors != null && _Visitors.TryGetValue(node.GetType(), out var visitor))
+			{
+				return visitor.Invoke(node);
 			}
 			return node;
 		}
