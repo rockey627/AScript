@@ -43,6 +43,10 @@ namespace AScript.Nodes
 			{
 				return VisitOperatorNode(operatorNode);
 			}
+			if (node is ObjectNode objectNode)
+			{
+				return VisitObjectNode(objectNode);
+			}
 			if (node is NewNode newNode)
 			{
 				return VisitNewNode(newNode);
@@ -128,6 +132,11 @@ namespace AScript.Nodes
 				return visitor.Invoke(node);
 			}
 			return node;
+		}
+
+		public virtual ITreeNode VisitObjectNode(ObjectNode objectNode)
+		{
+			return objectNode;
 		}
 
 		public virtual ITreeNode VisitForIntNode(ForIntNode forIntNode)
