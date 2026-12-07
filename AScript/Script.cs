@@ -2822,15 +2822,7 @@ namespace AScript
 		/// <returns></returns>
 		public ITreeNode BuildNode(Stream expression)
 		{
-			var buildContext = new BuildContext();
-			//var tokenStream = (this.LexicalAnalyzer ?? DefaultLexicalAnalyzer).Create(expression, true);
-			var tokenStream = GetTokenStream(this.Context, expression);
-			var node = GetSyntaxAnalyzer(this.Context).Build(buildContext, this.Context, new BuildOptions(this.Options) { CreateFullTreeNode = true }, this.Options.CreateTokenReader(tokenStream, false));
-			if (node is TreeBuilder treeBuilder)
-			{
-				return treeBuilder.Root;
-			}
-			return node;
+			return BuildNode(null, this.Context, this.Options, expression);
 		}
 
 		/// <summary>
@@ -2839,17 +2831,9 @@ namespace AScript
 		/// <param name="expression"></param>
 		/// <param name="cancellationToken"></param>
 		/// <returns></returns>
-		public async Task<ITreeNode> BuildNodeAsync(Stream expression, CancellationToken cancellationToken = default)
+		public Task<ITreeNode> BuildNodeAsync(Stream expression, CancellationToken cancellationToken = default)
 		{
-			var buildContext = new BuildContext();
-			//var tokenStream = (this.LexicalAnalyzer ?? DefaultLexicalAnalyzer).Create(expression, true);
-			var tokenStream = GetTokenStream(this.Context, expression);
-			var node = await GetSyntaxAnalyzer(this.Context).BuildAsync(buildContext, this.Context, new BuildOptions(this.Options) { CreateFullTreeNode = true }, this.Options.CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
-			if (node is TreeBuilder treeBuilder)
-			{
-				return treeBuilder.Root;
-			}
-			return node;
+			return BuildNodeAsync(null, this.Context, this.Options, expression, cancellationToken);
 		}
 
 		/// <summary>
@@ -2890,6 +2874,56 @@ namespace AScript
 			if (buildContext == null) buildContext = new BuildContext();
 			var tokenStream = GetTokenStream(scriptContext, expression);
 			BuildOptions buildOptions;
+			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
+			if (options.CreateFullTreeNode ?? false) buildOptions = options;
+			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
+			var node = await GetSyntaxAnalyzer(scriptContext).BuildAsync(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
+			if (node is TreeBuilder treeBuilder)
+			{
+				return treeBuilder.Root;
+			}
+			return node;
+		}
+
+		/// <summary>
+		/// 构建语法树
+		/// </summary>
+		/// <param name="buildContext"></param>
+		/// <param name="scriptContext"></param>
+		/// <param name="options"></param>
+		/// <param name="expression"></param>
+		/// <returns></returns>
+		public static ITreeNode BuildNode(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, Stream expression)
+		{
+			if (buildContext == null) buildContext = new BuildContext();
+			var tokenStream = GetTokenStream(scriptContext, expression);
+			BuildOptions buildOptions;
+			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
+			else if (options.CreateFullTreeNode ?? false) buildOptions = options;
+			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
+			var node = GetSyntaxAnalyzer(scriptContext).Build(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false));
+			if (node is TreeBuilder treeBuilder)
+			{
+				return treeBuilder.Root;
+			}
+			return node;
+		}
+
+		/// <summary>
+		/// 异步构建语法树
+		/// </summary>
+		/// <param name="buildContext"></param>
+		/// <param name="scriptContext"></param>
+		/// <param name="options"></param>
+		/// <param name="expression"></param>
+		/// <param name="cancellationToken"></param>
+		/// <returns></returns>
+		public static async Task<ITreeNode> BuildNodeAsync(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, Stream expression, CancellationToken cancellationToken = default)
+		{
+			if (buildContext == null) buildContext = new BuildContext();
+			var tokenStream = GetTokenStream(scriptContext, expression);
+			BuildOptions buildOptions;
+			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
 			if (options.CreateFullTreeNode ?? false) buildOptions = options;
 			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
 			var node = await GetSyntaxAnalyzer(scriptContext).BuildAsync(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
