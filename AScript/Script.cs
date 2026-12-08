@@ -2849,10 +2849,10 @@ namespace AScript
 			if (buildContext == null) buildContext = new BuildContext();
 			var tokenStream = GetTokenStream(scriptContext, expression);
 			BuildOptions buildOptions;
-			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
+			if (options == null) buildOptions = new BuildOptions(DefaultOptions) { CreateFullTreeNode = true };
 			else if (options.CreateFullTreeNode ?? false) buildOptions = options;
 			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
-			var node = GetSyntaxAnalyzer(scriptContext).Build(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false));
+			var node = GetSyntaxAnalyzer(scriptContext).Build(buildContext, scriptContext, buildOptions, (options ?? DefaultOptions).CreateTokenReader(tokenStream, false));
 			if (node is TreeBuilder treeBuilder)
 			{
 				return treeBuilder.Root;
@@ -2874,10 +2874,10 @@ namespace AScript
 			if (buildContext == null) buildContext = new BuildContext();
 			var tokenStream = GetTokenStream(scriptContext, expression);
 			BuildOptions buildOptions;
-			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
+			if (options == null) buildOptions = new BuildOptions(DefaultOptions) { CreateFullTreeNode = true };
 			if (options.CreateFullTreeNode ?? false) buildOptions = options;
 			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
-			var node = await GetSyntaxAnalyzer(scriptContext).BuildAsync(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
+			var node = await GetSyntaxAnalyzer(scriptContext).BuildAsync(buildContext, scriptContext, buildOptions, (options ?? DefaultOptions).CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
 			if (node is TreeBuilder treeBuilder)
 			{
 				return treeBuilder.Root;
@@ -2901,7 +2901,7 @@ namespace AScript
 			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
 			else if (options.CreateFullTreeNode ?? false) buildOptions = options;
 			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
-			var node = GetSyntaxAnalyzer(scriptContext).Build(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false));
+			var node = GetSyntaxAnalyzer(scriptContext).Build(buildContext, scriptContext, buildOptions, (options ?? DefaultOptions).CreateTokenReader(tokenStream, false));
 			if (node is TreeBuilder treeBuilder)
 			{
 				return treeBuilder.Root;
@@ -2926,7 +2926,7 @@ namespace AScript
 			if (options == null) buildOptions = new BuildOptions(Script.DefaultOptions) { CreateFullTreeNode = true };
 			if (options.CreateFullTreeNode ?? false) buildOptions = options;
 			else buildOptions = new BuildOptions(options) { CreateFullTreeNode = true };
-			var node = await GetSyntaxAnalyzer(scriptContext).BuildAsync(buildContext, scriptContext, buildOptions, options.CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
+			var node = await GetSyntaxAnalyzer(scriptContext).BuildAsync(buildContext, scriptContext, buildOptions, (options ?? DefaultOptions).CreateTokenReader(tokenStream, false), cancellationToken).ConfigureAwait(false);
 			if (node is TreeBuilder treeBuilder)
 			{
 				return treeBuilder.Root;
