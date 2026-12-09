@@ -31,6 +31,10 @@ namespace AScript.Nodes
 		public virtual ITreeNode Visit(ITreeNode node)
 		{
 			if (node == null) return null;
+			if (node is TreeBuilder treeBuilder)
+			{
+				return Visit(treeBuilder.Root);
+			}
 			if (node is DefineVarNode defineVarNode)
 			{
 				return VisitDefineVarNode(defineVarNode);
