@@ -12,6 +12,45 @@ namespace AScript.Test.MSTests
 	public class ScriptForTest
 	{
 		[TestMethod]
+		public void Test17_CompileAll()
+		{
+			string s = @"
+int n = 0;
+var list = new List<int> { 10, 20, 30, 40, 50 };
+for(var i = 0; i < list.Count; i++, n++)
+{
+	n+=list[i];
+}
+n";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(155, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test17()
+		{
+			string s = @"
+int n = 0;
+var list = new List<int> { 10, 20, 30, 40, 50 };
+for(var i = 0; i < list.Count; i++, n++)
+{
+	n+=list[i];
+}
+n";
+
+			int n = 0;
+			var list = new List<int> { 10, 20, 30, 40, 50 };
+			for (var i = 0; i < list.Count; i++, n++)
+			{
+				n += list[i];
+			}
+
+			var script = new Script();
+			Assert.AreEqual(n, script.Eval(s));
+		}
+
+		[TestMethod]
 		public void Test16_CompileAll()
 		{
 			string s = @"

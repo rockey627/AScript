@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using AScript.Nodes;
 using AScript.Syntaxs;
 
@@ -28,7 +29,30 @@ namespace AScript.TokenHandlers
 			analyzer.TrySkipNextToken(e.TokenReader, ";");
 			// 获取后置语句
 			var postBuilder = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore);
-			analyzer.ValidateNextToken(e.TokenReader, ")");
+			var nextToken = analyzer.ValidateNextToken(e.TokenReader);
+			if (nextToken.Value.IsSymbol(","))
+			{
+				// 多条后置语句
+				var postNodes = e.Ignore ? null : new List<ITreeNode> { postBuilder };
+				while (true)
+				{
+					postBuilder = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore);
+					postNodes?.Add(postBuilder);
+					nextToken = analyzer.ValidateNextToken(e.TokenReader);
+					if (nextToken.Value.IsSymbol(",")) continue;
+					if (nextToken.Value.IsSymbol(")")) break;
+					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect ')'");
+				}
+				if (postNodes != null)
+				{
+					postBuilder = new MultiNode { Nodes = postNodes };
+				}
+			}
+			else if (!nextToken.Value.IsSymbol(")"))
+			{
+				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect ')'");
+			}
+			//analyzer.ValidateNextToken(e.TokenReader, ")");
 			// 获取循环体语句
 			var bodyBuilder = analyzer.BuildOneStatement2(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore, noblock: true);
 			if (!e.Ignore)
