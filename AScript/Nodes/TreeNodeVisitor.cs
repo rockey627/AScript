@@ -131,6 +131,11 @@ namespace AScript.Nodes
 			{
 				return visitor.Invoke(node);
 			}
+			return VisitOtherNode(node);
+		}
+
+		protected virtual ITreeNode VisitOtherNode(ITreeNode node)
+		{
 			return node;
 		}
 
