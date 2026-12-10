@@ -40,5 +40,13 @@ namespace AScript
 		{
 			return this.Type != ETokenType.String && this.Type != ETokenType.Number && this.Type != ETokenType.Object && w.Equals(this.Value, comparisonType);
 		}
+
+		public void ValidateSymbol(string w)
+		{
+			if (!IsSymbol(w))
+			{
+				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{this.Value}' at {this.Line},{this.Column}, expect {w}");
+			}
+		}
 	}
 }

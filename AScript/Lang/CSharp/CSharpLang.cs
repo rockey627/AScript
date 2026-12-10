@@ -151,6 +151,7 @@ namespace AScript.Lang.CSharp
 			AddTokenHandler("case", CaseWhenTokenHandler.Instance);
 			AddTokenHandler("for", ForTokenHandler.Instance);
 			AddTokenHandler("while", WhileTokenHandler.Instance);
+			AddTokenHandler("do", DoTokenHandler.Instance);
 			AddTokenHandler("foreach", ForeachTokenHandler.Instance);
 			AddTokenHandler("true", BoolTokenHandler.Instance);
 			AddTokenHandler("false", BoolTokenHandler.Instance);

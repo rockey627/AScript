@@ -43,7 +43,7 @@ C#动态脚本解析、编译、执行引擎；ATemplate模板引擎。
 * 支持行注释：// 行注释
 * 支持块注释：/* 块注释 */
 * 支持if/else语句
-* 支持for/while/foreach语句
+* 支持for/while/do while/foreach语句
 * 支持continue/break/return
 * 支持throw语句
 * 支持try-catch-finally语句

@@ -953,12 +953,30 @@ namespace AScript.Syntaxs
 			{
 				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
 			}
-			if (nextToken.Value.Type == ETokenType.String || nextToken.Value.Value != nextTokenForValid)
+			if (nextToken.Value.Type == ETokenType.String 
+				|| nextToken.Value.Type == ETokenType.Object
+				|| nextToken.Value.Value != nextTokenForValid)
 			{
 				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
 			}
 			return nextToken;
 		}
+
+		//public virtual Token? ValidateNextToken(TokenReader tokenReader, string nextTokenForValid1, string nextTokenForValid2)
+		//{
+		//	var nextToken = tokenReader.Read();
+		//	if (!nextToken.HasValue)
+		//	{
+		//		throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid1}");
+		//	}
+		//	if (nextToken.Value.Type == ETokenType.String
+		//		|| nextToken.Value.Type == ETokenType.Object
+		//		|| nextToken.Value.Value != nextTokenForValid1 && nextToken.Value.Value != nextTokenForValid2)
+		//	{
+		//		throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid1}");
+		//	}
+		//	return nextToken;
+		//}
 
 		public virtual Token? ValidateNextToken(TokenReader tokenReader, string nextTokenForValid, StringComparison comparisonType)
 		{

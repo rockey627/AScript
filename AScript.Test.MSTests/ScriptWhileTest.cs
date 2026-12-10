@@ -11,6 +11,79 @@ namespace AScript.Test.MSTests
 	public class ScriptWhileTest
 	{
 		[TestMethod]
+		public void Test06_do_while_CompileAll()
+		{
+			string s = @"
+int n = 0;
+do n++ while(n<10);
+n";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(10, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test06_do_while()
+		{
+			string s = @"
+int n = 0;
+do n++ while(n<10);
+n";
+			var script = new Script();
+			Assert.AreEqual(10, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test05_do_while_CompileAll()
+		{
+			string s = @"
+int n = 0;
+do n++; while(n<10);
+n";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(10, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test05_do_while()
+		{
+			string s = @"
+int n = 0;
+do n++; while(n<10);
+n";
+			var script = new Script();
+			Assert.AreEqual(10, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test04_do_while_CompileAll()
+		{
+			string s = @"
+int n = 0;
+do{
+	n++;
+}while(n<10);
+n";
+			var script = new Script();
+			script.Options.CompileMode = ECompileMode.All;
+			Assert.AreEqual(10, script.Eval(s));
+		}
+
+		[TestMethod]
+		public void Test04_do_while()
+		{
+			string s = @"
+int n = 0;
+do{
+	n++;
+}while(n<10);
+n";
+			var script = new Script();
+			Assert.AreEqual(10, script.Eval(s));
+		}
+
+		[TestMethod]
 		public void Test03_3()
 		{
 			string s = @"

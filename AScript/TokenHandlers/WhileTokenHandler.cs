@@ -18,7 +18,7 @@ namespace AScript.TokenHandlers
 				return;
 			}
 			
-			var createTreeNodeOnlyOptions = e.Options.CreateFullTreeNode ?? false ? e.Options : new BuildOptions(e.Options) { CreateFullTreeNode = true };
+			var createFullOptions = e.Options.CreateFullTreeNode ?? false ? e.Options : new BuildOptions(e.Options) { CreateFullTreeNode = true };
 			//if (e.Ignore)
 			//{
 			//	analyzer.ValidateNextToken(e.TokenReader, "(");
@@ -29,9 +29,9 @@ namespace AScript.TokenHandlers
 			//}
 
 			analyzer.ValidateNextToken(e.TokenReader, "(");
-			var conditionBuilder = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, createTreeNodeOnlyOptions, e.TokenReader, null, e.Ignore);
+			var conditionBuilder = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, null, e.Ignore);
 			analyzer.ValidateNextToken(e.TokenReader, ")");
-			var bodyBuilder = analyzer.BuildOneStatement2(e.BuildContext, e.ScriptContext, createTreeNodeOnlyOptions, e.TokenReader, null, e.Ignore, noblock: true);
+			var bodyBuilder = analyzer.BuildOneStatement2(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, null, e.Ignore, noblock: true);
 			if (!e.Ignore)
 			{
 				var whileNode = new WhileNode { Condition = conditionBuilder, Body = bodyBuilder };
