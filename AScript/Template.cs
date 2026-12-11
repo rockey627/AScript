@@ -700,6 +700,9 @@ namespace AScript
 		{
 			private readonly StringBuilder _builder;
 
+			public StringBuilder Builder => _builder;
+
+			public StringBuilderOutput() : this(new StringBuilder()) { }
 			public StringBuilderOutput(StringBuilder sb)
 			{
 				_builder = sb;
@@ -733,6 +736,11 @@ namespace AScript
 			public async Task WriteLineAsync(object value, CancellationToken cancellationToken = default)
 			{
 				_builder.AppendLine(value?.ToString());
+			}
+
+			public override string ToString()
+			{
+				return _builder.ToString();
 			}
 		}
 
