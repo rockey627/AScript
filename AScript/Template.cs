@@ -256,6 +256,8 @@ namespace AScript
 			script.Context.AddFunc<IOutput, object, Task>("WriteLineAsync", async (o, t) => o.WriteLine(t));
 			script.Context.AddTokenHandler("await", AwaitTokenHandler.Instance);
 			script.Context.AddTokenHandler("@@CancellationToken", CancellationTokenHandler.Instance);
+			script.Context.AddTokenHandler("context", TemplateContextTokenHandler.Instance);
+			script.Context.AddTokenHandler("parameter", TemplateParameterTokenHandler.Instance);
 			// load(path)和load(path,model)
 			script.Context.AddFunc(_options?.LoadMethod ?? DefaultOptions.LoadMethod, new LoadFunction(this));
 			//
@@ -466,6 +468,8 @@ namespace AScript
 				IncludeMethod = _options?.IncludeMethod ?? DefaultOptions.IncludeMethod,
 				BaseDirectory = _template is FileInfo fi ? fi.DirectoryName : null,
 			};
+			script.Context.AddTokenHandler("context", TemplateContextTokenHandler.Instance);
+			script.Context.AddTokenHandler("parameter", TemplateParameterTokenHandler.Instance);
 			script.Context.SetVar(_options?.OutputVar ?? DefaultOptions.OutputVar, output);
 			script.Context.SetVar(_options?.ModelVar ?? DefaultOptions.ModelVar, model);
 			//script.Context.SetVar("<>__template_owner__", this);
