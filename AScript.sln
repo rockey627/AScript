@@ -1,7 +1,7 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-VisualStudioVersion = 17.14.37516.0 d17.14
+VisualStudioVersion = 17.14.37516.0
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "AScript", "AScript\AScript.csproj", "{782C25FB-4EF4-49CB-BA4E-C8AB83306B8B}"
 EndProject
@@ -26,6 +26,10 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScript.MewUIEditor", "AScript.MewUIEditor\AScript.MewUIEditor.csproj", "{19BC4DED-06D7-C965-2889-504BC2FEB643}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScript.Lang.Go", "AScript.Lang.Go\AScript.Lang.Go.csproj", "{313B46CD-490C-4B40-B23A-817C8C517D9C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScript.Generation", "AScript.Generation\AScript.Generation.csproj", "{BCBBF24F-2BA6-40FF-A6EA-D2C568B80552}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScript.SourceGeneration", "AScript.SourceGeneration\AScript.SourceGeneration.csproj", "{18407754-D47F-447B-BF7D-8CBBCDE4E556}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -81,6 +85,14 @@ Global
 		{313B46CD-490C-4B40-B23A-817C8C517D9C}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{313B46CD-490C-4B40-B23A-817C8C517D9C}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{313B46CD-490C-4B40-B23A-817C8C517D9C}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BCBBF24F-2BA6-40FF-A6EA-D2C568B80552}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BCBBF24F-2BA6-40FF-A6EA-D2C568B80552}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BCBBF24F-2BA6-40FF-A6EA-D2C568B80552}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BCBBF24F-2BA6-40FF-A6EA-D2C568B80552}.Release|Any CPU.Build.0 = Release|Any CPU
+		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
