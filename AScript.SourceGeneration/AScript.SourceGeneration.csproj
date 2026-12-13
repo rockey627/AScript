@@ -21,10 +21,10 @@
 		<ProjectReference Include="..\AScript\AScript.csproj" PrivateAssets="all" />
 	</ItemGroup>
 
-	<!--<ItemGroup>
+	<ItemGroup>
 		<None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
 		<None Include="$(OutputPath)AScript.Generation.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
 		<None Include="$(OutputPath)AScript.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-	</ItemGroup>-->
+	</ItemGroup>
 
 </Project>

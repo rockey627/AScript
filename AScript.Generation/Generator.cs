@@ -108,7 +108,6 @@ namespace AScript.Generation
 				// using
 				writer.WriteLine("using System;");
 				writer.WriteLine("using System.Collections.Generic;");
-				writer.WriteLine("using AScript;");
 				// 输出node中的using命名空间
 				node = SearchAndWriteTemplateUsingNodes(writer, node);
 				writer.WriteLine();
@@ -121,20 +120,21 @@ namespace AScript.Generation
 				writer.WriteLine(className);
 				writer.WriteLine("\t{");
 				// Context属性：public ScriptContext Context { get; private set; }
-				writer.WriteLine("\t\tpublic ScriptContext Context { get; private set; }");
+				//writer.WriteLine("\t\tpublic ScriptContext Context { get; private set; }");
+				writer.WriteLine("\t\tpublic IDictionary<string, object> Context { get; set; }");
 				writer.WriteLine();
 				// 构造函数：public xxx() : this(new ScriptContext()) { }
-				writer.Write("\t\tpublic ");
-				writer.Write(className);
-				writer.WriteLine("() : this(new ScriptContext()) { }");
-				// 构造函数：public xxx(ScriptContext context) { this.Context = context; }
-				writer.Write("\t\tpublic ");
-				writer.Write(className);
-				writer.WriteLine("(ScriptContext context)");
-				writer.WriteLine("\t\t{");
-				writer.WriteLine("\t\t\tthis.Context = context;");
-				writer.WriteLine("\t\t}");
-				writer.WriteLine();
+				//writer.Write("\t\tpublic ");
+				//writer.Write(className);
+				//writer.WriteLine("() : this(new ScriptContext()) { }");
+				//// 构造函数：public xxx(ScriptContext context) { this.Context = context; }
+				//writer.Write("\t\tpublic ");
+				//writer.Write(className);
+				//writer.WriteLine("(ScriptContext context)");
+				//writer.WriteLine("\t\t{");
+				//writer.WriteLine("\t\t\tthis.Context = context;");
+				//writer.WriteLine("\t\t}");
+				//writer.WriteLine();
 
 				// 输出源码
 				var visitor = new GenerateVisitor(this, writer) { Indentation = "\t\t" };

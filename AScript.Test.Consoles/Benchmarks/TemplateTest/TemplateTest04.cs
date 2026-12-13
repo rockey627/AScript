@@ -103,14 +103,5 @@ namespace AScript.Test.Consoles.Benchmarks.TemplateTest
 			var result = template.Render();
 			//File.WriteAllText(_SaveDir + "result_orders_JNTemplate.html", result);
 		}
-
-		public class Order
-		{
-			public string OrderNo { get; set; }
-			public string UserName { get; set; }
-			public int ProductCount { get; set; }
-			public decimal Amount { get; set; }
-			public DateTime Created { get; set; }
-		}
 	}
 }

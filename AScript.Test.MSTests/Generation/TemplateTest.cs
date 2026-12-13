@@ -39,20 +39,13 @@ namespace AScript.Test.MSTests.Generation
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 using Test.Model;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		protected bool customFlag(Order order)
 		{
@@ -60,12 +53,12 @@ namespace Test
 		}
 
 		private Test.User model;
-		private Template.IOutput output;
+		private System.IO.TextWriter output;
 		private List<Order> orders;
 
 		public string Render(Test.User model)
 		{
-			var output = new Template.StringBuilderOutput();
+			var output = new System.IO.StringWriter();
 			Render(model, output);
 			return output.ToString();
 		}
@@ -77,14 +70,13 @@ namespace Test
 
 		public void Render(Test.User model, System.IO.TextWriter output)
 		{
-			Render(model, new Template.TextWriterOutput(output, true));
-		}
-
-		public void Render(Test.User model, Template.IOutput output)
-		{
 			this.model = model;
 			this.output = output;
-			this.orders = (List<Order>)this.Context.EvalVar(""orders"");
+			if (this.Context != null)
+			{
+				this.Context.TryGetValue(""orders"", out var __orders__);
+				this.orders = (List<Order>)__orders__;
+			}
 
 			var now = DateTime.Now;
 			orders = orders.OrderByDescending(a => a.Created).ToList();

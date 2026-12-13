@@ -1333,7 +1333,7 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("{");
 				_writer.Write(this.Indentation);
-				_writer.WriteLine("\tvar output = new Template.StringBuilderOutput();");
+				_writer.WriteLine("\tvar output = new System.IO.StringWriter();");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("\tRender(model, output);");
 				_writer.Write(this.Indentation);
@@ -1366,17 +1366,17 @@ namespace AScript.Generation
 					Render(model, new Template.TextWriterOutput(output, true));
 				}
 				*/
-				_writer.Write(this.Indentation);
-				_writer.Write("public void Render(");
-				_writer.Write(parameters[0].Type);
-				_writer.WriteLine(" model, System.IO.TextWriter output)");
-				_writer.Write(this.Indentation);
-				_writer.WriteLine("{");
-				_writer.Write(this.Indentation);
-				_writer.WriteLine("\tRender(model, new Template.TextWriterOutput(output, true));");
-				_writer.Write(this.Indentation);
-				_writer.WriteLine("}");
-				_writer.WriteLine();
+				//_writer.Write(this.Indentation);
+				//_writer.Write("public void Render(");
+				//_writer.Write(parameters[0].Type);
+				//_writer.WriteLine(" model, System.IO.TextWriter output)");
+				//_writer.Write(this.Indentation);
+				//_writer.WriteLine("{");
+				//_writer.Write(this.Indentation);
+				//_writer.WriteLine("\tRender(model, new Template.TextWriterOutput(output, true));");
+				//_writer.Write(this.Indentation);
+				//_writer.WriteLine("}");
+				//_writer.WriteLine();
 			}
 
 			_method_writed = true;
@@ -1419,10 +1419,18 @@ namespace AScript.Generation
 			// 输出_ContextNodes列表：this.Variable = (Type)this.Context.EvalVar("Variable");
 			if (_ContextNodes != null && _ContextNodes.Count > 0)
 			{
+				_writer.Write(this.Indentation);
+				_writer.WriteLine("if (this.Context != null)");
+				_writer.Write(this.Indentation);
+				_writer.WriteLine("{");
+				this.Indentation += "\t";
 				for (int i = 0; i < _ContextNodes.Count; i++)
 				{
 					WriteContextNodeAssign(_ContextNodes[i]);
 				}
+				this.Indentation = this.Indentation.Substring(0, this.Indentation.Length - 1);
+				_writer.Write(this.Indentation);
+				_writer.WriteLine("}");
 			}
 			if (parameters.Count > 0 || (_ContextNodes != null && _ContextNodes.Count > 0))
 			{
@@ -1468,15 +1476,23 @@ namespace AScript.Generation
 
 		private void WriteContextNodeAssign(TemplateContextNode node)
 		{
+			// this.Context.TryGetValue("xxx", out var __xxx___);
+			_writer.Write(this.Indentation);
+			_writer.Write("this.Context.TryGetValue(\"");
+			_writer.Write(node.Variable);
+			_writer.Write("\", out var __");
+			_writer.Write(node.Variable);
+			_writer.WriteLine("__);");
+			// this.xxx = (ttt)__xxx__;
 			_writer.Write(this.Indentation);
 			_writer.Write("this.");
 			_writer.Write(node.Variable);
 			_writer.Write(" = ");
 			_writer.Write("(");
 			_writer.Write(node.Type);
-			_writer.Write(")this.Context.EvalVar(\"");
+			_writer.Write(")__");
 			_writer.Write(node.Variable);
-			_writer.WriteLine("\");");
+			_writer.WriteLine("__;");
 		}
 
 		private void WriteContextNode(TemplateContextNode node)
@@ -1517,7 +1533,7 @@ namespace AScript.Generation
 			var parameterTypes = _generator.Options.MethodParameterTypes;
 			if (_generator.IsTemplate)
 			{
-				var modelType = "object";
+				var modelType = "dynamic";
 				// 从参数列表中获取model类型
 				if (parameterNames != null)
 				{
@@ -1535,7 +1551,7 @@ namespace AScript.Generation
 				}
 				// 模板脚本的固定参数
 				parameters.Add(new MethodParameter { Name = Template.DefaultOptions.ModelVar, Type = modelType });
-				parameters.Add(new MethodParameter { Name = Template.DefaultOptions.OutputVar, Type = "Template.IOutput" });
+				parameters.Add(new MethodParameter { Name = Template.DefaultOptions.OutputVar, Type = "System.IO.TextWriter" });
 			}
 			if (parameterNames != null)
 			{
