@@ -8,3 +8,4 @@
 *.user
 *.db
 *.nupkg
+/AScriptToolkit/.vs

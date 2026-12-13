@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScript.Generation", "AScri
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScript.SourceGeneration", "AScript.SourceGeneration\AScript.SourceGeneration.csproj", "{18407754-D47F-447B-BF7D-8CBBCDE4E556}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AScriptToolkit", "AScriptToolkit\AScriptToolkit.csproj", "{6D0B51FF-9A42-4021-ADD8-7ECCF0C99E64}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -93,6 +95,10 @@ Global
 		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{18407754-D47F-447B-BF7D-8CBBCDE4E556}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6D0B51FF-9A42-4021-ADD8-7ECCF0C99E64}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6D0B51FF-9A42-4021-ADD8-7ECCF0C99E64}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6D0B51FF-9A42-4021-ADD8-7ECCF0C99E64}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6D0B51FF-9A42-4021-ADD8-7ECCF0C99E64}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
