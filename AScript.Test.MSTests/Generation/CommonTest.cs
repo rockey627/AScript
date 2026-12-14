@@ -15,25 +15,18 @@ int b = 20;
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -56,24 +49,17 @@ int b = 20;
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public void Eval()
 		{
@@ -97,25 +83,18 @@ int b = 20;
 add(a,b);
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		protected int add(int x, int y)
 		{
@@ -147,25 +126,18 @@ int b = 20;
 a + b;
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -196,25 +168,18 @@ a + b;
 }
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -249,25 +214,18 @@ int b = 20;
 a + b;
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -305,25 +263,18 @@ b+=20;
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -366,25 +317,18 @@ b+=20;
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -431,25 +375,18 @@ b+=20;
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -498,25 +435,18 @@ while(i<10){
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -567,25 +497,18 @@ do{
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -626,25 +549,18 @@ do i++ while(i<10);
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -670,25 +586,18 @@ var list = new int[]{1,2,3,4};
 a + b + list[2]
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -713,25 +622,18 @@ var list = new int[4]{1,2,3,4};
 a + b + list[2]
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -756,25 +658,18 @@ var list = new int[4];
 a + b + list[2]
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -799,25 +694,18 @@ var list = new List<int>{1,2,3,4};
 a + b + list[2]
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -842,25 +730,18 @@ var list = new List<int>(10){1,2,3,4};
 a + b + list[2]
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -885,25 +766,18 @@ var list = new List<int>();
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -928,25 +802,18 @@ var person = new Person(){Name='hello',Age=18};
 a + b + person.Age + person.GetAge()
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{
@@ -989,25 +856,18 @@ foreach(var item in list){
 a + b
 ";
 			var generator = new Generator(source, false);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
-			generator.Options.MethodReturnType = typeof(int);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
-using AScript;
 
 namespace Test
 {
 	public partial class MyClass
 	{
-		public ScriptContext Context { get; private set; }
-
-		public MyClass() : this(new ScriptContext()) { }
-		public MyClass(ScriptContext context)
-		{
-			this.Context = context;
-		}
+		public IDictionary<string, object> Context { get; set; }
 
 		public int Eval()
 		{

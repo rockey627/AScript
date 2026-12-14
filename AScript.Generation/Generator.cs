@@ -2,6 +2,7 @@
 using AScript.Readers;
 using AScript.TokenHandlers;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace AScript.Generation
@@ -11,7 +12,44 @@ namespace AScript.Generation
 		private readonly object _source;
 		private readonly bool _isTemplate;
 
-		public GenerateOptions Options { get; private set; } = new GenerateOptions();
+		public string Namespace { get; set; }
+		public string ClassName { get; set; }
+		public string MethodName { get; set; }
+		public object MethodReturnType { get; set; }
+
+		private HashSet<string> _Using;
+
+		public HashSet<string> Using
+		{
+			get
+			{
+				if (_Using == null) _Using = new HashSet<string>();
+				return _Using;
+			}
+		}
+
+		internal Dictionary<string, object> _ContextVariables;
+
+		public Dictionary<string, object> ContextVariables
+		{
+			get
+			{
+				if (_ContextVariables == null) _ContextVariables = new Dictionary<string, object>();
+				return _ContextVariables;
+			}
+		}
+
+		internal Dictionary<string, object> _MethodParameters;
+
+		public Dictionary<string, object> MethodParameters
+		{
+			get
+			{
+				if (_MethodParameters == null) _MethodParameters = new Dictionary<string, object>();
+				return _MethodParameters;
+			}
+		}
+
 		public ScriptContext Context { get; private set; }
 		public object Source => _source;
 		public bool IsTemplate => _isTemplate;
@@ -25,23 +63,69 @@ namespace AScript.Generation
 			this.Context = context;
 			_source = source;
 			_isTemplate = isTemplate;
+			Init();
+
 		}
 		public Generator(ScriptContext context, Stream source, bool isTemplate)
 		{
 			this.Context = context;
 			_source = source;
 			_isTemplate = isTemplate;
+			Init();
 		}
 		public Generator(ScriptContext context, FileInfo source, bool isTemplate)
 		{
 			this.Context = context;
 			_source = source;
 			_isTemplate = isTemplate;
+			Init();
 		}
 		public Generator(ScriptContext context, ITreeNode source)
 		{
 			this.Context = context;
 			_source = source;
+			Init();
+		}
+
+		private void Init()
+		{
+			if (_isTemplate)
+			{
+				this.MethodName = "Render";
+				InitTemplateMethodParameters();
+			}
+			else
+			{
+				this.MethodName = "Eval";
+			}
+		}
+
+		private void InitTemplateMethodParameters()
+		{
+			AddMethodParameter(Template.DefaultOptions.ModelVar, "dynamic");
+			AddMethodParameter(Template.DefaultOptions.OutputVar, "System.IO.TextWriter");
+		}
+
+		public bool IsMethodReturnVoid()
+		{
+			return this.MethodReturnType == null
+				|| (this.MethodReturnType is string s && s == "void")
+				|| (this.MethodReturnType is Type t && t == typeof(void));
+		}
+
+		public void AddUsing(string usingNamespace)
+		{
+			this.Using.Add(usingNamespace);
+		}
+
+		public void AddContextVariable(string name, object type)
+		{
+			this.ContextVariables[name] = type;
+		}
+
+		public void AddMethodParameter(string name, object type)
+		{
+			this.MethodParameters[name] = type;
 		}
 
 		private ITreeNode BuildNode()
@@ -52,9 +136,9 @@ namespace AScript.Generation
 			if (_isTemplate)
 			{
 				context = new ScriptContext(this.Context);
-				context.AddTokenHandler("using", TemplateUsingTokenHandler.Instance);
-				context.AddTokenHandler("context", TemplateContextTokenHandler.Instance);
-				context.AddTokenHandler("parameter", TemplateParameterTokenHandler.Instance);
+				context.AddTokenHandler("using", new TemplateUsingTokenHandler(this));
+				context.AddTokenHandler("context", new TemplateContextTokenHandler(this));
+				context.AddTokenHandler("parameter", new TemplateParameterTokenHandler(this));
 				string baseDirectory = _source is FileInfo file2 ? file2.DirectoryName : null;
 				options = new BuildOptions(Script.DefaultOptions)
 				{
@@ -83,12 +167,12 @@ namespace AScript.Generation
 
 		public void Generate(TextWriter writer)
 		{
-			string namespace0 = this.Options.Namespace;
+			string namespace0 = this.Namespace;
 			if (string.IsNullOrEmpty(namespace0))
 			{
 				namespace0 = "AGenerator.Generated";
 			}
-			string className = this.Options.ClassName;
+			string className = this.ClassName;
 			if (string.IsNullOrEmpty(className))
 			{
 				int hashCode = this.GetHashCode();
@@ -109,7 +193,15 @@ namespace AScript.Generation
 				writer.WriteLine("using System;");
 				writer.WriteLine("using System.Collections.Generic;");
 				// 输出node中的using命名空间
-				node = SearchAndWriteTemplateUsingNodes(writer, node);
+				if (_Using != null && _Using.Count > 0)
+				{
+					foreach (var item in _Using)
+					{
+						writer.Write("using ");
+						writer.Write(item);
+						writer.WriteLine(";");
+					}
+				}
 				writer.WriteLine();
 				// 命名空间
 				writer.Write("namespace ");
@@ -119,10 +211,34 @@ namespace AScript.Generation
 				writer.Write("\tpublic partial class ");
 				writer.WriteLine(className);
 				writer.WriteLine("\t{");
+
+				// 全局变量
+				bool hasFields = false;
+				if (_MethodParameters != null && _MethodParameters.Count > 0)
+				{
+					hasFields = true;
+					foreach (var item in _MethodParameters)
+					{
+						// private {type} {var};
+						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value));
+					}
+				}
+				if (_ContextVariables != null && _ContextVariables.Count > 0)
+				{
+					hasFields = true;
+					foreach (var item in _ContextVariables)
+					{
+						// private {type} {var};
+						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value));
+					}
+				}
+				if (hasFields) writer.WriteLine();
+
 				// Context属性：public ScriptContext Context { get; private set; }
 				//writer.WriteLine("\t\tpublic ScriptContext Context { get; private set; }");
 				writer.WriteLine("\t\tpublic IDictionary<string, object> Context { get; set; }");
 				writer.WriteLine();
+
 				// 构造函数：public xxx() : this(new ScriptContext()) { }
 				//writer.Write("\t\tpublic ");
 				//writer.Write(className);
@@ -150,23 +266,17 @@ namespace AScript.Generation
 			}
 		}
 
-		private ITreeNode SearchAndWriteTemplateUsingNodes(TextWriter writer, ITreeNode node)
+		/// <summary>
+		/// 输出字段定义：private Type Variable;
+		/// </summary>
+		private static void WriteFieldDefine(TextWriter writer, string name, string type)
 		{
-			if (node == null) return null;
-			if (node is TemplateUsingNode templateUsingNode)
-			{
-				writer.Write("using ");
-				writer.Write(templateUsingNode.Namespace);
-				writer.WriteLine(";");
-				return null;
-			}
-			if (node is OperatorNode operatorNode && operatorNode.Name == ";")
-			{
-				operatorNode.Left = SearchAndWriteTemplateUsingNodes(writer, operatorNode.Left);
-				operatorNode.Right = SearchAndWriteTemplateUsingNodes(writer, operatorNode.Right);
-				if (operatorNode.Left == null && operatorNode.Right == null) return null;
-			}
-			return node;
+			writer.Write("\t\t");
+			writer.Write("private ");
+			writer.Write(type);
+			writer.Write(" ");
+			writer.Write(name);
+			writer.WriteLine(";");
 		}
 	}
 }

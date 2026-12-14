@@ -34,8 +34,8 @@ namespace AScript.Test.MSTests.Generation
 	}
 }";
 			var generator = new Generator(s, true);
-			generator.Options.Namespace = "Test";
-			generator.Options.ClassName = "MyClass";
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
@@ -45,16 +45,16 @@ namespace Test
 {
 	public partial class MyClass
 	{
+		private Test.User model;
+		private System.IO.TextWriter output;
+		private List<Order> orders;
+
 		public IDictionary<string, object> Context { get; set; }
 
 		protected bool customFlag(Order order)
 		{
 			return order.ProductCount > 2 && order.Amount > 100;
 		}
-
-		private Test.User model;
-		private System.IO.TextWriter output;
-		private List<Order> orders;
 
 		public string Render(Test.User model)
 		{
@@ -74,8 +74,10 @@ namespace Test
 			this.output = output;
 			if (this.Context != null)
 			{
-				this.Context.TryGetValue(""orders"", out var __orders__);
-				this.orders = (List<Order>)__orders__;
+				if (this.Context.TryGetValue(""orders"", out var __orders__))
+				{
+					this.orders = (List<Order>)__orders__;
+				}
 			}
 
 			var now = DateTime.Now;

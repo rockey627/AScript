@@ -71,5 +71,12 @@ namespace AScript.Generation
 			}
 			return type.FullName;
 		}
+
+		public static string GetTypeName(object type)
+		{
+			if (type is string s) return s;
+			if (type is Type t) return GetTypeName(t);
+			throw new Exception($"unknow type {type}");
+		}
 	}
 }

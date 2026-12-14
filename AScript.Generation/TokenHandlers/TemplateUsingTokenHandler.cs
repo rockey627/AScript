@@ -1,17 +1,23 @@
-﻿using AScript.Nodes;
+﻿using AScript.Generation;
+using AScript.Nodes;
 using AScript.Syntaxs;
 using System;
 using System.Text;
 
 namespace AScript.TokenHandlers
 {
-	public class TemplateContextTokenHandler : ITokenHandler
+	public class TemplateUsingTokenHandler : ITokenHandler
 	{
-		public static readonly TemplateContextTokenHandler Instance = new TemplateContextTokenHandler();
+		private readonly Generator _generator;
+
+		public TemplateUsingTokenHandler(Generator generator)
+		{
+			_generator = generator;
+		}
 
 		public void Build(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
 		{
-			// context orders List<Order>;
+			// using Test.Models;
 			var variableToken = e.TokenReader.Read();
 			if (!variableToken.HasValue) return;
 			if (variableToken.Value.Type != ETokenType.Word || variableToken.Value.Line != e.CurrentToken.Line)
@@ -20,7 +26,7 @@ namespace AScript.TokenHandlers
 				return;
 			}
 			// 读取类型
-			var sb = new StringBuilder();
+			var sb = new StringBuilder(variableToken.Value.Value);
 			while (true)
 			{
 				var c = e.TokenReader.CharReader.Read();
@@ -37,18 +43,14 @@ namespace AScript.TokenHandlers
 				}
 				sb.Append(c.Value);
 			}
-			if (sb.Length == 0)
-			{
-				e.TokenReader.Push(variableToken.Value);
-				return;
-			}
 			// 
 			e.IsHandled = true;
-			e.End = true;
+			//e.End = true;
 			if (!e.Ignore)
 			{
-				var node = new TemplateContextNode { Variable = variableToken.Value.Value, Type = sb.ToString().Trim() };
-				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
+				//var node = new TemplateUsingNode { Namespace = sb.ToString().Trim() };
+				//e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
+				_generator.AddUsing(sb.ToString().Trim());
 			}
 		}
 	}

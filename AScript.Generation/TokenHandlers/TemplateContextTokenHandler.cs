@@ -1,17 +1,23 @@
-﻿using AScript.Nodes;
+﻿using AScript.Generation;
+using AScript.Nodes;
 using AScript.Syntaxs;
 using System;
 using System.Text;
 
 namespace AScript.TokenHandlers
 {
-	public class TemplateParameterTokenHandler : ITokenHandler
+	public class TemplateContextTokenHandler : ITokenHandler
 	{
-		public static readonly TemplateParameterTokenHandler Instance = new TemplateParameterTokenHandler();
+		private readonly Generator _generator;
+
+		public TemplateContextTokenHandler(Generator generator)
+		{
+			_generator = generator;
+		}
 
 		public void Build(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
 		{
-			// parameter orders List<Order>;
+			// context orders List<Order>;
 			var variableToken = e.TokenReader.Read();
 			if (!variableToken.HasValue) return;
 			if (variableToken.Value.Type != ETokenType.Word || variableToken.Value.Line != e.CurrentToken.Line)
@@ -42,13 +48,14 @@ namespace AScript.TokenHandlers
 				e.TokenReader.Push(variableToken.Value);
 				return;
 			}
-			//
+			// 
 			e.IsHandled = true;
-			e.End = true;
+			//e.End = true;
 			if (!e.Ignore)
 			{
-				var node = new TemplateParameterNode { Variable = variableToken.Value.Value, Type = sb.ToString().Trim() };
-				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
+				//var node = new TemplateContextNode { Variable = variableToken.Value.Value, Type = sb.ToString().Trim() };
+				//e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
+				_generator.AddContextVariable(variableToken.Value.Value, sb.ToString().Trim());
 			}
 		}
 	}

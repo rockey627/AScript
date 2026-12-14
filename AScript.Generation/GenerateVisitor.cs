@@ -1,4 +1,3 @@
-using AScript;
 using AScript.Nodes;
 using System;
 using System.Collections.Generic;
@@ -24,8 +23,6 @@ namespace AScript.Generation
 		/// </summary>
 		private ITreeNode _returnExpression;
 
-		private List<TemplateContextNode> _ContextNodes;
-
 		/// <summary>
 		/// 缩进符
 		/// </summary>
@@ -43,9 +40,7 @@ namespace AScript.Generation
 			ITreeNode lastStatement = GetLastStatement(node);
 			// 最后一条语句（包含末尾语句块中的语句）
 			ITreeNode lastExpression = GetDeepLastStatement(node);
-			if (_generator.Options.MethodReturnType != null
-				&& _generator.Options.MethodReturnType != typeof(void)
-				&& IsReturnExpression(lastExpression))
+			if (!_generator.IsMethodReturnVoid() && IsReturnExpression(lastExpression))
 			{
 				// 最后一条语句为表达式时，作为入口方法的返回值
 				_returnExpression = lastExpression;
@@ -81,28 +76,6 @@ namespace AScript.Generation
 			{
 				// 语句构建器，输出其根节点
 				Visit(treeBuilder.Root);
-				return;
-			}
-			if (node is TemplateParameterNode parameterNode)
-			{
-				// 参数声明：作为入口方法的参数，不输出代码
-				if (!_method_writed)
-				{
-					InsertMethodParameter(parameterNode);
-				}
-				return;
-			}
-			if (node is TemplateContextNode contextNode)
-			{
-				if (_method_writed)
-				{
-					WriteContextNode(contextNode);
-				}
-				else
-				{
-					if (_ContextNodes == null) _ContextNodes = new List<TemplateContextNode>();
-					_ContextNodes.Add(contextNode);
-				}
 				return;
 			}
 			if (node is DefineFuncNode defineFuncNode)
@@ -202,15 +175,7 @@ namespace AScript.Generation
 				Visit(chain.Left);
 				// 结束符结束的语句：语句块、if 语句、循环语句、函数定义以 '}' 结束，不需要结束符
 				ITreeNode lastStatement = GetLastStatement(chain.Left);
-				if (lastStatement is TemplateParameterNode)
-				{
-					// 参数声明不输出代码，不需要结束符
-				}
-				else if (lastStatement is TemplateContextNode)
-				{
-					// 上下文声明不输出代码，不需要结束符
-				}
-				else if (lastStatement is ReturnNode || lastStatement is BreakNode || lastStatement is ContinueNode)
+				if (lastStatement is ReturnNode || lastStatement is BreakNode || lastStatement is ContinueNode)
 				{
 					// return、break、continue 语句自带结束符
 				}
@@ -1118,37 +1083,6 @@ namespace AScript.Generation
 		}
 
 		/// <summary>
-		/// 判断节点的第一条语句是否为函数定义
-		/// </summary>
-		private static bool IsDefineFuncStatement(ITreeNode node)
-		{
-			while (node is OperatorNode operatorNode && operatorNode.Name == ";" && operatorNode.Left != null)
-			{
-				node = operatorNode.Left;
-			}
-			return node is DefineFuncNode;
-		}
-
-		private int _currentParameterInsertedIndex = 0;
-
-		/// <summary>
-		/// 将参数声明节点中的参数插入到入口方法的参数列表头部
-		/// </summary>
-		private void InsertMethodParameter(TemplateParameterNode parameterNode)
-		{
-			string name = parameterNode.Variable;
-			if (string.IsNullOrEmpty(name)) return;
-			var options = _generator.Options;
-			if (options.MethodParameterNames == null) options.MethodParameterNames = new List<string>();
-			if (options.MethodParameterTypes == null) options.MethodParameterTypes = new List<object>();
-			// 参数类型：未指定时使用 object
-			object parameterType = string.IsNullOrEmpty(parameterNode.Type) ? "object" : parameterNode.Type;
-			options.MethodParameterNames.Insert(_currentParameterInsertedIndex, name);
-			options.MethodParameterTypes.Insert(_currentParameterInsertedIndex, parameterType);
-			_currentParameterInsertedIndex++;
-		}
-
-		/// <summary>
 		/// 获取语句链中最后一条语句
 		/// </summary>
 		private static ITreeNode GetLastStatement(ITreeNode node)
@@ -1224,10 +1158,6 @@ namespace AScript.Generation
 			if (statement is ReturnNode) return false;
 			if (statement is BreakNode) return false;
 			if (statement is ContinueNode) return false;
-			// 参数声明不输出代码
-			if (statement is TemplateParameterNode) return false;
-			// 上下文声明不输出代码
-			if (statement is TemplateContextNode) return false;
 			return true;
 		}
 
@@ -1294,28 +1224,6 @@ namespace AScript.Generation
 
 		private void WriteMethodStart()
 		{
-			// 入口方法的参数列表
-			var parameters = GetMethodParameters();
-			// 参数定义为类的字段
-			if (parameters.Count > 0)
-			{
-				for (int i = 0; i < parameters.Count; i++)
-				{
-					WriteFieldDefine(parameters[i]);
-				}
-			}
-			if (_ContextNodes != null && _ContextNodes.Count > 0)
-			{
-				for (int i = 0; i < _ContextNodes.Count; i++)
-				{
-					WriteContextNodeDefine(_ContextNodes[i]);
-				}
-			}
-			if (parameters.Count > 0 || (_ContextNodes != null && _ContextNodes.Count > 0))
-			{
-				_writer.WriteLine();
-			}
-
 			if (_generator.IsTemplate)
 			{
 				/*
@@ -1327,9 +1235,20 @@ namespace AScript.Generation
 				}
 				*/
 				_writer.Write(this.Indentation);
-				_writer.Write("public string Render(");
-				_writer.Write(parameters[0].Type);
-				_writer.WriteLine(" model)");
+				_writer.Write("public string ");
+				_writer.Write(_generator.MethodName);
+				_writer.Write("(");
+				int i = 0;
+				foreach (var item in _generator.MethodParameters)
+				{
+					if (item.Key == Template.DefaultOptions.OutputVar) continue;
+					if (i > 0) _writer.Write(", ");
+					_writer.Write(GenerateTypes.GetTypeName(item.Value));
+					_writer.Write(" ");
+					_writer.Write(item.Key);
+					i++;
+				}
+				_writer.WriteLine(")");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("{");
 				_writer.Write(this.Indentation);
@@ -1349,9 +1268,26 @@ namespace AScript.Generation
 				}
 				*/
 				_writer.Write(this.Indentation);
-				_writer.Write("public void Render(");
-				_writer.Write(parameters[0].Type);
-				_writer.WriteLine(" model, string outputPath)");
+				_writer.Write("public void ");
+				_writer.Write(_generator.MethodName);
+				_writer.Write("(");
+				i = 0;
+				foreach (var item in _generator.MethodParameters)
+				{
+					if (i > 0) _writer.Write(", ");
+					if (item.Key == Template.DefaultOptions.OutputVar)
+					{
+						_writer.Write("string outputPath");
+					}
+					else
+					{
+						_writer.Write(GenerateTypes.GetTypeName(item.Value));
+						_writer.Write(" ");
+						_writer.Write(item.Key);
+					}
+					i++;
+				}
+				_writer.WriteLine(")");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("{");
 				_writer.Write(this.Indentation);
@@ -1359,236 +1295,111 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("}");
 				_writer.WriteLine();
-
-				/*
-				public void Render(XXX model, System.IO.TextWriter output) 
-				{
-					Render(model, new Template.TextWriterOutput(output, true));
-				}
-				*/
-				//_writer.Write(this.Indentation);
-				//_writer.Write("public void Render(");
-				//_writer.Write(parameters[0].Type);
-				//_writer.WriteLine(" model, System.IO.TextWriter output)");
-				//_writer.Write(this.Indentation);
-				//_writer.WriteLine("{");
-				//_writer.Write(this.Indentation);
-				//_writer.WriteLine("\tRender(model, new Template.TextWriterOutput(output, true));");
-				//_writer.Write(this.Indentation);
-				//_writer.WriteLine("}");
-				//_writer.WriteLine();
 			}
 
 			_method_writed = true;
 			_writer.Write(this.Indentation);
 			_writer.Write("public ");
-			if (_generator.Options.MethodReturnType == null
-				|| _generator.Options.MethodReturnType == typeof(void))
+			if (_generator.IsMethodReturnVoid())
 			{
 				_writer.Write("void");
 			}
 			else
 			{
-				_writer.Write(GenerateTypes.GetTypeName(_generator.Options.MethodReturnType));
+				_writer.Write(GenerateTypes.GetTypeName(_generator.MethodReturnType));
 			}
 			_writer.Write(" ");
-			if (string.IsNullOrEmpty(_generator.Options.Method))
-			{
-				// 模板脚本的默认方法名为 Render
-				if (_generator.IsTemplate) _writer.Write("Render");
-				else _writer.Write("Eval");
-			}
-			else
-			{
-				_writer.Write(_generator.Options.Method);
-			}
+			_writer.Write(_generator.MethodName);
 			_writer.Write("(");
-			WriteMethodParameters(parameters);
+			WriteMethodParameters();
 			_writer.WriteLine(")");
 			_writer.Write(this.Indentation);
 			_writer.WriteLine("{");
 			this.Indentation += "\t";
+			bool hasAssign = false;
 			// 参数赋值给类的字段
-			if (parameters.Count > 0)
+			if (_generator._MethodParameters != null && _generator._MethodParameters.Count > 0)
 			{
-				for (int i = 0; i < parameters.Count; i++)
+				hasAssign = true;
+				foreach (var item in _generator._MethodParameters)
 				{
-					WriteFieldAssign(parameters[i]);
+					WriteMethodParameterAssign(item.Key);
 				}
 			}
 			// 输出_ContextNodes列表：this.Variable = (Type)this.Context.EvalVar("Variable");
-			if (_ContextNodes != null && _ContextNodes.Count > 0)
+			if (_generator._ContextVariables != null && _generator._ContextVariables.Count > 0)
 			{
+				hasAssign = true;
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("if (this.Context != null)");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("{");
 				this.Indentation += "\t";
-				for (int i = 0; i < _ContextNodes.Count; i++)
+				foreach (var item in _generator._ContextVariables)
 				{
-					WriteContextNodeAssign(_ContextNodes[i]);
+					WriteContextVariableAssign(item.Key, GenerateTypes.GetTypeName(item.Value));
 				}
 				this.Indentation = this.Indentation.Substring(0, this.Indentation.Length - 1);
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("}");
 			}
-			if (parameters.Count > 0 || (_ContextNodes != null && _ContextNodes.Count > 0))
-			{
-				_writer.WriteLine();
-			}
-		}
-
-		/// <summary>
-		/// 输出字段定义：private Type Variable;
-		/// </summary>
-		private void WriteFieldDefine(MethodParameter parameter)
-		{
-			_writer.Write(this.Indentation);
-			_writer.Write("private ");
-			_writer.Write(parameter.Type);
-			_writer.Write(" ");
-			_writer.Write(parameter.Name);
-			_writer.WriteLine(";");
+			if (hasAssign) _writer.WriteLine();
 		}
 
 		/// <summary>
 		/// 输出字段赋值：this.Variable = Variable;
 		/// </summary>
-		private void WriteFieldAssign(MethodParameter parameter)
+		private void WriteMethodParameterAssign(string name)
 		{
 			_writer.Write(this.Indentation);
 			_writer.Write("this.");
-			_writer.Write(parameter.Name);
+			_writer.Write(name);
 			_writer.Write(" = ");
-			_writer.Write(parameter.Name);
+			_writer.Write(name);
 			_writer.WriteLine(";");
 		}
 
-		private void WriteContextNodeDefine(TemplateContextNode node)
-		{
-			_writer.Write(this.Indentation);
-			_writer.Write("private ");
-			_writer.Write(node.Type);
-			_writer.Write(" ");
-			_writer.Write(node.Variable);
-			_writer.WriteLine(";");
-		}
-
-		private void WriteContextNodeAssign(TemplateContextNode node)
+		private void WriteContextVariableAssign(string name, string type)
 		{
 			// this.Context.TryGetValue("xxx", out var __xxx___);
 			_writer.Write(this.Indentation);
-			_writer.Write("this.Context.TryGetValue(\"");
-			_writer.Write(node.Variable);
+			_writer.Write("if (this.Context.TryGetValue(\"");
+			_writer.Write(name);
 			_writer.Write("\", out var __");
-			_writer.Write(node.Variable);
-			_writer.WriteLine("__);");
+			_writer.Write(name);
+			_writer.WriteLine("__))");
+			_writer.Write(this.Indentation);
+			_writer.WriteLine("{");
 			// this.xxx = (ttt)__xxx__;
 			_writer.Write(this.Indentation);
+			_writer.Write("\t");
 			_writer.Write("this.");
-			_writer.Write(node.Variable);
+			_writer.Write(name);
 			_writer.Write(" = ");
 			_writer.Write("(");
-			_writer.Write(node.Type);
+			_writer.Write(type);
 			_writer.Write(")__");
-			_writer.Write(node.Variable);
+			_writer.Write(name);
 			_writer.WriteLine("__;");
-		}
-
-		private void WriteContextNode(TemplateContextNode node)
-		{
 			_writer.Write(this.Indentation);
-			_writer.Write("var ");
-			_writer.Write(node.Variable);
-			_writer.Write(" = ");
-			_writer.Write("(");
-			_writer.Write(node.Type);
-			_writer.Write(")this.Context.EvalVar(\"");
-			_writer.Write(node.Variable);
-			_writer.WriteLine("\");");
+			_writer.WriteLine("}");
 		}
 
 		/// <summary>
 		/// 输出入口方法的参数列表
 		/// </summary>
-		private void WriteMethodParameters(List<MethodParameter> parameters)
+		private void WriteMethodParameters()
 		{
-			if (parameters == null || parameters.Count == 0) return;
-			for (int i = 0; i < parameters.Count; i++)
+			if (_generator._MethodParameters == null || _generator._MethodParameters.Count == 0) return;
+			int i = 0;
+			foreach (var item in _generator._MethodParameters)
 			{
 				if (i > 0) _writer.Write(", ");
-				_writer.Write(parameters[i].Type);
+				_writer.Write(GenerateTypes.GetTypeName(item.Value));
 				_writer.Write(" ");
-				_writer.Write(parameters[i].Name);
+				_writer.Write(item.Key);
+				i++;
 			}
-		}
-
-		/// <summary>
-		/// 获取入口方法的参数列表（模板脚本包含 model、output 两个固定参数）
-		/// </summary>
-		private List<MethodParameter> GetMethodParameters()
-		{
-			var parameters = new List<MethodParameter>();
-			var parameterNames = _generator.Options.MethodParameterNames;
-			var parameterTypes = _generator.Options.MethodParameterTypes;
-			if (_generator.IsTemplate)
-			{
-				var modelType = "dynamic";
-				// 从参数列表中获取model类型
-				if (parameterNames != null)
-				{
-					for (int i = 0; i < parameterNames.Count; i++)
-					{
-						string name = parameterNames[i];
-						if (name == Template.DefaultOptions.ModelVar)
-						{
-							modelType = GetParameterTypeName(name, parameterTypes != null && i < parameterTypes.Count ? parameterTypes[i] : null);
-							parameterNames.RemoveAt(i);
-							if (parameterTypes != null) parameterTypes.RemoveAt(i);
-							break;
-						}
-					}
-				}
-				// 模板脚本的固定参数
-				parameters.Add(new MethodParameter { Name = Template.DefaultOptions.ModelVar, Type = modelType });
-				parameters.Add(new MethodParameter { Name = Template.DefaultOptions.OutputVar, Type = "System.IO.TextWriter" });
-			}
-			if (parameterNames != null)
-			{
-				for (int i = 0; i < parameterNames.Count; i++)
-				{
-					string name = parameterNames[i];
-					var type = parameterTypes != null && i < parameterTypes.Count ? parameterTypes[i] : null;
-					parameters.Add(new MethodParameter { Name = name, Type = GetParameterTypeName(name, type) });
-				}
-			}
-			return parameters;
-		}
-
-		/// <summary>
-		/// 获取参数的类型名
-		/// </summary>
-		private static string GetParameterTypeName(string name, object type)
-		{
-			if (type is string s) return s;
-			if (type is Type t) return GenerateTypes.GetTypeName(t);
-			if (type == null) return "object";
-			throw new Exception($"unsupport parameter '{name}' of type '{type.GetType()}'");
-		}
-
-		/// <summary>
-		/// 入口方法的参数
-		/// </summary>
-		private class MethodParameter
-		{
-			/// <summary>
-			/// 参数名
-			/// </summary>
-			public string Name { get; set; }
-			/// <summary>
-			/// 参数类型名
-			/// </summary>
-			public string Type { get; set; }
 		}
 	}
 }
