@@ -46,7 +46,7 @@
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="A3TextPreprocessor.cs" />
+    <Compile Include="A3FilePreprocessor.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="AScriptToolkitPackage.cs" />
     <Compile Include="Editor\AScriptClassificationTypes.cs" />

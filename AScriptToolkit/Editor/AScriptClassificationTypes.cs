@@ -65,7 +65,7 @@ namespace AScriptToolkit.Editor
 	/// <summary>
 	/// 表达式的显示格式
 	/// </summary>
-	[Export(typeof(EditorFormatDefinition))]
+	[Export(typeof(ClassificationFormatDefinition))]
 	[ClassificationType(ClassificationTypeNames = AScriptClassificationTypeNames.TemplateExpression)]
 	[Name(AScriptClassificationTypeNames.TemplateExpression)]
 	internal sealed class AScriptTemplateExpressionFormat : ClassificationFormatDefinition
@@ -81,7 +81,7 @@ namespace AScriptToolkit.Editor
 	/// <summary>
 	/// 脚本块的显示格式
 	/// </summary>
-	[Export(typeof(EditorFormatDefinition))]
+	[Export(typeof(ClassificationFormatDefinition))]
 	[ClassificationType(ClassificationTypeNames = AScriptClassificationTypeNames.TemplateScriptBlock)]
 	[Name(AScriptClassificationTypeNames.TemplateScriptBlock)]
 	internal sealed class AScriptTemplateScriptBlockFormat : ClassificationFormatDefinition
@@ -97,7 +97,7 @@ namespace AScriptToolkit.Editor
 	/// <summary>
 	/// 注释块的显示格式
 	/// </summary>
-	[Export(typeof(EditorFormatDefinition))]
+	[Export(typeof(ClassificationFormatDefinition))]
 	[ClassificationType(ClassificationTypeNames = AScriptClassificationTypeNames.TemplateComment)]
 	[Name(AScriptClassificationTypeNames.TemplateComment)]
 	internal sealed class AScriptTemplateCommentFormat : ClassificationFormatDefinition
@@ -112,7 +112,7 @@ namespace AScriptToolkit.Editor
 	/// <summary>
 	/// 模板指令的显示格式
 	/// </summary>
-	[Export(typeof(EditorFormatDefinition))]
+	[Export(typeof(ClassificationFormatDefinition))]
 	[ClassificationType(ClassificationTypeNames = AScriptClassificationTypeNames.TemplateDirective)]
 	[Name(AScriptClassificationTypeNames.TemplateDirective)]
 	internal sealed class AScriptTemplateDirectiveFormat : ClassificationFormatDefinition

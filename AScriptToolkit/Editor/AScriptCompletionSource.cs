@@ -47,6 +47,9 @@ namespace AScriptToolkit.Editor
 		{
 			if (triggerLocation.Snapshot == null) return CompletionStartData.DoesNotParticipateInCompletion;
 
+			// 输入空格、=、; 等不能构成标识符的字符时，不再参与补全，补全列表随之隐藏
+			if (!CanTrigger(trigger.Character)) return CompletionStartData.DoesNotParticipateInCompletion;
+
 			string text = triggerLocation.Snapshot.GetText();
 			if (string.IsNullOrEmpty(text)) return CompletionStartData.DoesNotParticipateInCompletion;
 
@@ -64,6 +67,9 @@ namespace AScriptToolkit.Editor
 		public Task<CompletionContext> GetCompletionContextAsync(IAsyncCompletionSession session, CompletionTrigger trigger,
 			SnapshotPoint triggerLocation, SnapshotSpan applicableToSpan, CancellationToken token)
 		{
+			// 触发字符为空格、=、; 等时不再提供补全项，正在显示的补全列表随之消失
+			if (!CanTrigger(trigger.Character)) return Task.FromResult(CompletionContext.Empty);
+
 			string text = triggerLocation.Snapshot.GetText();
 			var document = TemplateDocument.Parse(text);
 			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
@@ -95,6 +101,17 @@ namespace AScriptToolkit.Editor
 				return Task.FromResult<object>(description);
 			}
 			return Task.FromResult<object>(null);
+		}
+
+		/// <summary>
+		/// <para>判断触发补全的字符是否有效</para>
+		/// <para>只有标识符字符以及 . ? @ $ 等可能出现在表达式中的字符才继续显示补全列表</para>
+		/// </summary>
+		private static bool CanTrigger(char c)
+		{
+			if (c == '\0') return true;
+			if (char.IsLetterOrDigit(c)) return true;
+			return c == '_' || c == '.' || c == '?' || c == '@' || c == '$';
 		}
 
 		/// <summary>

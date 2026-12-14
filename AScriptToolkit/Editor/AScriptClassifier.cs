@@ -35,27 +35,46 @@ namespace AScriptToolkit.Editor
 
 	/// <summary>
 	/// <para>AScript 模板的分类器</para>
-	/// <para>模板标记（${}、@{}、@* *@、指令）使用自定义分类类型，脚本内容使用内置分类类型</para>
+	/// <para>模板标记（${}、@{}、@()、脚本行、指令）使用自定义分类类型，脚本内容使用内置分类类型</para>
 	/// </summary>
 	internal sealed class AScriptClassifier : ITagger<ClassificationTag>
 	{
+		private static readonly string[] TypeNames =
+		{
+			AScriptClassificationTypeNames.TemplateExpression,
+			AScriptClassificationTypeNames.TemplateScriptBlock,
+			AScriptClassificationTypeNames.TemplateComment,
+			AScriptClassificationTypeNames.TemplateDirective,
+			PredefinedClassificationTypeNames.Keyword,
+			PredefinedClassificationTypeNames.Identifier,
+			PredefinedClassificationTypeNames.String,
+			PredefinedClassificationTypeNames.Number,
+			PredefinedClassificationTypeNames.Comment,
+			PredefinedClassificationTypeNames.Operator,
+		};
+
 		private readonly Dictionary<string, IClassificationType> _types = new Dictionary<string, IClassificationType>(StringComparer.Ordinal);
+		private readonly IClassificationTypeRegistryService _registry;
 		private ITextSnapshot _snapshot;
 
 		public AScriptClassifier(ITextBuffer buffer, IClassificationTypeRegistryService registry)
 		{
-			if (registry != null)
+			this._registry = registry;
+		}
+
+		/// <summary>
+		/// <para>解析分类类型</para>
+		/// <para>分类类型由 MEF 注册，注册时机可能晚于分类器的创建，因此按需解析</para>
+		/// </summary>
+		private void EnsureTypes()
+		{
+			if (this._registry == null || this._types.Count == TypeNames.Length) return;
+			foreach (string name in TypeNames)
 			{
-				this._types[AScriptClassificationTypeNames.TemplateExpression] = registry.GetClassificationType(AScriptClassificationTypeNames.TemplateExpression);
-				this._types[AScriptClassificationTypeNames.TemplateScriptBlock] = registry.GetClassificationType(AScriptClassificationTypeNames.TemplateScriptBlock);
-				this._types[AScriptClassificationTypeNames.TemplateComment] = registry.GetClassificationType(AScriptClassificationTypeNames.TemplateComment);
-				this._types[AScriptClassificationTypeNames.TemplateDirective] = registry.GetClassificationType(AScriptClassificationTypeNames.TemplateDirective);
-				this._types[PredefinedClassificationTypeNames.Keyword] = registry.GetClassificationType(PredefinedClassificationTypeNames.Keyword);
-				this._types[PredefinedClassificationTypeNames.Identifier] = registry.GetClassificationType(PredefinedClassificationTypeNames.Identifier);
-				this._types[PredefinedClassificationTypeNames.String] = registry.GetClassificationType(PredefinedClassificationTypeNames.String);
-				this._types[PredefinedClassificationTypeNames.Number] = registry.GetClassificationType(PredefinedClassificationTypeNames.Number);
-				this._types[PredefinedClassificationTypeNames.Comment] = registry.GetClassificationType(PredefinedClassificationTypeNames.Comment);
-				this._types[PredefinedClassificationTypeNames.Operator] = registry.GetClassificationType(PredefinedClassificationTypeNames.Operator);
+				IClassificationType type;
+				if (this._types.TryGetValue(name, out type) && type != null) continue;
+				type = this._registry.GetClassificationType(name);
+				if (type != null) this._types[name] = type;
 			}
 		}
 
@@ -66,72 +85,75 @@ namespace AScriptToolkit.Editor
 		}
 
 		public IEnumerable<ITagSpan<ClassificationTag>> GetTags(NormalizedSnapshotSpanCollection spans)
-
 		{
 			if (spans.Count == 0) yield break;
 
-			SnapshotSpan request = spans[0];
-			ITextSnapshot snapshot = request.Snapshot;
+			ITextSnapshot snapshot = spans[0].Snapshot;
 			this._snapshot = snapshot;
+			this.EnsureTypes();
 			string text = snapshot.GetText();
 			if (string.IsNullOrEmpty(text)) yield break;
 
 			var document = TemplateDocument.Parse(text);
-			int start = request.Start.Position;
-			int end = request.End.Position;
 
-			foreach (var region in document.Regions)
+			foreach (var request in spans)
 			{
-				if (region.End <= start || region.Start >= end) continue;
+				int start = request.Start.Position;
+				int end = request.End.Position;
 
-				switch (region.Type)
+				foreach (var region in document.Regions)
 				{
-					case TemplateRegionType.Comment:
-						yield return Tag(region.Start, region.Length, AScriptClassificationTypeNames.TemplateComment);
-						break;
+					if (region.End <= start || region.Start >= end) continue;
 
-					case TemplateRegionType.Expression:
-						yield return Tag(region.Start, 2, AScriptClassificationTypeNames.TemplateExpression);
-						if (region.Length > 2)
-						{
-							yield return Tag(region.End - 1, 1, AScriptClassificationTypeNames.TemplateExpression);
-						}
-						foreach (var tag in ScriptTags(document, region))
-						{
-							yield return tag;
-						}
-						break;
+					switch (region.Type)
+					{
+						case TemplateRegionType.Comment:
+							yield return Tag(region.Start, region.Length, AScriptClassificationTypeNames.TemplateComment);
+							break;
 
-					case TemplateRegionType.ScriptBlock:
-						yield return Tag(region.Start, 2, AScriptClassificationTypeNames.TemplateScriptBlock);
-						if (region.Length > 2)
-						{
-							yield return Tag(region.End - 1, 1, AScriptClassificationTypeNames.TemplateScriptBlock);
-						}
-						foreach (var tag in ScriptTags(document, region))
-						{
-							yield return tag;
-						}
-						break;
-
-					case TemplateRegionType.Directive:
-						{
-							int directiveLength = GetDirectiveLength(document, region);
-							yield return Tag(region.Start, 1 + directiveLength, AScriptClassificationTypeNames.TemplateDirective);
+						case TemplateRegionType.Expression:
+							yield return Tag(region.Start, 2, AScriptClassificationTypeNames.TemplateExpression);
+							if (region.Length > 2)
+							{
+								yield return Tag(region.End - 1, 1, AScriptClassificationTypeNames.TemplateExpression);
+							}
 							foreach (var tag in ScriptTags(document, region))
 							{
 								yield return tag;
 							}
 							break;
-						}
 
-					case TemplateRegionType.ScriptLine:
-						yield return Tag(region.Start, 1, AScriptClassificationTypeNames.TemplateScriptBlock);
-						foreach (var tag in ScriptTags(document, region))
-						{
-							yield return tag;
-						}
-						break;
+						case TemplateRegionType.ScriptBlock:
+							yield return Tag(region.Start, 2, AScriptClassificationTypeNames.TemplateScriptBlock);
+							if (region.Length > 2)
+							{
+								yield return Tag(region.End - 1, 1, AScriptClassificationTypeNames.TemplateScriptBlock);
+							}
+							foreach (var tag in ScriptTags(document, region))
+							{
+								yield return tag;
+							}
+							break;
+
+						case TemplateRegionType.Directive:
+							{
+								int directiveLength = GetDirectiveLength(document, region);
+								yield return Tag(region.Start, 1 + directiveLength, AScriptClassificationTypeNames.TemplateDirective);
+								foreach (var tag in ScriptTags(document, region))
+								{
+									yield return tag;
+								}
+								break;
+							}
+
+						case TemplateRegionType.ScriptLine:
+							yield return Tag(region.Start, 1, AScriptClassificationTypeNames.TemplateScriptBlock);
+							foreach (var tag in ScriptTags(document, region))
+							{
+								yield return tag;
+							}
+							break;
+					}
 				}
 			}
 		}
