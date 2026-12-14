@@ -163,6 +163,21 @@ namespace AScriptToolkit.TemplateLanguage
 			return _keywordSet.Contains(word);
 		}
 
+		/// <summary>
+		/// 是否为已知类型
+		/// </summary>
+		/// <param name="word"></param>
+		/// <returns></returns>
+		public static bool IsType(string word)
+		{
+			if (string.IsNullOrEmpty(word)) return false;
+			foreach (var symbol in _types)
+			{
+				if (string.Equals(symbol.Name, word, StringComparison.Ordinal)) return true;
+			}
+			return false;
+		}
+
 		private static TemplateSymbol Symbol(string name, string description, TemplateCompletionKind kind)
 		{
 			return new TemplateSymbol(name, description, kind);

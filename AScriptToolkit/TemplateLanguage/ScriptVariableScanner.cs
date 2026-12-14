@@ -58,6 +58,13 @@ namespace AScriptToolkit.TemplateLanguage
 			RegexOptions.Compiled);
 
 		/// <summary>
+		/// 用于推断变量类型的赋值语句
+		/// </summary>
+		private static readonly Regex _inferRegex = new Regex(
+			@"([A-Za-z_]\w*)\s*=\s*([^;\r\n]+)",
+			RegexOptions.Compiled);
+
+		/// <summary>
 		/// 扫描整个文档中指令声明的变量
 		/// </summary>
 		public static List<ScriptVariable> ScanDirectives(TemplateDocument document)
@@ -130,7 +137,66 @@ namespace AScriptToolkit.TemplateLanguage
 				result.Add(new ScriptVariable(name, null, "局部变量", false));
 			}
 
-			return Deduplicate(result);
+			return InferTypes(head, Deduplicate(result));
+		}
+
+		/// <summary>
+		/// <para>根据赋值语句推断变量的类型</para>
+		/// <para>例如 var total = 0; 推断为 int，var name = "abc"; 推断为 string</para>
+		/// </summary>
+		private static List<ScriptVariable> InferTypes(string text, List<ScriptVariable> variables)
+		{
+			if (variables.Count == 0 || string.IsNullOrEmpty(text)) return variables;
+
+			var inferred = new Dictionary<string, string>(StringComparer.Ordinal);
+			foreach (Match match in _inferRegex.Matches(text))
+			{
+				string name = match.Groups[1].Value;
+				string value = match.Groups[2].Value.Trim();
+				string type = InferType(value);
+				if (type == null) continue;
+				if (!inferred.ContainsKey(name)) inferred[name] = type;
+			}
+			if (inferred.Count == 0) return variables;
+
+			for (int i = 0; i < variables.Count; i++)
+			{
+				ScriptVariable variable = variables[i];
+				if (variable.TypeName != null) continue;
+				string type;
+				if (!inferred.TryGetValue(variable.Name, out type)) continue;
+				variables[i] = new ScriptVariable(variable.Name, type, variable.Description, variable.IsDirective);
+			}
+			return variables;
+		}
+
+		/// <summary>
+		/// 根据字面量推断类型
+		/// </summary>
+		private static string InferType(string value)
+		{
+			if (string.IsNullOrEmpty(value)) return null;
+			if (value == "true" || value == "false") return "bool";
+			if (value == "null") return "object";
+			if (value.StartsWith("\"")) return "string";
+			if (value.StartsWith("'") && value.Length >= 3 && value.EndsWith("'")) return "char";
+			if (value.StartsWith("new "))
+			{
+				int start = 4;
+				int end = start;
+				while (end < value.Length && (char.IsLetterOrDigit(value[end]) || value[end] == '_' || value[end] == '.')) end++;
+				return end > start ? value.Substring(start, end - start) : null;
+			}
+			char last = value[value.Length - 1];
+			if (last == 'm' || last == 'M') return "decimal";
+			if (last == 'f' || last == 'F') return "float";
+			if (last == 'd' || last == 'D') return "double";
+			if (last == 'l' || last == 'L') return "long";
+			if (char.IsDigit(value[0]) || (value[0] == '-' && value.Length > 1 && char.IsDigit(value[1])))
+			{
+				return value.IndexOf('.') >= 0 ? "double" : "int";
+			}
+			return null;
 		}
 
 		private static List<ScriptVariable> Deduplicate(List<ScriptVariable> items)

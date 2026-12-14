@@ -20,13 +20,14 @@ namespace AScriptToolkit.Editor
 	internal sealed class AScriptClassifierProvider : ITaggerProvider
 	{
 		[Import]
-		internal IClassificationTypeRegistryService ClassificationRegistry { get; set; }
+		public IClassificationTypeRegistryService ClassificationRegistry { get; set; }
 
 		public ITagger<T> CreateTagger<T>(ITextBuffer buffer) where T : ITag
 		{
 			if (buffer == null) throw new ArgumentNullException("buffer");
 			if (typeof(T) == typeof(ClassificationTag))
 			{
+				AScriptLog.Write("创建分类器，分类类型注册表 = " + (this.ClassificationRegistry == null ? "null" : "已加载"));
 				return (ITagger<T>)(object)new AScriptClassifier(buffer, this.ClassificationRegistry);
 			}
 			return null;
@@ -35,27 +36,15 @@ namespace AScriptToolkit.Editor
 
 	/// <summary>
 	/// <para>AScript 模板的分类器</para>
-	/// <para>模板标记（${}、@{}、@()、脚本行、指令）使用自定义分类类型，脚本内容使用内置分类类型</para>
+	/// <para>脚本内容使用编辑器内置的分类类型（关键字、字符串、数字、注释、运算符、标识符、类型），</para>
+	/// <para>因此颜色与 C# 代码保持一致；模板标记 @{ }、${ } 使用关键字类型，显示为蓝色</para>
 	/// </summary>
 	internal sealed class AScriptClassifier : ITagger<ClassificationTag>
 	{
-		private static readonly string[] TypeNames =
-		{
-			AScriptClassificationTypeNames.TemplateExpression,
-			AScriptClassificationTypeNames.TemplateScriptBlock,
-			AScriptClassificationTypeNames.TemplateComment,
-			AScriptClassificationTypeNames.TemplateDirective,
-			PredefinedClassificationTypeNames.Keyword,
-			PredefinedClassificationTypeNames.Identifier,
-			PredefinedClassificationTypeNames.String,
-			PredefinedClassificationTypeNames.Number,
-			PredefinedClassificationTypeNames.Comment,
-			PredefinedClassificationTypeNames.Operator,
-		};
-
 		private readonly Dictionary<string, IClassificationType> _types = new Dictionary<string, IClassificationType>(StringComparer.Ordinal);
 		private readonly IClassificationTypeRegistryService _registry;
 		private ITextSnapshot _snapshot;
+		private bool _logged;
 
 		public AScriptClassifier(ITextBuffer buffer, IClassificationTypeRegistryService registry)
 		{
@@ -64,17 +53,29 @@ namespace AScriptToolkit.Editor
 
 		/// <summary>
 		/// <para>解析分类类型</para>
-		/// <para>分类类型由 MEF 注册，注册时机可能晚于分类器的创建，因此按需解析</para>
+		/// <para>分类类型由编辑器注册，注册时机可能晚于分类器的创建，因此按需解析</para>
 		/// </summary>
 		private void EnsureTypes()
 		{
-			if (this._registry == null || this._types.Count == TypeNames.Length) return;
-			foreach (string name in TypeNames)
+			if (this._registry == null) return;
+			foreach (TemplateClassificationKind kind in Enum.GetValues(typeof(TemplateClassificationKind)))
 			{
-				IClassificationType type;
-				if (this._types.TryGetValue(name, out type) && type != null) continue;
-				type = this._registry.GetClassificationType(name);
-				if (type != null) this._types[name] = type;
+				string name = GetClassificationName(kind);
+				if (name == null || this._types.ContainsKey(name)) continue;
+				try
+				{
+					IClassificationType type = this._registry.GetClassificationType(name);
+					if (type != null) this._types[name] = type;
+				}
+				catch (Exception)
+				{
+					// 取不到分类类型时忽略，下次着色时重试
+				}
+			}
+			if (!this._logged)
+			{
+				this._logged = true;
+				AScriptLog.Write("已解析的分类类型：" + string.Join(",", this._types.Keys));
 			}
 		}
 
@@ -95,109 +96,53 @@ namespace AScriptToolkit.Editor
 			if (string.IsNullOrEmpty(text)) yield break;
 
 			var document = TemplateDocument.Parse(text);
+			List<TemplateClassificationSpan> classifications;
+			try
+			{
+				classifications = TemplateClassifier.GetClassifications(document);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("着色计算失败：" + ex.Message);
+				yield break;
+			}
 
 			foreach (var request in spans)
 			{
 				int start = request.Start.Position;
 				int end = request.End.Position;
 
-				foreach (var region in document.Regions)
+				foreach (var classification in classifications)
 				{
-					if (region.End <= start || region.Start >= end) continue;
-
-					switch (region.Type)
-					{
-						case TemplateRegionType.Comment:
-							yield return Tag(region.Start, region.Length, AScriptClassificationTypeNames.TemplateComment);
-							break;
-
-						case TemplateRegionType.Expression:
-							yield return Tag(region.Start, 2, AScriptClassificationTypeNames.TemplateExpression);
-							if (region.Length > 2)
-							{
-								yield return Tag(region.End - 1, 1, AScriptClassificationTypeNames.TemplateExpression);
-							}
-							foreach (var tag in ScriptTags(document, region))
-							{
-								yield return tag;
-							}
-							break;
-
-						case TemplateRegionType.ScriptBlock:
-							yield return Tag(region.Start, 2, AScriptClassificationTypeNames.TemplateScriptBlock);
-							if (region.Length > 2)
-							{
-								yield return Tag(region.End - 1, 1, AScriptClassificationTypeNames.TemplateScriptBlock);
-							}
-							foreach (var tag in ScriptTags(document, region))
-							{
-								yield return tag;
-							}
-							break;
-
-						case TemplateRegionType.Directive:
-							{
-								int directiveLength = GetDirectiveLength(document, region);
-								yield return Tag(region.Start, 1 + directiveLength, AScriptClassificationTypeNames.TemplateDirective);
-								foreach (var tag in ScriptTags(document, region))
-								{
-									yield return tag;
-								}
-								break;
-							}
-
-						case TemplateRegionType.ScriptLine:
-							yield return Tag(region.Start, 1, AScriptClassificationTypeNames.TemplateScriptBlock);
-							foreach (var tag in ScriptTags(document, region))
-							{
-								yield return tag;
-							}
-							break;
-					}
+					if (classification.Start + classification.Length <= start) continue;
+					if (classification.Start >= end) continue;
+					var tag = Tag(classification.Start, classification.Length, GetClassificationName(classification.Kind));
+					if (tag != null) yield return tag;
 				}
 			}
 		}
 
 		/// <summary>
-		/// 指令的长度（指令名及其后的空白）
+		/// 着色种类对应的编辑器分类类型
 		/// </summary>
-		private static int GetDirectiveLength(TemplateDocument document, TemplateRegion region)
-		{
-			string content = document.GetScriptText(region);
-			int i = 0;
-			while (i < content.Length && !char.IsWhiteSpace(content[i]) && content[i] != ';') i++;
-			return i;
-		}
-
-		private IEnumerable<ITagSpan<ClassificationTag>> ScriptTags(TemplateDocument document, TemplateRegion region)
-		{
-			string script = document.GetScriptText(region);
-			if (string.IsNullOrEmpty(script)) yield break;
-			foreach (var token in ScriptLexer.Tokenize(script, region.ContentStart))
-			{
-				string name = GetClassificationName(token.Kind);
-				if (name == null) continue;
-				var tag = Tag(token.Start, token.Length, name);
-				if (tag != null) yield return tag;
-			}
-		}
-
-		private static string GetClassificationName(ScriptTokenKind kind)
+		private static string GetClassificationName(TemplateClassificationKind kind)
 		{
 			switch (kind)
 			{
-				case ScriptTokenKind.Keyword: return PredefinedClassificationTypeNames.Keyword;
-				case ScriptTokenKind.Identifier: return PredefinedClassificationTypeNames.Identifier;
-				case ScriptTokenKind.String: return PredefinedClassificationTypeNames.String;
-				case ScriptTokenKind.Number: return PredefinedClassificationTypeNames.Number;
-				case ScriptTokenKind.Comment: return PredefinedClassificationTypeNames.Comment;
-				case ScriptTokenKind.Operator: return PredefinedClassificationTypeNames.Operator;
+				case TemplateClassificationKind.Keyword: return PredefinedClassificationTypeNames.Keyword;
+				case TemplateClassificationKind.Identifier: return PredefinedClassificationTypeNames.Identifier;
+				case TemplateClassificationKind.String: return PredefinedClassificationTypeNames.String;
+				case TemplateClassificationKind.Number: return PredefinedClassificationTypeNames.Number;
+				case TemplateClassificationKind.Comment: return PredefinedClassificationTypeNames.Comment;
+				case TemplateClassificationKind.Operator: return PredefinedClassificationTypeNames.Operator;
+				case TemplateClassificationKind.Type: return PredefinedClassificationTypeNames.Type;
 				default: return null;
 			}
 		}
 
 		private ITagSpan<ClassificationTag> Tag(int start, int length, string classificationName)
 		{
+			if (classificationName == null) return null;
 			IClassificationType type;
 			if (!this._types.TryGetValue(classificationName, out type) || type == null) return null;
 			ITextSnapshot snapshot = this._snapshot;
