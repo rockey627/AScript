@@ -90,6 +90,40 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>扫描文档中可见的变量</para>
+		/// <para>包括：指令声明的变量、当前脚本区域中光标之前声明的局部变量，</para>
+		/// <para>以及当前区域之前的脚本块、脚本行中声明的变量（后续脚本块中依然可见）</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="currentRegion">当前所在的区域</param>
+		/// <param name="caretInCurrentRegion">光标在当前区域脚本内容中的偏移</param>
+		public static List<ScriptVariable> ScanDocument(TemplateDocument document, TemplateRegion currentRegion, int caretInCurrentRegion)
+		{
+			var result = ScanDirectives(document);
+			if (document == null || currentRegion == null) return result;
+
+			foreach (var region in document.Regions)
+			{
+				if (region.Type != TemplateRegionType.ScriptBlock && region.Type != TemplateRegionType.ScriptLine)
+				{
+					continue;
+				}
+				string script = document.GetScriptText(region);
+				if (region.Start == currentRegion.Start)
+				{
+					result.AddRange(ScanLocals(script, caretInCurrentRegion));
+				}
+				else if (region.Start < currentRegion.Start)
+				{
+					// 之前的脚本块中声明的变量，在后面的脚本块中依然可见
+					result.AddRange(ScanLocals(script, script.Length));
+				}
+			}
+
+			return Deduplicate(result);
+		}
+
+		/// <summary>
 		/// 扫描脚本区域中声明的局部变量
 		/// </summary>
 		/// <param name="scriptText">脚本内容</param>

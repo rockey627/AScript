@@ -5,32 +5,29 @@ using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.Language.StandardClassification;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Classification;
-using Microsoft.VisualStudio.Text.Tagging;
 using Microsoft.VisualStudio.Utilities;
 
 namespace AScriptToolkit.Editor
 {
 	/// <summary>
-	/// AScript 模板的分类器提供者
+	/// <para>AScript 模板的分类器提供者</para>
+	/// <para>编辑器的着色管线通过 IClassifierProvider 获取分类器，
+	/// 由平台的 ClassifierTaggerProvider 汇总后再转换为 ClassificationTag 上色</para>
 	/// </summary>
-	[Export(typeof(ITaggerProvider))]
+	[Export(typeof(IClassifierProvider))]
 	[ContentType(AScriptContentTypes.Template)]
-	[TagType(typeof(ClassificationTag))]
 	[Name("AScript 模板分类器")]
-	internal sealed class AScriptClassifierProvider : ITaggerProvider
+	internal sealed class AScriptClassifierProvider : IClassifierProvider
 	{
 		[Import]
-		public IClassificationTypeRegistryService ClassificationRegistry { get; set; }
+		public IClassificationTypeRegistryService ClassificationTypeRegistryService { get; set; }
 
-		public ITagger<T> CreateTagger<T>(ITextBuffer buffer) where T : ITag
+		public IClassifier GetClassifier(ITextBuffer buffer)
 		{
 			if (buffer == null) throw new ArgumentNullException("buffer");
-			if (typeof(T) == typeof(ClassificationTag))
-			{
-				AScriptLog.Write("创建分类器，分类类型注册表 = " + (this.ClassificationRegistry == null ? "null" : "已加载"));
-				return (ITagger<T>)(object)new AScriptClassifier(buffer, this.ClassificationRegistry);
-			}
-			return null;
+			AScriptLog.Write("创建分类器，分类类型注册表 = " +
+				(this.ClassificationTypeRegistryService == null ? "null" : "已加载"));
+			return new AScriptClassifier(buffer, this.ClassificationTypeRegistryService);
 		}
 	}
 
@@ -39,12 +36,15 @@ namespace AScriptToolkit.Editor
 	/// <para>脚本内容使用编辑器内置的分类类型（关键字、字符串、数字、注释、运算符、标识符、类型），</para>
 	/// <para>因此颜色与 C# 代码保持一致；模板标记 @{ }、${ } 使用关键字类型，显示为蓝色</para>
 	/// </summary>
-	internal sealed class AScriptClassifier : ITagger<ClassificationTag>
+	internal sealed class AScriptClassifier : IClassifier
 	{
-		private readonly Dictionary<string, IClassificationType> _types = new Dictionary<string, IClassificationType>(StringComparer.Ordinal);
 		private readonly IClassificationTypeRegistryService _registry;
+		private readonly Dictionary<TemplateClassificationKind, IClassificationType> _types =
+			new Dictionary<TemplateClassificationKind, IClassificationType>();
+
 		private ITextSnapshot _snapshot;
-		private bool _logged;
+		private ITextVersion _snapshotVersion;
+		private List<TemplateClassificationSpan> _spans;
 
 		public AScriptClassifier(ITextBuffer buffer, IClassificationTypeRegistryService registry)
 		{
@@ -52,74 +52,100 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
-		/// <para>解析分类类型</para>
-		/// <para>分类类型由编辑器注册，注册时机可能晚于分类器的创建，因此按需解析</para>
+		/// 文档变化时由编辑器重新请求分类结果，因此不需要主动触发事件
 		/// </summary>
-		private void EnsureTypes()
-		{
-			if (this._registry == null) return;
-			foreach (TemplateClassificationKind kind in Enum.GetValues(typeof(TemplateClassificationKind)))
-			{
-				string name = GetClassificationName(kind);
-				if (name == null || this._types.ContainsKey(name)) continue;
-				try
-				{
-					IClassificationType type = this._registry.GetClassificationType(name);
-					if (type != null) this._types[name] = type;
-				}
-				catch (Exception)
-				{
-					// 取不到分类类型时忽略，下次着色时重试
-				}
-			}
-			if (!this._logged)
-			{
-				this._logged = true;
-				AScriptLog.Write("已解析的分类类型：" + string.Join(",", this._types.Keys));
-			}
-		}
-
-		public event EventHandler<SnapshotSpanEventArgs> TagsChanged
+		public event EventHandler<ClassificationChangedEventArgs> ClassificationChanged
 		{
 			add { }
 			remove { }
 		}
 
-		public IEnumerable<ITagSpan<ClassificationTag>> GetTags(NormalizedSnapshotSpanCollection spans)
+		public IList<ClassificationSpan> GetClassificationSpans(SnapshotSpan span)
 		{
-			if (spans.Count == 0) yield break;
+			var result = new List<ClassificationSpan>();
+			ITextSnapshot snapshot = span.Snapshot;
+			if (snapshot == null) return result;
 
-			ITextSnapshot snapshot = spans[0].Snapshot;
-			this._snapshot = snapshot;
-			this.EnsureTypes();
-			string text = snapshot.GetText();
-			if (string.IsNullOrEmpty(text)) yield break;
+			List<TemplateClassificationSpan> spans = this.GetSpans(snapshot);
+			if (spans == null) return result;
 
-			var document = TemplateDocument.Parse(text);
-			List<TemplateClassificationSpan> classifications;
+			int start = span.Start.Position;
+			int end = span.End.Position;
+
+			foreach (TemplateClassificationSpan item in spans)
+			{
+				if (item.Start + item.Length <= start) continue;
+				if (item.Start >= end) continue;
+				if (item.Start < 0 || item.Length <= 0 || item.Start + item.Length > snapshot.Length) continue;
+
+				IClassificationType type = this.GetClassificationType(item.Kind);
+				if (type == null) continue;
+
+				result.Add(new ClassificationSpan(
+					new SnapshotSpan(snapshot, item.Start, item.Length), type));
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// <para>计算整篇文档的着色跨度</para>
+		/// <para>文档未变化时复用上一次的结果</para>
+		/// </summary>
+		private List<TemplateClassificationSpan> GetSpans(ITextSnapshot snapshot)
+		{
+			if (this._snapshot != null && this._snapshotVersion != null
+				&& this._snapshotVersion.Equals(snapshot.Version)
+				&& this._spans != null)
+			{
+				return this._spans;
+			}
+
+			List<TemplateClassificationSpan> spans = null;
 			try
 			{
-				classifications = TemplateClassifier.GetClassifications(document);
+				string text = snapshot.GetText();
+				if (!string.IsNullOrEmpty(text))
+				{
+					var document = TemplateDocument.Parse(text);
+					spans = TemplateClassifier.GetClassifications(document);
+				}
 			}
 			catch (Exception ex)
 			{
 				AScriptLog.Write("着色计算失败：" + ex.Message);
-				yield break;
 			}
 
-			foreach (var request in spans)
-			{
-				int start = request.Start.Position;
-				int end = request.End.Position;
+			this._snapshot = snapshot;
+			this._snapshotVersion = snapshot.Version;
+			this._spans = spans;
+			return spans;
+		}
 
-				foreach (var classification in classifications)
+		/// <summary>
+		/// <para>获取分类类型</para>
+		/// <para>分类类型由编辑器注册，注册时机可能晚于分类器的创建，因此按需解析</para>
+		/// </summary>
+		private IClassificationType GetClassificationType(TemplateClassificationKind kind)
+		{
+			IClassificationType type;
+			if (this._types.TryGetValue(kind, out type)) return type;
+
+			type = null;
+			string name = GetClassificationName(kind);
+			if (name != null && this._registry != null)
+			{
+				try
 				{
-					if (classification.Start + classification.Length <= start) continue;
-					if (classification.Start >= end) continue;
-					var tag = Tag(classification.Start, classification.Length, GetClassificationName(classification.Kind));
-					if (tag != null) yield return tag;
+					type = this._registry.GetClassificationType(name);
+				}
+				catch (Exception ex)
+				{
+					AScriptLog.Write("获取分类类型失败：" + name + "，" + ex.Message);
 				}
 			}
+			if (type != null) this._types[kind] = type;
+			return type;
 		}
 
 		/// <summary>
@@ -138,17 +164,6 @@ namespace AScriptToolkit.Editor
 				case TemplateClassificationKind.Type: return PredefinedClassificationTypeNames.Type;
 				default: return null;
 			}
-		}
-
-		private ITagSpan<ClassificationTag> Tag(int start, int length, string classificationName)
-		{
-			if (classificationName == null) return null;
-			IClassificationType type;
-			if (!this._types.TryGetValue(classificationName, out type) || type == null) return null;
-			ITextSnapshot snapshot = this._snapshot;
-			if (snapshot == null) return null;
-			if (start < 0 || length <= 0 || start + length > snapshot.Length) return null;
-			return new TagSpan<ClassificationTag>(new SnapshotSpan(snapshot, start, length), new ClassificationTag(type));
 		}
 	}
 }

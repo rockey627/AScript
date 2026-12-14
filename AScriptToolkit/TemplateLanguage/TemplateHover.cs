@@ -201,13 +201,9 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 
-			var variables = ScriptVariableScanner.ScanDirectives(document);
-			if (region.IsScript)
-			{
-				// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示
-				string script = document.GetScriptText(region);
-				variables.AddRange(ScriptVariableScanner.ScanLocals(script, script.Length));
-			}
+			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
+			// 之前的脚本块中声明的变量同样可以提示
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
 			foreach (var variable in variables)
 			{
 				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;

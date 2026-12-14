@@ -224,15 +224,11 @@ namespace AScriptToolkit.TemplateLanguage
 
 		private static List<ScriptVariable> GetVariables(TemplateDocument document, TemplateRegion region, int caret)
 		{
-			var result = ScriptVariableScanner.ScanDirectives(document);
+			if (region == null) return ScriptVariableScanner.ScanDirectives(document);
 
-			if (region.Type == TemplateRegionType.ScriptBlock || region.Type == TemplateRegionType.ScriptLine)
-			{
-				string scriptText = document.GetScriptText(region);
-				int caretInRegion = caret - region.ContentStart;
-				result.AddRange(ScriptVariableScanner.ScanLocals(scriptText, caretInRegion));
-			}
-			return result;
+			// 当前区域只扫描光标之前的声明，之前的脚本块中声明的变量同样可见
+			int caretInRegion = caret - region.ContentStart;
+			return ScriptVariableScanner.ScanDocument(document, region, caretInRegion);
 		}
 
 		#endregion
