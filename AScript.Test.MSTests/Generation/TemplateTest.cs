@@ -40,6 +40,7 @@ namespace AScript.Test.MSTests.Generation
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 using Test.Model;
 
 namespace Test

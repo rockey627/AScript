@@ -21,6 +21,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -54,6 +55,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -89,6 +91,7 @@ add(a,b);
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -132,6 +135,7 @@ a + b;
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -174,6 +178,7 @@ a + b;
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -220,6 +225,7 @@ a + b;
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -269,6 +275,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -323,6 +330,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -381,6 +389,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -441,6 +450,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -503,6 +513,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -555,6 +566,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -592,6 +604,7 @@ a + b + list[2]
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -628,6 +641,7 @@ a + b + list[2]
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -664,6 +678,7 @@ a + b + list[2]
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -700,6 +715,7 @@ a + b + list[2]
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -736,6 +752,7 @@ a + b + list[2]
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -772,6 +789,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -808,6 +826,7 @@ a + b + person.Age + person.GetAge()
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {
@@ -862,6 +881,7 @@ a + b
 			var code = generator.Generate();
 			var expected = @"using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Test
 {

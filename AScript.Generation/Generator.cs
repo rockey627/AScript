@@ -192,9 +192,13 @@ namespace AScript.Generation
 				// using
 				writer.WriteLine("using System;");
 				writer.WriteLine("using System.Collections.Generic;");
+				writer.WriteLine("using System.Linq;");
 				// 输出node中的using命名空间
 				if (_Using != null && _Using.Count > 0)
 				{
+					_Using.Remove("System");
+					_Using.Remove("System.Collections.Generic");
+					_Using.Remove("System.Linq");
 					foreach (var item in _Using)
 					{
 						writer.Write("using ");

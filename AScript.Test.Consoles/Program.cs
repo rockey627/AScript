@@ -23,7 +23,6 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Text;
-using static AScript.Test.Consoles.Benchmarks.TemplateTest.TemplateTest04;
 
 namespace AScript.Test.Consoles
 {
