@@ -24,7 +24,7 @@ namespace AScriptToolkit
 	/// </para>
 	/// </remarks>
 	[PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
-	[ProvideObject(typeof(A3SourceGenerator))]
+	[ProvideObject(typeof(A3TextPreprocessor))]
 	[Guid(AScriptToolkitPackage.PackageGuidString)]
 	public sealed class AScriptToolkitPackage : AsyncPackage
 	{

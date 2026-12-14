@@ -1,18 +1,15 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
 using AScript.Generation;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 
 namespace AScriptToolkit
 {
-	[CodeGeneratorRegistration(typeof(A3SourceGenerator), "A3SourceGenerator", "{FAE04EC1-301F-11D3-BF4B-00C04F79EFBC}")]
-	public class A3SourceGenerator : IVsSingleFileGenerator
+	[CodeGeneratorRegistration(typeof(A3TextPreprocessor), nameof(A3TextPreprocessor), "{FAE04EC1-301F-11D3-BF4B-00C04F79EFBC}")]
+	public class A3TextPreprocessor : IVsSingleFileGenerator
 	{
 		public int DefaultExtension(out string pbstrDefaultExtension)
 		{
