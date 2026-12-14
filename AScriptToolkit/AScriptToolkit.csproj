@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MinimumVisualStudioVersion>17.0</MinimumVisualStudioVersion>
@@ -16,6 +16,7 @@
     <RootNamespace>AScriptToolkit</RootNamespace>
     <AssemblyName>AScriptToolkit</AssemblyName>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <RuntimeIdentifiers>win</RuntimeIdentifiers>
     <GeneratePkgDefFile>true</GeneratePkgDefFile>
     <UseCodebase>true</UseCodebase>
     <IncludeAssemblyInVSIXContainer>true</IncludeAssemblyInVSIXContainer>
@@ -48,6 +49,20 @@
     <Compile Include="A3TextPreprocessor.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="AScriptToolkitPackage.cs" />
+    <Compile Include="Editor\AScriptClassificationTypes.cs" />
+    <Compile Include="Editor\AScriptClassifier.cs" />
+    <Compile Include="Editor\AScriptCompletionSource.cs" />
+    <Compile Include="Editor\AScriptContentType.cs" />
+    <Compile Include="Editor\AScriptQuickInfoSource.cs" />
+    <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
+    <Compile Include="TemplateLanguage\ScriptLexer.cs" />
+    <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
+    <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
+    <Compile Include="TemplateLanguage\TemplateCompletion.cs" />
+    <Compile Include="TemplateLanguage\TemplateCompletionEngine.cs" />
+    <Compile Include="TemplateLanguage\TemplateDocument.cs" />
+    <Compile Include="TemplateLanguage\TemplateRegion.cs" />
+    <Compile Include="TemplateLanguage\TemplateRegionType.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="source.extension.vsixmanifest">
@@ -56,6 +71,9 @@
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />
+    <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.VisualStudio.SDK" Version="17.0.32112.339" ExcludeAssets="runtime" NoWarn="NU1604" />

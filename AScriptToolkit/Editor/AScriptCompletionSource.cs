@@ -1,0 +1,134 @@
+using System;
+using System.Collections.Immutable;
+using System.ComponentModel.Composition;
+using System.Threading;
+using System.Threading.Tasks;
+using AScriptToolkit.TemplateLanguage;
+using Microsoft.VisualStudio.Core.Imaging;
+using Microsoft.VisualStudio.Imaging;
+using Microsoft.VisualStudio.Imaging.Interop;
+using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion;
+using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion.Data;
+using Microsoft.VisualStudio.Text;
+using Microsoft.VisualStudio.Text.Adornments;
+using Microsoft.VisualStudio.Text.Editor;
+using Microsoft.VisualStudio.Utilities;
+
+namespace AScriptToolkit.Editor
+{
+	/// <summary>
+	/// AScript 模板补全源提供者
+	/// </summary>
+	[Export(typeof(IAsyncCompletionSourceProvider))]
+	[Name("AScriptTemplateCompletionSource")]
+	[ContentType(AScriptContentTypes.Template)]
+	[TextViewRole(PredefinedTextViewRoles.Document)]
+	internal sealed class AScriptCompletionSourceProvider : IAsyncCompletionSourceProvider
+	{
+		public IAsyncCompletionSource GetOrCreate(ITextView textView)
+		{
+			if (textView == null) return null;
+			return textView.Properties.GetOrCreateSingletonProperty(() => new AScriptCompletionSource());
+		}
+	}
+
+	/// <summary>
+	/// <para>AScript 模板的补全源</para>
+	/// <para>在模板的脚本区域（${}、@{}、@()、脚本行、指令）中提供关键字、类型、模板内置对象和局部变量的补全</para>
+	/// </summary>
+	internal sealed class AScriptCompletionSource : IAsyncCompletionSource
+	{
+		/// <summary>
+		/// 补全项说明在属性表中的键
+		/// </summary>
+		private const string DescriptionProperty = "AScriptDescription";
+
+		public CompletionStartData InitializeCompletion(CompletionTrigger trigger, SnapshotPoint triggerLocation, CancellationToken token)
+		{
+			if (triggerLocation.Snapshot == null) return CompletionStartData.DoesNotParticipateInCompletion;
+
+			string text = triggerLocation.Snapshot.GetText();
+			if (string.IsNullOrEmpty(text)) return CompletionStartData.DoesNotParticipateInCompletion;
+
+			var document = TemplateDocument.Parse(text);
+			var region = document.FindRegion(triggerLocation.Position);
+			if (region == null || !region.IsScript) return CompletionStartData.DoesNotParticipateInCompletion;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
+			if (result.Items.Count == 0) return CompletionStartData.DoesNotParticipateInCompletion;
+
+			SnapshotSpan span = GetWordSpan(triggerLocation);
+			return new CompletionStartData(CompletionParticipation.ProvidesItems, span);
+		}
+
+		public Task<CompletionContext> GetCompletionContextAsync(IAsyncCompletionSession session, CompletionTrigger trigger,
+			SnapshotPoint triggerLocation, SnapshotSpan applicableToSpan, CancellationToken token)
+		{
+			string text = triggerLocation.Snapshot.GetText();
+			var document = TemplateDocument.Parse(text);
+			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
+
+			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
+			foreach (var entry in result.Items)
+			{
+				var item = new CompletionItem(
+					displayText: entry.DisplayText,
+					source: this,
+					icon: GetIcon(entry.Kind),
+					filters: ImmutableArray<CompletionFilter>.Empty,
+					suffix: string.Empty,
+					insertText: entry.InsertText,
+					sortText: entry.DisplayText,
+					filterText: entry.DisplayText,
+					attributeIcons: ImmutableArray<ImageElement>.Empty);
+				item.Properties.AddProperty(DescriptionProperty, entry.Description);
+				builder.Add(item);
+			}
+			return Task.FromResult(new CompletionContext(builder.ToImmutable()));
+		}
+
+		public Task<object> GetDescriptionAsync(IAsyncCompletionSession session, CompletionItem item, CancellationToken token)
+		{
+			string description;
+			if (item.Properties.TryGetProperty(DescriptionProperty, out description))
+			{
+				return Task.FromResult<object>(description);
+			}
+			return Task.FromResult<object>(null);
+		}
+
+		/// <summary>
+		/// 光标处标识符的范围
+		/// </summary>
+		private static SnapshotSpan GetWordSpan(SnapshotPoint location)
+		{
+			string text = location.Snapshot.GetText();
+			int caret = location.Position;
+			int start = caret;
+			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
+			int end = caret;
+			while (end < text.Length && IsIdentifierChar(text[end])) end++;
+			return new SnapshotSpan(location.Snapshot, start, end - start);
+		}
+
+		private static bool IsIdentifierChar(char c)
+		{
+			return char.IsLetterOrDigit(c) || c == '_';
+		}
+
+		private static ImageElement GetIcon(TemplateCompletionKind kind)
+		{
+			ImageMoniker moniker;
+			switch (kind)
+			{
+				case TemplateCompletionKind.Keyword: moniker = KnownMonikers.Constant; break;
+				case TemplateCompletionKind.Type: moniker = KnownMonikers.Class; break;
+				case TemplateCompletionKind.Method: moniker = KnownMonikers.Method; break;
+				case TemplateCompletionKind.Property: moniker = KnownMonikers.Property; break;
+				case TemplateCompletionKind.Variable: moniker = KnownMonikers.LocalVariable; break;
+				default: moniker = KnownMonikers.Field; break;
+			}
+			return new ImageElement(moniker.ToImageId(), moniker.ToString());
+		}
+	}
+}
