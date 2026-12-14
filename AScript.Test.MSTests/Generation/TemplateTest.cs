@@ -32,7 +32,8 @@ namespace AScript.Test.MSTests.Generation
 		productTotal += item.ProductCount;
 		amountTotal += item.Amount;
 	}
-}";
+}
+订单：${orders.Count} 商品：${productTotal} 总金额：${amountTotal}";
 			var generator = new Generator(s, true);
 			generator.Namespace = "Test";
 			generator.ClassName = "MyClass";
@@ -65,7 +66,10 @@ namespace Test
 
 		public void Render(Test.User model, string outputPath)
 		{
-			Render(model, new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8));
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
 		}
 
 		public void Render(Test.User model, System.IO.TextWriter output)
@@ -89,6 +93,12 @@ namespace Test
 				productTotal += item.ProductCount;
 				amountTotal += item.Amount;
 			}
+			output.Write(""订单："");
+			output.Write(orders.Count);
+			output.Write("" 商品："");
+			output.Write(productTotal);
+			output.Write("" 总金额："");
+			output.Write(amountTotal);
 		}
 	}
 }

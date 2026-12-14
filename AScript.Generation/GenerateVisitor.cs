@@ -1254,7 +1254,9 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("\tvar output = new System.IO.StringWriter();");
 				_writer.Write(this.Indentation);
-				_writer.WriteLine("\tRender(model, output);");
+				_writer.Write("\tRender(");
+				_writer.Write(Template.DefaultOptions.ModelVar);
+				_writer.WriteLine(", output);");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("\treturn output.ToString();");
 				_writer.Write(this.Indentation);
@@ -1291,7 +1293,15 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("{");
 				_writer.Write(this.Indentation);
-				_writer.WriteLine("\tRender(model, new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8));");
+				_writer.WriteLine("\tusing (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))");
+				_writer.Write(this.Indentation);
+				_writer.WriteLine("\t{");
+				_writer.Write(this.Indentation);
+				_writer.Write("\t\tRender(");
+				_writer.Write(Template.DefaultOptions.ModelVar);
+				_writer.WriteLine(", output);");
+				_writer.Write(this.Indentation);
+				_writer.WriteLine("\t}");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("}");
 				_writer.WriteLine();
