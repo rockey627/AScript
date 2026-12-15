@@ -63,12 +63,20 @@ namespace AScriptToolkit.TemplateLanguage
 			if (TemplateScript.IsInComment(document, region, caret)) return TemplateCompletionResult.Empty;
 
 			string text = document.Text;
-			int wordStart = FindWordStart(text, caret, region.ContentStart);
-			string prefix = text.Substring(wordStart, caret - wordStart);
+			// 编辑器给出的触发点可能正好落在刚输入的点号上，此时按点号之后的位置计算，
+			// 成员名才会插入到点号后面
+			int effectiveCaret = caret;
+			if (caret < text.Length && text[caret] == '.') effectiveCaret = caret + 1;
+
+			int wordStart = FindWordStart(text, effectiveCaret, region.ContentStart);
+			string prefix = text.Substring(wordStart, effectiveCaret - wordStart);
+			// 光标之后的标识符字符也会被补全项替换
+			int wordEnd = FindWordEnd(text, effectiveCaret);
 
 			// 限定符（例如 System.Text. 中的 System.Text）
 			string chain;
-			bool qualified = TryFindQualifierChain(text, wordStart, region.ContentStart, out chain);
+			int dot;
+			bool qualified = TryFindQualifierChain(text, wordStart, effectiveCaret, region.ContentStart, out chain, out dot);
 
 			if (region.Type == TemplateRegionType.Directive
 				|| (region.Type == TemplateRegionType.ScriptLine && IsDirectiveNamePrefix(document, region, wordStart, prefix)))
@@ -80,7 +88,13 @@ namespace AScriptToolkit.TemplateLanguage
 			if (qualified)
 			{
 				var members = GetQualifiedItems(document, region, caret, chain);
-				return new TemplateCompletionResult(wordStart, caret - wordStart, members);
+				if (members.Count > 0)
+				{
+					// 点号正好在光标位置时，成员名插入到点号之后，不替换点号之前的名称
+					int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
+					return new TemplateCompletionResult(start, wordEnd - start, members);
+				}
+				// 限定符还没有对应数据时，退回到通用补全，避免补全列表整个消失
 			}
 
 			var items = new List<TemplateCompletionEntry>();
@@ -89,7 +103,7 @@ namespace AScriptToolkit.TemplateLanguage
 			items.AddRange(ToEntries(AScriptSymbols.Builtins));
 			items.AddRange(GetVariableItems(document, region, caret));
 			items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
-			return new TemplateCompletionResult(wordStart, caret - wordStart, items);
+			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, items);
 		}
 
 		private static List<TemplateCompletionEntry> ToEntries(IEnumerable<TemplateSymbol> symbols)
@@ -203,13 +217,15 @@ namespace AScriptToolkit.TemplateLanguage
 				if (wordIndex < 2) return TemplateCompletionResult.Empty;
 				if (!string.IsNullOrEmpty(chain))
 				{
-					// 输入了 . 号：补全命名空间中的类型（支持完整的命名空间类名）
-					items.AddRange(GetNamespaceTypeItems(chain));
+					// 输入了 . 号：补全命名空间中的类型与子命名空间（支持完整的命名空间类名）
 					items.AddRange(GetNamespaceChildItems(chain));
+					items.AddRange(GetNamespaceTypeItems(chain));
 				}
 				else
 				{
 					items.AddRange(GetTypeItems(prefix));
+					// 也可以补全命名空间本身（例如输入 Sys 得到 System）
+					items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
 				}
 				return new TemplateCompletionResult(wordStart, prefix.Length, items);
 			}
@@ -379,7 +395,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (!string.Equals(variable.Name, chain, StringComparison.Ordinal)) continue;
 				Type type = ScriptTypeResolver.Resolve(variable.TypeName);
-				if (type == null) return items;
+				// 变量的类型暂时解析不出来时，继续尝试按类型、命名空间解析
+				if (type == null) break;
 				items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(type)));
 				return items;
 			}
@@ -490,24 +507,57 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// 查找光标处标识符的结束位置
+		/// </summary>
+		private static int FindWordEnd(string text, int caret)
+		{
+			int i = caret;
+			while (i < text.Length && IsIdentifierChar(text[i]))
+			{
+				i++;
+			}
+			return i;
+		}
+
+		/// <summary>
 		/// <para>查找补全的限定符（点号之前的名称链）</para>
 		/// <para>例如 System.Text. 中的 System.Text，变量名. 中的变量名</para>
+		/// <para>点号可能位于光标之前，也可能正好在光标位置（编辑器给出的触发点可能在插入字符之前），两种情况都要处理</para>
 		/// </summary>
-		private static bool TryFindQualifierChain(string text, int wordStart, int limit, out string chain)
+		private static bool TryFindQualifierChain(string text, int wordStart, int caret, int limit, out string chain, out int dot)
 		{
 			chain = null;
+			dot = -1;
+
+			// 找到点号的位置
 			int i = wordStart - 1;
+			// 点号与标识符之间可能有空白
 			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
-			if (i < limit) return false;
-			if (text[i] != '.') return false;
-			i--;
+			if (i >= limit && text[i] == '.')
+			{
+				// 点号在正在输入的标识符之前
+				dot = i;
+			}
+			else if (wordStart < text.Length && text[wordStart] == '.')
+			{
+				// 点号正好在标识符的起点（前面没有输入内容）
+				dot = wordStart;
+			}
+			else if (caret < text.Length && text[caret] == '.' && caret > wordStart)
+			{
+				// 点号正好在光标位置：编辑器的触发点可能位于插入的字符之前
+				dot = caret;
+			}
+			if (dot < 0) return false;
+
+			int j = dot - 1;
 			// 空传播运算符 ?.
-			if (i >= limit && text[i] == '?') i--;
-			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
-			int end = i + 1;
+			if (j >= limit && text[j] == '?') j--;
+			while (j >= limit && char.IsWhiteSpace(text[j])) j--;
+			int end = j + 1;
 			// 向前扫描名称链（System.Text 这样的多段名称）
-			while (i >= limit && (IsIdentifierChar(text[i]) || text[i] == '.')) i--;
-			int start = i + 1;
+			while (j >= limit && (IsIdentifierChar(text[j]) || text[j] == '.')) j--;
+			int start = j + 1;
 			if (end <= start) return false;
 			chain = text.Substring(start, end - start).Trim('.');
 			return chain.Length > 0;

@@ -71,6 +71,59 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>扫描过的程序集路径（用于索引 XML 文档注释）</summary>
 		private static List<string> _assemblyPaths = new List<string>();
 
+		/// <summary>进程内已加载程序集扫描得到的命名空间</summary>
+		private static List<string> _runtimeNamespaces = new List<string>();
+
+		/// <summary>进程内已加载程序集扫描得到的「命名空间 → 类型名」</summary>
+		private static Dictionary<string, List<string>> _runtimeTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+		/// <summary>进程内已加载程序集扫描得到的「类型全名 → 类型」</summary>
+		private static Dictionary<string, Type> _runtimeTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+		/// <summary>进程内已加载程序集扫描得到的「类型名 → 类型」</summary>
+		private static Dictionary<string, Type> _runtimeTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+		private static bool _runtimeScanning;
+		private static DateTime _runtimeScanTime = DateTime.MinValue;
+
+		/// <summary>核心程序集（框架基础库）扫描得到的命名空间</summary>
+		private static List<string> _coreNamespaces = new List<string>();
+
+		/// <summary>核心程序集扫描得到的「命名空间 → 类型名」</summary>
+		private static Dictionary<string, List<string>> _coreTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+		/// <summary>核心程序集扫描得到的「类型全名 → 类型」</summary>
+		private static Dictionary<string, Type> _coreTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+		/// <summary>核心程序集扫描得到的「类型名 → 类型」</summary>
+		private static Dictionary<string, Type> _coreTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+		private static bool _coreScanned;
+
+		/// <summary>
+		/// 需要同步扫描的核心程序集（进程内已加载的框架基础库）
+		/// </summary>
+		private static readonly string[] _coreAssemblyNames = new[]
+		{
+			"mscorlib", "System", "System.Core", "System.Runtime", "netstandard",
+			"System.Data", "System.Xml", "System.Xml.Linq", "System.Numerics",
+		};
+
+		/// <summary>
+		/// <para>常用的框架命名空间</para>
+		/// <para>扫描程序集需要时间，先用这份常用清单兜底，保证「System.」之类的点号补全立刻可用</para>
+		/// </summary>
+		private static readonly string[] _wellKnownNamespaces = new[]
+		{
+			"System", "System.Collections", "System.Collections.Concurrent", "System.Collections.Generic",
+			"System.Collections.ObjectModel", "System.Collections.Specialized", "System.ComponentModel",
+			"System.Diagnostics", "System.Globalization", "System.IO", "System.Linq",
+			"System.Linq.Expressions", "System.Net", "System.Net.Http", "System.Reflection",
+			"System.Resources", "System.Runtime", "System.Runtime.InteropServices", "System.Security",
+			"System.Text", "System.Text.RegularExpressions", "System.Threading",
+			"System.Threading.Tasks", "System.Xml", "System.Xml.Linq",
+		};
+
 		/// <summary>合并后的命名空间</summary>
 		private static List<string> _namespaces = new List<string>();
 
@@ -95,6 +148,14 @@ namespace AScriptToolkit.TemplateLanguage
 		#endregion
 
 		/// <summary>
+		/// 初始化时先合并一次结果，保证常用命名空间立即可用
+		/// </summary>
+		static TemplateProjectInfo()
+		{
+			MergeResults();
+		}
+
+		/// <summary>
 		/// <para>根据当前文档的路径设置扫描目标</para>
 		/// <para>从文档所在目录向上查找包含 .csproj 的目录，把它当作当前项目</para>
 		/// </summary>
@@ -110,6 +171,15 @@ namespace AScriptToolkit.TemplateLanguage
 				_assemblyScanTime = DateTime.MinValue;
 				MergeResults();
 			}
+		}
+
+		/// <summary>
+		/// <para>预先触发扫描，让首次补全时数据已经就绪</para>
+		/// <para>文档打开时调用即可，扫描本身在后台线程中进行</para>
+		/// </summary>
+		public static void WarmUp()
+		{
+			EnsureScanned();
 		}
 
 		#region 查询
@@ -257,6 +327,39 @@ namespace AScriptToolkit.TemplateLanguage
 				Type type;
 				if (_assemblyTypesByFullName.TryGetValue(key, out type)) return type;
 				if (_assemblyTypesBySimpleName.TryGetValue(key, out type)) return type;
+				if (_runtimeTypesByFullName.TryGetValue(key, out type)) return type;
+				if (_runtimeTypesBySimpleName.TryGetValue(key, out type)) return type;
+				if (_coreTypesByFullName.TryGetValue(key, out type)) return type;
+				if (_coreTypesBySimpleName.TryGetValue(key, out type)) return type;
+			}
+			// 进程内已加载的程序集里直接查找，扫描尚未完成时也能立即得到结果
+			return FindLoadedType(key);
+		}
+
+		/// <summary>
+		/// 在进程内已加载的程序集中查找类型
+		/// </summary>
+		private static Type FindLoadedType(string fullName)
+		{
+			try
+			{
+				foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+				{
+					Type type;
+					try
+					{
+						type = assembly.GetType(fullName, false);
+					}
+					catch (Exception)
+					{
+						continue;
+					}
+					if (type != null) return type;
+				}
+			}
+			catch (Exception)
+			{
+				// 忽略查找过程中的异常
 			}
 			return null;
 		}
@@ -327,9 +430,13 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static void EnsureScanned()
 		{
+			// 核心程序集扫描很快，先同步完成，保证点号补全立即可用
+			ScanCoreFramework();
+
 			string documentPath;
 			bool needSource = false;
 			bool needAssembly = false;
+			bool needRuntime = false;
 			lock (_sync)
 			{
 				documentPath = _documentPath;
@@ -345,6 +452,12 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					_assemblyScanning = true;
 					needAssembly = true;
+				}
+				if (!_runtimeScanning
+					&& (_runtimeScanTime == DateTime.MinValue || (DateTime.Now - _runtimeScanTime).TotalSeconds >= AssemblyCacheSeconds))
+				{
+					_runtimeScanning = true;
+					needRuntime = true;
 				}
 			}
 
@@ -363,6 +476,31 @@ namespace AScriptToolkit.TemplateLanguage
 						MergeResults();
 					}
 				}
+			}
+
+			if (needRuntime)
+			{
+				// 进程内已加载的程序集：不需要读磁盘，结果马上就能用
+				_ = System.Threading.Tasks.Task.Run(() =>
+				{
+					try
+					{
+						ScanRuntimeAssemblies();
+					}
+					catch (Exception)
+					{
+						// 忽略后台扫描的异常
+					}
+					finally
+					{
+						lock (_sync)
+						{
+							_runtimeScanTime = DateTime.Now;
+							_runtimeScanning = false;
+							MergeResults();
+						}
+					}
+				});
 			}
 
 			if (needAssembly)
@@ -456,6 +594,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 			foreach (string project in GetProjectScope(documentPath))
 			{
+				// 项目自己编译出来的程序集：其中的类型可以补全成员
+				foreach (string output in ResolveProjectOutputs(project))
+				{
+					paths.Add(output);
+					ScanAssembly(output, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+				}
 				foreach (string assembly in ResolveAssemblies(project))
 				{
 					paths.Add(assembly);
@@ -470,6 +614,141 @@ namespace AScriptToolkit.TemplateLanguage
 				_assemblyTypesByFullName = typesByFullName;
 				_assemblyTypesBySimpleName = typesBySimpleName;
 				_assemblyPaths = paths;
+			}
+		}
+
+		/// <summary>
+		/// <para>扫描进程内已经加载的核心程序集（框架基础库）</para>
+		/// <para>这些程序集包含 System.Text、System.Collections 等常用命名空间与类型，</para>
+		/// <para>扫描很快，在第一次补全之前同步完成，保证点号补全立刻可用</para>
+		/// </summary>
+		private static void ScanCoreFramework()
+		{
+			lock (_sync)
+			{
+				if (_coreScanned) return;
+				_coreScanned = true;
+			}
+
+			var namespaces = new List<string>();
+			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+			var typeSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+			var typesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+			Assembly[] assemblies;
+			try
+			{
+				assemblies = AppDomain.CurrentDomain.GetAssemblies();
+			}
+			catch (Exception)
+			{
+				return;
+			}
+			foreach (Assembly assembly in assemblies)
+			{
+				if (assembly == null || assembly.IsDynamic) continue;
+				string simpleName;
+				try
+				{
+					simpleName = assembly.GetName().Name;
+				}
+				catch (Exception)
+				{
+					continue;
+				}
+				if (string.IsNullOrEmpty(simpleName)) continue;
+				if (Array.IndexOf(_coreAssemblyNames, simpleName) < 0) continue;
+				CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+			}
+
+			lock (_sync)
+			{
+				_coreNamespaces = namespaces;
+				_coreTypesByNamespace = typesByNamespace;
+				_coreTypesByFullName = typesByFullName;
+				_coreTypesBySimpleName = typesBySimpleName;
+				MergeResults();
+			}
+		}
+
+		/// <summary>
+		/// <para>扫描进程内已经加载的程序集</para>
+		/// <para>这些程序集不需要读磁盘，可以很快得到 System 等常用命名空间与类型</para>
+		/// </summary>
+		private static void ScanRuntimeAssemblies()
+		{
+			var namespaces = new List<string>();
+			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+			var typeSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+			var typesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+			Assembly[] assemblies;
+			try
+			{
+				assemblies = AppDomain.CurrentDomain.GetAssemblies();
+			}
+			catch (Exception)
+			{
+				return;
+			}
+			foreach (Assembly assembly in assemblies)
+			{
+				if (assembly == null || assembly.IsDynamic) continue;
+				CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+			}
+
+			lock (_sync)
+			{
+				_runtimeNamespaces = namespaces;
+				_runtimeTypesByNamespace = typesByNamespace;
+				_runtimeTypesByFullName = typesByFullName;
+				_runtimeTypesBySimpleName = typesBySimpleName;
+			}
+		}
+
+		/// <summary>
+		/// 收集程序集中导出的命名空间与类型
+		/// </summary>
+		private static void CollectTypes(Assembly assembly, List<string> namespaces, HashSet<string> namespaceSet,
+			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet,
+			Dictionary<string, Type> typesByFullName, Dictionary<string, Type> typesBySimpleName)
+		{
+			if (assembly == null) return;
+			Type[] exported;
+			try
+			{
+				exported = assembly.GetExportedTypes();
+			}
+			catch (ReflectionTypeLoadException ex)
+			{
+				exported = new List<Type>(ex.Types ?? new Type[0]).FindAll(t => t != null).ToArray();
+			}
+			catch (Exception)
+			{
+				return;
+			}
+
+			foreach (Type type in exported)
+			{
+				if (type == null) continue;
+				string ns = type.Namespace ?? string.Empty;
+				if (ns.Length > 0 && namespaceSet.Add(ns)) namespaces.Add(ns);
+
+				string name = type.Name;
+				int index = name.IndexOf('`');
+				if (index > 0) name = name.Substring(0, index);
+				if (name.Length == 0) continue;
+
+				typeSet.Add(name);
+				AddType(typesByNamespace, ns, name);
+
+				string full = ns.Length > 0 ? ns + "." + name : name;
+				if (!typesByFullName.ContainsKey(full)) typesByFullName[full] = type;
+				if (!typesBySimpleName.ContainsKey(name)) typesBySimpleName[name] = type;
 			}
 		}
 
@@ -622,38 +901,7 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			if (assembly == null) return;
 
-			Type[] exported;
-			try
-			{
-				exported = assembly.GetExportedTypes();
-			}
-			catch (ReflectionTypeLoadException ex)
-			{
-				exported = new List<Type>(ex.Types ?? new Type[0]).FindAll(t => t != null).ToArray();
-			}
-			catch (Exception)
-			{
-				return;
-			}
-
-			foreach (Type type in exported)
-			{
-				if (type == null) continue;
-				string ns = type.Namespace ?? string.Empty;
-				if (ns.Length > 0 && namespaceSet.Add(ns)) namespaces.Add(ns);
-
-				string name = type.Name;
-				int index = name.IndexOf('`');
-				if (index > 0) name = name.Substring(0, index);
-				if (name.Length == 0) continue;
-
-				typeSet.Add(name);
-				AddType(typesByNamespace, ns, name);
-
-				string full = ns.Length > 0 ? ns + "." + name : name;
-				if (!typesByFullName.ContainsKey(full)) typesByFullName[full] = type;
-				if (!typesBySimpleName.ContainsKey(name)) typesBySimpleName[name] = type;
-			}
+			CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
 		}
 
 		/// <summary>
@@ -676,6 +924,17 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static void MergeResults()
 		{
+			lock (_sync)
+			{
+				MergeResultsCore();
+			}
+		}
+
+		/// <summary>
+		/// 合并源文件与程序集两批扫描结果（调用方需要持有 _sync 锁）
+		/// </summary>
+		private static void MergeResultsCore()
+		{
 			var namespaces = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
 			foreach (string ns in _sourceNamespaces)
@@ -686,10 +945,25 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (namespaceSet.Add(ns)) namespaces.Add(ns);
 			}
+			foreach (string ns in _runtimeNamespaces)
+			{
+				if (namespaceSet.Add(ns)) namespaces.Add(ns);
+			}
+			foreach (string ns in _coreNamespaces)
+			{
+				if (namespaceSet.Add(ns)) namespaces.Add(ns);
+			}
+			// 常用命名空间兜底，保证点号补全立即可用
+			foreach (string ns in _wellKnownNamespaces)
+			{
+				if (namespaceSet.Add(ns)) namespaces.Add(ns);
+			}
 
 			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 			MergeTypes(typesByNamespace, _sourceTypesByNamespace);
 			MergeTypes(typesByNamespace, _assemblyTypesByNamespace);
+			MergeTypes(typesByNamespace, _runtimeTypesByNamespace);
+			MergeTypes(typesByNamespace, _coreTypesByNamespace);
 
 			var typeNames = new List<string>();
 			var typeFullNames = new List<string>();
@@ -876,6 +1150,70 @@ namespace AScriptToolkit.TemplateLanguage
 		#endregion
 
 		#region 引用解析
+
+		/// <summary>
+		/// <para>解析项目自身编译出来的程序集</para>
+		/// <para>项目中的类型只有拿到编译结果才能反射出成员，因此在 bin 目录下查找</para>
+		/// </summary>
+		private static IEnumerable<string> ResolveProjectOutputs(string projectFile)
+		{
+			XDocument document = LoadProject(projectFile);
+			if (document == null) yield break;
+			string directory = Path.GetDirectoryName(projectFile);
+			if (string.IsNullOrEmpty(directory)) yield break;
+
+			string assemblyName = GetProjectProperty(document, "AssemblyName");
+			if (string.IsNullOrEmpty(assemblyName))
+			{
+				assemblyName = Path.GetFileNameWithoutExtension(projectFile);
+			}
+
+			string binDirectory = Path.Combine(directory, "bin");
+			if (!Directory.Exists(binDirectory)) yield break;
+
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			foreach (string config in new[] { "Debug", "Release" })
+			{
+				string configDirectory = Path.Combine(binDirectory, config);
+				if (!Directory.Exists(configDirectory)) continue;
+
+				// bin\<配置>\<程序集名>.dll
+				string direct = Path.Combine(configDirectory, assemblyName + ".dll");
+				if (File.Exists(direct) && seen.Add(direct)) yield return direct;
+
+				// bin\<配置>\<目标框架>\<程序集名>.dll
+				string[] targets;
+				try
+				{
+					targets = Directory.GetDirectories(configDirectory);
+				}
+				catch (Exception)
+				{
+					continue;
+				}
+				foreach (string target in targets)
+				{
+					string candidate = Path.Combine(target, assemblyName + ".dll");
+					if (File.Exists(candidate) && seen.Add(candidate)) yield return candidate;
+				}
+			}
+		}
+
+		/// <summary>
+		/// 读取项目文件中的属性值（例如 AssemblyName）
+		/// </summary>
+		private static string GetProjectProperty(XDocument document, string name)
+		{
+			foreach (XElement element in document.Descendants())
+			{
+				if (!string.Equals(element.Name.LocalName, name, StringComparison.OrdinalIgnoreCase)) continue;
+				string value = element.Value;
+				if (string.IsNullOrEmpty(value)) continue;
+				if (value.Contains("$(")) continue;
+				return value.Trim();
+			}
+			return null;
+		}
 
 		/// <summary>
 		/// 解析项目引用的程序集

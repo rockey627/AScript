@@ -54,10 +54,27 @@ namespace AScriptToolkit.Editor
 		private readonly ITextView _textView;
 		private readonly ITextDocumentFactoryService _documentFactoryService;
 
+		/// <summary>当前文档的路径（用于判断是否需要重新扫描项目信息）</summary>
+		private string _documentPath;
+
 		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService)
 		{
 			this._textView = textView;
 			this._documentFactoryService = documentFactoryService;
+
+			// 打开文档时就开始扫描项目信息，让第一次补全时数据已经就绪
+			_ = System.Threading.Tasks.Task.Run(() =>
+			{
+				try
+				{
+					UpdateProjectInfo();
+					TemplateProjectInfo.WarmUp();
+				}
+				catch (Exception ex)
+				{
+					AScriptLog.Write("预热项目信息失败：" + ex.Message);
+				}
+			});
 		}
 
 		public CompletionStartData InitializeCompletion(CompletionTrigger trigger, SnapshotPoint triggerLocation, CancellationToken token)
@@ -84,7 +101,7 @@ namespace AScriptToolkit.Editor
 			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
 			if (result.Items.Count == 0) return CompletionStartData.DoesNotParticipateInCompletion;
 
-			SnapshotSpan span = GetWordSpan(triggerLocation);
+			SnapshotSpan span = GetApplicableSpan(triggerLocation, result);
 			return new CompletionStartData(CompletionParticipation.ProvidesItems, span);
 		}
 
@@ -104,6 +121,10 @@ namespace AScriptToolkit.Editor
 			UpdateProjectInfo();
 
 			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
+			if (result.Items.Count == 0)
+			{
+				AScriptLog.Write("补全：位置 " + triggerLocation.Position + " 没有可补全的内容");
+			}
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
 			foreach (var entry in result.Items)
@@ -150,7 +171,10 @@ namespace AScriptToolkit.Editor
 				if (document == null) return;
 				string path = document.FilePath;
 				if (string.IsNullOrEmpty(path)) return;
+				if (string.Equals(path, this._documentPath, StringComparison.OrdinalIgnoreCase)) return;
+				this._documentPath = path;
 				TemplateProjectInfo.SetDocumentPath(path);
+				AScriptLog.Write("当前文档：" + path);
 			}
 			catch (Exception ex)
 			{
@@ -168,6 +192,21 @@ namespace AScriptToolkit.Editor
 			if (c == '\0') return true;
 			if (char.IsLetterOrDigit(c)) return true;
 			return c == '_' || c == '.' || c == '?' || c == '@' || c == '$';
+		}
+
+		/// <summary>
+		/// <para>补全项所替换的范围</para>
+		/// <para>优先使用补全引擎计算出的范围（点号补全时范围为空，成员名插入到点号之后）</para>
+		/// </summary>
+		private static SnapshotSpan GetApplicableSpan(SnapshotPoint location, TemplateCompletionResult result)
+		{
+			string text = location.Snapshot.GetText();
+			int start = result.ApplicableStart;
+			int length = result.ApplicableLength;
+			if (start < 0 || start > text.Length) return GetWordSpan(location);
+			if (start + length > text.Length) length = text.Length - start;
+			if (length < 0) length = 0;
+			return new SnapshotSpan(location.Snapshot, start, length);
 		}
 
 		/// <summary>
