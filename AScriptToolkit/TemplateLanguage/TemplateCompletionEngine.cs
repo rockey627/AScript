@@ -99,6 +99,11 @@ namespace AScriptToolkit.TemplateLanguage
 		private static readonly string[] _directiveNames = new[] { "using", "parameter", "context" };
 
 		/// <summary>
+		/// 指令补全时最多返回的条目数
+		/// </summary>
+		private const int MaxDirectiveItems = 500;
+
+		/// <summary>
 		/// 脚本行的内容是否是某个指令名的前缀（例如 @par）
 		/// </summary>
 		private static bool IsDirectiveNamePrefix(TemplateDocument document, TemplateRegion region, int wordStart, string prefix)
@@ -176,7 +181,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.Equals(directive, "using", StringComparison.OrdinalIgnoreCase))
 			{
 				// using 之后是命名空间
-				items.AddRange(GetNamespaceItems());
+				items.AddRange(Limit(GetNamespaceItems(), prefix, MaxDirectiveItems));
 				return new TemplateCompletionResult(wordStart, prefix.Length, items);
 			}
 			if (string.Equals(directive, "parameter", StringComparison.OrdinalIgnoreCase)
@@ -185,12 +190,47 @@ namespace AScriptToolkit.TemplateLanguage
 				// parameter / context 之后是参数名（字段名），再之后是类型名
 				if (wordIndex >= 2)
 				{
-					items.AddRange(GetTypeItems());
+					items.AddRange(Limit(GetTypeItems(), prefix, MaxDirectiveItems));
 					return new TemplateCompletionResult(wordStart, prefix.Length, items);
 				}
 				return TemplateCompletionResult.Empty;
 			}
 			return TemplateCompletionResult.Empty;
+		}
+
+		/// <summary>
+		/// <para>限制补全项的数量</para>
+		/// <para>与输入内容匹配的项目排在前面，避免一次返回上千项影响响应速度</para>
+		/// </summary>
+		private static List<TemplateCompletionEntry> Limit(List<TemplateCompletionEntry> items, string prefix, int max)
+		{
+			if (items.Count <= max && string.IsNullOrEmpty(prefix)) return items;
+			var matched = new List<TemplateCompletionEntry>();
+			var others = new List<TemplateCompletionEntry>();
+			foreach (var item in items)
+			{
+				if (!string.IsNullOrEmpty(prefix)
+					&& item.DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+				{
+					matched.Add(item);
+				}
+				else
+				{
+					others.Add(item);
+				}
+			}
+			var result = new List<TemplateCompletionEntry>();
+			foreach (var item in matched)
+			{
+				if (result.Count >= max) break;
+				result.Add(item);
+			}
+			foreach (var item in others)
+			{
+				if (result.Count >= max) break;
+				result.Add(item);
+			}
+			return result;
 		}
 
 		/// <summary>

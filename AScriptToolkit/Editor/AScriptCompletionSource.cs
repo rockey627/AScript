@@ -64,6 +64,9 @@ namespace AScriptToolkit.Editor
 		{
 			if (triggerLocation.Snapshot == null) return CompletionStartData.DoesNotParticipateInCompletion;
 
+			// 删除字符（Backspace 等）时不弹出补全列表
+			if (trigger.Reason == CompletionTriggerReason.Deletion) return CompletionStartData.DoesNotParticipateInCompletion;
+
 			// 输入空格、=、; 等不能构成标识符的字符时，不再参与补全，补全列表随之隐藏
 			if (!CanTrigger(trigger.Character)) return CompletionStartData.DoesNotParticipateInCompletion;
 
@@ -88,6 +91,9 @@ namespace AScriptToolkit.Editor
 		public Task<CompletionContext> GetCompletionContextAsync(IAsyncCompletionSession session, CompletionTrigger trigger,
 			SnapshotPoint triggerLocation, SnapshotSpan applicableToSpan, CancellationToken token)
 		{
+			// 删除字符（Backspace 等）时不提供补全项，正在显示的补全列表随之消失
+			if (trigger.Reason == CompletionTriggerReason.Deletion) return Task.FromResult(CompletionContext.Empty);
+
 			// 触发字符为空格、=、; 等时不再提供补全项，正在显示的补全列表随之消失
 			if (!CanTrigger(trigger.Character)) return Task.FromResult(CompletionContext.Empty);
 
@@ -158,6 +164,7 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		private static bool CanTrigger(char c)
 		{
+			// '\0' 表示主动触发（Ctrl+Space）与删除，删除时不显示补全列表
 			if (c == '\0') return true;
 			if (char.IsLetterOrDigit(c)) return true;
 			return c == '_' || c == '.' || c == '?' || c == '@' || c == '$';

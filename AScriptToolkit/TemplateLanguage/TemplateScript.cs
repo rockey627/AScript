@@ -24,6 +24,14 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (token.Kind != ScriptTokenKind.Comment) continue;
 				if (position >= token.Start && position < token.End) return true;
+
+				// 行注释一直到行尾，光标停在行尾（删除最后一个字符后）时仍然属于注释
+				int offset = token.Start - region.ContentStart;
+				if (position == token.End && offset >= 0 && offset + 1 < script.Length
+					&& script[offset] == '/' && script[offset + 1] == '/')
+				{
+					return true;
+				}
 			}
 			return false;
 		}

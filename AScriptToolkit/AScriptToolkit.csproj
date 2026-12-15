@@ -59,6 +59,7 @@
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletion.cs" />
+    <Compile Include="TemplateLanguage\MiniJson.cs" />
     <Compile Include="TemplateLanguage\TemplateClassifier.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletionEngine.cs" />
     <Compile Include="TemplateLanguage\TemplateDocument.cs" />
@@ -76,6 +77,8 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.ComponentModel.Composition" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
     <Reference Include="PresentationCore" />
     <Reference Include="WindowsBase" />
   </ItemGroup>

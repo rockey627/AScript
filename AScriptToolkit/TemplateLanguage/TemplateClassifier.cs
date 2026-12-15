@@ -195,6 +195,11 @@ namespace AScriptToolkit.TemplateLanguage
 			var result = new HashSet<int>();
 			foreach (Match match in _methodRegex.Matches(script))
 			{
+				// 返回类型与方法名都不能是关键字，否则说明这是 else if(...) 之类的语句而不是方法声明
+				string typeName = match.Groups["type"].Value;
+				string methodName = match.Groups["name"].Value;
+				if (AScriptSymbols.IsKeyword(typeName) || AScriptSymbols.IsKeyword(methodName)) continue;
+
 				// 返回类型
 				Group typeGroup = match.Groups["type"];
 				if (typeGroup.Success) result.Add(contentStart + typeGroup.Index);
@@ -231,10 +236,12 @@ namespace AScriptToolkit.TemplateLanguage
 			RegexOptions.Compiled);
 
 		/// <summary>
-		/// 方法参数中的类型（第一个不是修饰符的标识符）
+		/// <para>方法参数中的类型</para>
+		/// <para>形如：类型 参数名、类型、ref 类型 参数名，要求整个参数都符合参数声明的形式，</para>
+		/// <para>避免把 else if (xxx == 2) 这样的表达式误判为参数列表</para>
 		/// </summary>
 		private static readonly Regex _parameterTypeRegex = new Regex(
-			@"^\s*(?:(?:params|ref|out|in|this)\s+)*(?<type>[A-Za-z_]\w*)",
+			@"^\s*(?:(?:params|ref|out|in|this)\s+)*(?<type>[A-Za-z_]\w*(?:\s*<[^<>]*>)?)\s*(?:\[\s*\])*\s*(?:(?<name>[A-Za-z_]\w*)\s*(?:=[^,]*)?)?$",
 			RegexOptions.Compiled);
 
 		/// <summary>
