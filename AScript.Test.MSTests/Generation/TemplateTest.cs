@@ -113,9 +113,9 @@ namespace Test
 			string s = @"@using Test.Model;
 @parameter model Test.User;
 @context orders List<Order>  new List<Order>() ;
-@context title string =   ""默认标题""   ;
-@context count int		 0;
-@context ratio decimal = 0.5m	;
+@context title string=   ""默认标题""   ;
+@context count int	=	 0;
+@context ratio decimal =0.5m	;
 订单：${orders.Count}";
 			var generator = new Generator(s, true);
 			generator.Namespace = "Test";
@@ -192,7 +192,7 @@ namespace Test
 		{
 			string s = "@context title string \"a;b\";\n"
 				+ "@context list List<int> new List<int> { 1, 2 };\n"
-				+ "@context flag bool true;\n"
+				+ "@context flag bool= true;\n"
 				+ "@context count int 0;\n"
 				+ "@context map Dictionary<string, int> null;\n"
 				+ "标题：${title}";

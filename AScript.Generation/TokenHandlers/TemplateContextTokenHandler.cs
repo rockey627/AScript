@@ -94,7 +94,7 @@ namespace AScript.TokenHandlers
 				{
 					if (angle > 0) angle--;
 				}
-				else if (char.IsWhiteSpace(ch) && angle == 0) break;
+				else if ((char.IsWhiteSpace(ch) || ch == '=') && angle == 0) break;
 				i++;
 			}
 			var type = text.Substring(start, i - start).Trim();
