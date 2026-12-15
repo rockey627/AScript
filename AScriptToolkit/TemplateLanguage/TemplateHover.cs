@@ -81,6 +81,11 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				return null;
 			}
+			// 注释中不提供悬停提示
+			if (TemplateScript.IsInComment(document, region, position))
+			{
+				return null;
+			}
 			string word = GetWordAt(document.Text, position);
 			if (string.IsNullOrEmpty(word)) return null;
 			string symbolDescription = GetSymbolDescription(document, region, word);

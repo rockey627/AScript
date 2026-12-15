@@ -63,7 +63,9 @@
     <Compile Include="TemplateLanguage\TemplateCompletionEngine.cs" />
     <Compile Include="TemplateLanguage\TemplateDocument.cs" />
     <Compile Include="TemplateLanguage\TemplateHover.cs" />
+    <Compile Include="TemplateLanguage\TemplateProjectInfo.cs" />
     <Compile Include="TemplateLanguage\TemplateRegion.cs" />
+    <Compile Include="TemplateLanguage\TemplateScript.cs" />
     <Compile Include="TemplateLanguage\TemplateRegionType.cs" />
   </ItemGroup>
   <ItemGroup>

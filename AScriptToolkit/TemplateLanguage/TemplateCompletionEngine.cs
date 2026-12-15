@@ -51,6 +51,9 @@ namespace AScriptToolkit.TemplateLanguage
 			var region = document.FindRegion(caret);
 			if (!CanComplete(region)) return TemplateCompletionResult.Empty;
 
+			// 注释中不提供智能提示
+			if (TemplateScript.IsInComment(document, region, caret)) return TemplateCompletionResult.Empty;
+
 			string text = document.Text;
 			int wordStart = FindWordStart(text, caret, region.ContentStart);
 			string prefix = text.Substring(wordStart, caret - wordStart);
@@ -116,6 +119,30 @@ namespace AScriptToolkit.TemplateLanguage
 			return false;
 		}
 
+		/// <summary>
+		/// 统计空白分隔的单词数量（末尾的单词不计入）
+		/// </summary>
+		private static int CountWords(string text)
+		{
+			int count = 0;
+			bool inWord = false;
+			for (int i = 0; i < text.Length; i++)
+			{
+				if (char.IsWhiteSpace(text[i]))
+				{
+					inWord = false;
+					continue;
+				}
+				if (!inWord)
+				{
+					inWord = true;
+					count++;
+				}
+			}
+			// 末尾的单词不完整（正在输入中），不算作已完成的单词
+			return inWord ? count - 1 : count;
+		}
+
 		private static string GetFirstToken(string text)
 		{
 			string trimmed = text.TrimStart();
@@ -132,11 +159,7 @@ namespace AScriptToolkit.TemplateLanguage
 			string trimmed = before.TrimStart();
 
 			// 当前处在第几个单词（空白分隔）
-			int wordIndex = 0;
-			for (int i = 0; i < trimmed.Length; i++)
-			{
-				if (char.IsWhiteSpace(trimmed[i])) wordIndex++;
-			}
+			int wordIndex = CountWords(trimmed);
 
 			var items = new List<TemplateCompletionEntry>();
 
@@ -152,24 +175,62 @@ namespace AScriptToolkit.TemplateLanguage
 			string directive = GetFirstToken(trimmed);
 			if (string.Equals(directive, "using", StringComparison.OrdinalIgnoreCase))
 			{
-				// 命名空间
-				foreach (string ns in _namespaces)
-				{
-					items.Add(new TemplateCompletionEntry(ns, ns, "命名空间", TemplateCompletionKind.Type));
-				}
+				// using 之后是命名空间
+				items.AddRange(GetNamespaceItems());
 				return new TemplateCompletionResult(wordStart, prefix.Length, items);
 			}
 			if (string.Equals(directive, "parameter", StringComparison.OrdinalIgnoreCase)
 				|| string.Equals(directive, "context", StringComparison.OrdinalIgnoreCase))
 			{
-				// 参数名之后是类型名
+				// parameter / context 之后是参数名（字段名），再之后是类型名
 				if (wordIndex >= 2)
 				{
-					items.AddRange(ToEntries(AScriptSymbols.Types));
+					items.AddRange(GetTypeItems());
 					return new TemplateCompletionResult(wordStart, prefix.Length, items);
 				}
+				return TemplateCompletionResult.Empty;
 			}
 			return TemplateCompletionResult.Empty;
+		}
+
+		/// <summary>
+		/// 命名空间的补全项：当前项目中的命名空间 + 常用的系统命名空间
+		/// </summary>
+		private static List<TemplateCompletionEntry> GetNamespaceItems()
+		{
+			var items = new List<TemplateCompletionEntry>();
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			foreach (string ns in TemplateProjectInfo.Namespaces)
+			{
+				if (!seen.Add(ns)) continue;
+				items.Add(new TemplateCompletionEntry(ns, ns, "当前项目的命名空间", TemplateCompletionKind.Type));
+			}
+			foreach (string ns in _namespaces)
+			{
+				if (!seen.Add(ns)) continue;
+				items.Add(new TemplateCompletionEntry(ns, ns, "命名空间", TemplateCompletionKind.Type));
+			}
+			return items;
+		}
+
+		/// <summary>
+		/// 类型的补全项：当前项目中的类型 + 内置类型
+		/// </summary>
+		private static List<TemplateCompletionEntry> GetTypeItems()
+		{
+			var items = new List<TemplateCompletionEntry>();
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			foreach (string name in TemplateProjectInfo.TypeNames)
+			{
+				if (!seen.Add(name)) continue;
+				items.Add(new TemplateCompletionEntry(name, name, "当前项目的类型", TemplateCompletionKind.Type));
+			}
+			foreach (var symbol in AScriptSymbols.Types)
+			{
+				if (!seen.Add(symbol.Name)) continue;
+				items.Add(new TemplateCompletionEntry(symbol.Name, symbol.Name, symbol.Description, TemplateCompletionKind.Type));
+			}
+			return items;
 		}
 
 		#endregion

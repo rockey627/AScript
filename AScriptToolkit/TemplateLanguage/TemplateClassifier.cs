@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace AScriptToolkit.TemplateLanguage
 {
@@ -93,8 +94,10 @@ namespace AScriptToolkit.TemplateLanguage
 						break;
 
 					case TemplateRegionType.Directive:
-						Add(result, region.Start, 1 + GetDirectiveLength(document, region), TemplateClassificationKind.Keyword);
-						AddScriptSpans(result, document, region);
+						int directiveLength = GetDirectiveLength(document, region);
+						Add(result, region.Start, 1 + directiveLength, TemplateClassificationKind.Keyword);
+						// 指令名已经着色，脚本内容从指令名之后开始
+						AddScriptSpans(result, document, region, region.ContentStart + directiveLength);
 						break;
 
 					case TemplateRegionType.ScriptLine:
@@ -130,14 +133,21 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 脚本内容的着色
 		/// </summary>
-		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document, TemplateRegion region)
+		/// <param name="result">着色结果</param>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的指令名）</param>
+		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
+			TemplateRegion region, int skipUntil = int.MinValue)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
+			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart);
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
+				if (token.End <= skipUntil) continue;
 				TemplateClassificationKind kind = GetKind(token.Kind);
 				int offset = token.Start - region.ContentStart;
 				if (offset < 0 || offset + token.Length > script.Length) continue;
@@ -153,7 +163,17 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				else if (token.Kind == ScriptTokenKind.Identifier)
 				{
-					if (AScriptSymbols.IsType(word))
+					if (AScriptSymbols.IsPredefinedType(word))
+					{
+						// 基本类型与 C# 一致，是关键字（蓝色）
+						kind = TemplateClassificationKind.Keyword;
+					}
+					else if (typePositions.Contains(token.Start))
+					{
+						// 方法的返回类型、参数类型、catch 的异常类型
+						kind = TemplateClassificationKind.Type;
+					}
+					else if (AScriptSymbols.IsType(word))
 					{
 						kind = TemplateClassificationKind.Type;
 					}
@@ -165,6 +185,64 @@ namespace AScriptToolkit.TemplateLanguage
 				Add(result, token.Start, token.Length, kind);
 			}
 		}
+
+		/// <summary>
+		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
+		/// <para>包括自定义方法的返回类型、方法参数的类型、catch 的异常类型</para>
+		/// </summary>
+		private static HashSet<int> CollectTypePositions(string script, int contentStart)
+		{
+			var result = new HashSet<int>();
+			foreach (Match match in _methodRegex.Matches(script))
+			{
+				// 返回类型
+				Group typeGroup = match.Groups["type"];
+				if (typeGroup.Success) result.Add(contentStart + typeGroup.Index);
+				// 参数类型
+				Group argsGroup = match.Groups["args"];
+				if (!argsGroup.Success) continue;
+				string args = argsGroup.Value;
+				int offset = 0;
+				foreach (string part in args.Split(','))
+				{
+					Match typeMatch = _parameterTypeRegex.Match(part);
+					if (typeMatch.Success)
+					{
+						result.Add(contentStart + argsGroup.Index + offset + typeMatch.Groups["type"].Index);
+					}
+					offset += part.Length + 1;
+				}
+			}
+
+			// catch (Exception ex)
+			foreach (Match match in _catchRegex.Matches(script))
+			{
+				result.Add(contentStart + match.Groups["type"].Index);
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>自定义方法的声明</para>
+		/// <para>形如：返回类型 方法名(参数列表) { ... }</para>
+		/// </summary>
+		private static readonly Regex _methodRegex = new Regex(
+			@"(?<type>[A-Za-z_]\w*)\s+(?<name>[A-Za-z_]\w*)\s*(?:<[^<>]*>)?\s*\((?<args>[^()]*)\)\s*\{",
+			RegexOptions.Compiled);
+
+		/// <summary>
+		/// 方法参数中的类型（第一个不是修饰符的标识符）
+		/// </summary>
+		private static readonly Regex _parameterTypeRegex = new Regex(
+			@"^\s*(?:(?:params|ref|out|in|this)\s+)*(?<type>[A-Za-z_]\w*)",
+			RegexOptions.Compiled);
+
+		/// <summary>
+		/// catch 子句中的异常类型
+		/// </summary>
+		private static readonly Regex _catchRegex = new Regex(
+			@"\bcatch\s*\(\s*(?<type>[A-Za-z_]\w*)",
+			RegexOptions.Compiled);
 
 		/// <summary>
 		/// <para>判断标识符是否为方法名</para>

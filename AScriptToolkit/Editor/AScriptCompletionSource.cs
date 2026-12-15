@@ -25,10 +25,17 @@ namespace AScriptToolkit.Editor
 	[TextViewRole(PredefinedTextViewRoles.Document)]
 	internal sealed class AScriptCompletionSourceProvider : IAsyncCompletionSourceProvider
 	{
+		/// <summary>
+		/// 文档工厂服务，用于取得当前文档的路径
+		/// </summary>
+		[Import]
+		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
+
 		public IAsyncCompletionSource GetOrCreate(ITextView textView)
 		{
 			if (textView == null) return null;
-			return textView.Properties.GetOrCreateSingletonProperty(() => new AScriptCompletionSource());
+			return textView.Properties.GetOrCreateSingletonProperty(
+				() => new AScriptCompletionSource(textView, this.TextDocumentFactoryService));
 		}
 	}
 
@@ -43,6 +50,15 @@ namespace AScriptToolkit.Editor
 		/// 补全项说明在属性表中的键
 		/// </summary>
 		private const string DescriptionProperty = "AScriptDescription";
+
+		private readonly ITextView _textView;
+		private readonly ITextDocumentFactoryService _documentFactoryService;
+
+		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService)
+		{
+			this._textView = textView;
+			this._documentFactoryService = documentFactoryService;
+		}
 
 		public CompletionStartData InitializeCompletion(CompletionTrigger trigger, SnapshotPoint triggerLocation, CancellationToken token)
 		{
@@ -59,6 +75,9 @@ namespace AScriptToolkit.Editor
 			// 只有脚本块、脚本行、表达式中才提供智能提示，模板的普通文本中不提供
 			if (!TemplateCompletionEngine.CanComplete(region)) return CompletionStartData.DoesNotParticipateInCompletion;
 
+			// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
+			UpdateProjectInfo();
+
 			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
 			if (result.Items.Count == 0) return CompletionStartData.DoesNotParticipateInCompletion;
 
@@ -74,6 +93,10 @@ namespace AScriptToolkit.Editor
 
 			string text = triggerLocation.Snapshot.GetText();
 			var document = TemplateDocument.Parse(text);
+
+			// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
+			UpdateProjectInfo();
+
 			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
@@ -103,6 +126,30 @@ namespace AScriptToolkit.Editor
 				return Task.FromResult<object>(description);
 			}
 			return Task.FromResult<object>(null);
+		}
+
+		/// <summary>
+		/// <para>根据当前文档的路径确定所属项目</para>
+		/// <para>用于 @using 之后补全当前项目的命名空间、@parameter / @context 之后补全当前项目的类型</para>
+		/// </summary>
+		private void UpdateProjectInfo()
+		{
+			try
+			{
+				if (this._documentFactoryService == null || this._textView == null) return;
+				ITextBuffer buffer = this._textView.TextBuffer;
+				if (buffer == null) return;
+				ITextDocument document;
+				if (!this._documentFactoryService.TryGetTextDocument(buffer, out document)) return;
+				if (document == null) return;
+				string path = document.FilePath;
+				if (string.IsNullOrEmpty(path)) return;
+				TemplateProjectInfo.SetDocumentPath(path);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取当前项目信息失败：" + ex.Message);
+			}
 		}
 
 		/// <summary>

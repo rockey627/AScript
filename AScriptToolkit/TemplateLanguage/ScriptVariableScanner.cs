@@ -247,7 +247,7 @@ namespace AScriptToolkit.TemplateLanguage
 				if (variable.TypeName != null) continue;
 				string type;
 				if (!inferred.TryGetValue(variable.Name, out type)) continue;
-				variables[i] = new ScriptVariable(variable.Name, type, variable.Description, variable.IsDirective);
+				variables[i] = new ScriptVariable(variable.Name, type, variable.Description, variable.IsDirective, variable.Category);
 			}
 			return variables;
 		}

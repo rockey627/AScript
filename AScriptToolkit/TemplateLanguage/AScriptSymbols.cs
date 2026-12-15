@@ -49,6 +49,10 @@ namespace AScriptToolkit.TemplateLanguage
 			Symbol("base", "基类", TemplateCompletionKind.Keyword),
 			Symbol("void", "无返回值", TemplateCompletionKind.Keyword),
 			Symbol("object", "对象类型", TemplateCompletionKind.Keyword),
+			// 模板指令
+			Symbol("using", "引入命名空间：@using System;", TemplateCompletionKind.Keyword),
+			Symbol("parameter", "声明模板参数：@parameter name string;", TemplateCompletionKind.Keyword),
+			Symbol("context", "声明模板上下文对象：@context name Type;", TemplateCompletionKind.Keyword),
 		};
 
 		private static readonly List<TemplateSymbol> _types = new List<TemplateSymbol>
@@ -108,6 +112,16 @@ namespace AScriptToolkit.TemplateLanguage
 			Symbol("WriteAsync", "异步写出内容：WriteAsync(内容)", TemplateCompletionKind.Method),
 			Symbol("WriteLineAsync", "异步写出内容并换行：WriteLineAsync(内容)", TemplateCompletionKind.Method),
 			Symbol("Flush", "清空缓冲区", TemplateCompletionKind.Method),
+		};
+
+		/// <summary>
+		/// <para>基本类型（内置类型）关键字</para>
+		/// <para>与 C# 一致：int、bool、string 等是关键字，使用关键字颜色（蓝色）</para>
+		/// </summary>
+		private static readonly HashSet<string> _predefinedTypeSet = new HashSet<string>(StringComparer.Ordinal)
+		{
+			"bool", "byte", "sbyte", "char", "decimal", "double", "float", "int", "uint", "long", "ulong",
+			"short", "ushort", "string", "dynamic", "nint", "nuint",
 		};
 
 		private static readonly HashSet<string> _keywordSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -171,6 +185,18 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			if (string.IsNullOrEmpty(word)) return false;
 			return _keywordSet.Contains(word);
+		}
+
+		/// <summary>
+		/// <para>是否为基本类型（内置类型）</para>
+		/// <para>与 C# 一致：int、bool、string 等是关键字，按关键字着色（蓝色）</para>
+		/// </summary>
+		/// <param name="word"></param>
+		/// <returns></returns>
+		public static bool IsPredefinedType(string word)
+		{
+			if (string.IsNullOrEmpty(word)) return false;
+			return _predefinedTypeSet.Contains(word);
 		}
 
 		/// <summary>
