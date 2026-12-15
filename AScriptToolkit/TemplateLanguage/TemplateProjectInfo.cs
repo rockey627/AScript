@@ -139,6 +139,12 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>「类型名 → 类型全名」</summary>
 		private static Dictionary<string, string> _typeFullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
 
+		/// <summary>合并后的「命名空间 → CLR 类型」（用于查找扩展方法）</summary>
+		private static Dictionary<string, List<Type>> _clrTypesByNamespace = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+
+		/// <summary>当前项目的命名空间</summary>
+		private static string _currentNamespace;
+
 		/// <summary>类型的注释（XML 文档）</summary>
 		private static readonly Dictionary<string, string> _typeSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -293,6 +299,55 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// <para>当前项目的命名空间</para>
+		/// <para>取自项目文件中的 RootNamespace，没有时使用项目源文件中最常见的命名空间</para>
+		/// </summary>
+		public static string CurrentNamespace
+		{
+			get
+			{
+				EnsureScanned();
+				lock (_sync)
+				{
+					return _currentNamespace;
+				}
+			}
+		}
+
+		/// <summary>
+		/// 当前项目源文件中的命名空间
+		/// </summary>
+		public static IReadOnlyList<string> SourceNamespaces
+		{
+			get
+			{
+				EnsureScanned();
+				lock (_sync)
+				{
+					return _sourceNamespaces;
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>获取某个命名空间中的 CLR 类型</para>
+		/// <para>用于查找命名空间中的扩展方法</para>
+		/// </summary>
+		/// <param name="ns">命名空间</param>
+		public static IReadOnlyList<Type> GetClrTypesInNamespace(string ns)
+		{
+			var result = new List<Type>();
+			if (string.IsNullOrEmpty(ns)) return result;
+			EnsureScanned();
+			lock (_sync)
+			{
+				List<Type> list;
+				if (_clrTypesByNamespace.TryGetValue(ns, out list)) result.AddRange(list);
+			}
+			return result;
 		}
 
 		/// <summary>
@@ -567,16 +622,105 @@ namespace AScriptToolkit.TemplateLanguage
 			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 			var typeSet = new HashSet<string>(StringComparer.Ordinal);
 
+			// 当前项目（文档所在的项目）单独记录，用于确定「当前命名空间」
+			string currentProject = FindNearestProject(documentPath);
+			var currentProjectNamespaces = new List<string>();
+
 			foreach (string project in GetProjectScope(documentPath))
 			{
-				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet);
+				List<string> own = string.Equals(project, currentProject, StringComparison.OrdinalIgnoreCase)
+					? currentProjectNamespaces
+					: null;
+				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet, own);
 			}
+
+			string currentNamespace = ResolveCurrentNamespace(currentProject, currentProjectNamespaces);
 
 			lock (_sync)
 			{
 				_sourceNamespaces = namespaces;
 				_sourceTypesByNamespace = typesByNamespace;
+				_currentNamespace = currentNamespace;
 			}
+		}
+
+		/// <summary>
+		/// 从文档所在目录向上查找当前项目的项目文件
+		/// </summary>
+		private static string FindNearestProject(string documentPath)
+		{
+			string directory;
+			try
+			{
+				directory = Path.GetDirectoryName(documentPath);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			if (string.IsNullOrEmpty(directory)) return null;
+
+			string current = directory;
+			for (int i = 0; i < 10 && !string.IsNullOrEmpty(current); i++)
+			{
+				try
+				{
+					string[] files = Directory.GetFiles(current, "*.csproj");
+					if (files.Length > 0)
+					{
+						Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+						return Path.GetFullPath(files[0]);
+					}
+				}
+				catch (Exception)
+				{
+					// 忽略无权限的目录
+				}
+				DirectoryInfo parent = Directory.GetParent(current);
+				if (parent == null) break;
+				current = parent.FullName;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>确定当前项目的命名空间</para>
+		/// <para>优先使用项目文件中的 RootNamespace，其次使用 AssemblyName，</para>
+		/// <para>最后使用项目源文件中最常见的命名空间</para>
+		/// </summary>
+		private static string ResolveCurrentNamespace(string projectFile, List<string> projectNamespaces)
+		{
+			if (!string.IsNullOrEmpty(projectFile))
+			{
+				XDocument document = LoadProject(projectFile);
+				if (document != null)
+				{
+					string root = GetProjectProperty(document, "RootNamespace");
+					if (!string.IsNullOrEmpty(root)) return root;
+					string assembly = GetProjectProperty(document, "AssemblyName");
+					if (!string.IsNullOrEmpty(assembly)) return assembly;
+				}
+			}
+			if (projectNamespaces == null || projectNamespaces.Count == 0) return null;
+
+			// 取最常见的命名空间
+			var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+			string best = null;
+			int bestCount = 0;
+			foreach (string ns in projectNamespaces)
+			{
+				if (string.IsNullOrEmpty(ns)) continue;
+				int count;
+				counts.TryGetValue(ns, out count);
+				count++;
+				counts[ns] = count;
+				if (count > bestCount)
+				{
+					bestCount = count;
+					best = ns;
+				}
+			}
+			return best;
 		}
 
 		/// <summary>
@@ -827,7 +971,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 扫描项目中的源文件，收集命名空间与类型
 		/// </summary>
 		private static void ScanProjectSource(string projectFile, List<string> namespaces, HashSet<string> namespaceSet,
-			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet)
+			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet,
+			List<string> projectNamespaces)
 		{
 			string directory = Path.GetDirectoryName(projectFile);
 			if (string.IsNullOrEmpty(directory)) return;
@@ -854,6 +999,7 @@ namespace AScriptToolkit.TemplateLanguage
 					string name = match.Groups[1].Value.TrimEnd('.');
 					if (name.Length == 0) continue;
 					if (namespaceSet.Add(name)) namespaces.Add(name);
+					if (projectNamespaces != null) projectNamespaces.Add(name);
 					namespacePositions.Add(new KeyValuePair<int, string>(match.Index, name));
 				}
 
@@ -986,6 +1132,36 @@ namespace AScriptToolkit.TemplateLanguage
 			_typeNames = typeNames;
 			_typeFullNames = typeFullNames;
 			_typeFullNameBySimpleName = fullNameBySimpleName;
+
+			// 「命名空间 → CLR 类型」：用于查找扩展方法
+			var clrTypesByNamespace = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+			MergeClrTypes(clrTypesByNamespace, _coreTypesByFullName);
+			MergeClrTypes(clrTypesByNamespace, _assemblyTypesByFullName);
+			MergeClrTypes(clrTypesByNamespace, _runtimeTypesByFullName);
+			_clrTypesByNamespace = clrTypesByNamespace;
+		}
+
+		/// <summary>
+		/// 合并「类型全名 → 类型」到「命名空间 → 类型」
+		/// </summary>
+		private static void MergeClrTypes(Dictionary<string, List<Type>> target, Dictionary<string, Type> source)
+		{
+			var seen = new Dictionary<string, HashSet<Type>>(StringComparer.Ordinal);
+			foreach (var pair in source)
+			{
+				Type type = pair.Value;
+				if (type == null) continue;
+				string ns = type.Namespace ?? string.Empty;
+				HashSet<Type> set;
+				if (!seen.TryGetValue(ns, out set))
+				{
+					set = new HashSet<Type>();
+					seen[ns] = set;
+					target[ns] = new List<Type>();
+				}
+				if (!set.Add(type)) continue;
+				target[ns].Add(type);
+			}
 		}
 
 		/// <summary>

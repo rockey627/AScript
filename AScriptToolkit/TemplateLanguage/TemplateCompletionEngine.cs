@@ -73,6 +73,9 @@ namespace AScriptToolkit.TemplateLanguage
 			// 光标之后的标识符字符也会被补全项替换
 			int wordEnd = FindWordEnd(text, effectiveCaret);
 
+			// 当前可见的命名空间（默认 using + 模板 @using + 当前项目命名空间及其上级）
+			List<string> visibleNamespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+
 			// 限定符（例如 System.Text. 中的 System.Text）
 			string chain;
 			int dot;
@@ -81,28 +84,42 @@ namespace AScriptToolkit.TemplateLanguage
 			if (region.Type == TemplateRegionType.Directive
 				|| (region.Type == TemplateRegionType.ScriptLine && IsDirectiveNamePrefix(document, region, wordStart, prefix)))
 			{
-				return CompleteDirective(document, region, wordStart, prefix, chain);
+				return CompleteDirective(document, region, wordStart, prefix, chain, visibleNamespaces);
 			}
 
 			// 有限定符：命名空间、类型或变量的成员
 			if (qualified)
 			{
-				var members = GetQualifiedItems(document, region, caret, chain);
-				if (members.Count > 0)
+				List<TemplateCompletionEntry> members;
+				if (TryGetQualifiedItems(document, region, caret, chain, visibleNamespaces, out members))
 				{
 					// 点号正好在光标位置时，成员名插入到点号之后，不替换点号之前的名称
 					int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
 					return new TemplateCompletionResult(start, wordEnd - start, members);
 				}
-				// 限定符还没有对应数据时，退回到通用补全，避免补全列表整个消失
+				// 限定符还没有对应数据时，退回到通用补全，避免补全列表整个消失；
+				// 但命名空间不能出现在点号之后，所以不提供命名空间补全项
+				return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, false);
 			}
 
+			return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+		}
+
+		/// <summary>
+		/// 通用的补全列表：关键字、类型、内置对象、局部变量与命名空间
+		/// </summary>
+		private static TemplateCompletionResult GetGeneralItems(TemplateDocument document, TemplateRegion region, int caret,
+			int wordStart, int wordEnd, string prefix, List<string> visibleNamespaces, bool includeNamespaces)
+		{
 			var items = new List<TemplateCompletionEntry>();
 			items.AddRange(ToEntries(AScriptSymbols.Keywords));
-			items.AddRange(GetTypeItems(prefix));
+			items.AddRange(GetTypeItems(prefix, visibleNamespaces));
 			items.AddRange(ToEntries(AScriptSymbols.Builtins));
 			items.AddRange(GetVariableItems(document, region, caret));
-			items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
+			if (includeNamespaces)
+			{
+				items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
+			}
 			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, items);
 		}
 
@@ -174,7 +191,7 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		private static TemplateCompletionResult CompleteDirective(TemplateDocument document, TemplateRegion region,
-			int wordStart, string prefix, string chain)
+			int wordStart, string prefix, string chain, List<string> visibleNamespaces)
 		{
 			string content = document.GetScriptText(region);
 			int offset = wordStart - region.ContentStart;
@@ -223,7 +240,7 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				else
 				{
-					items.AddRange(GetTypeItems(prefix));
+					items.AddRange(GetTypeItems(prefix, visibleNamespaces));
 					// 也可以补全命名空间本身（例如输入 Sys 得到 System）
 					items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
 				}
@@ -280,14 +297,14 @@ namespace AScriptToolkit.TemplateLanguage
 				string root = GetRootNamespace(ns);
 				if (root.Length == 0) continue;
 				if (!seen.Add(root)) continue;
-				items.Add(new TemplateCompletionEntry(root, root, "命名空间", TemplateCompletionKind.Type));
+				items.Add(new TemplateCompletionEntry(root, root, "命名空间", TemplateCompletionKind.Namespace));
 			}
 			foreach (string ns in _namespaces)
 			{
 				string root = GetRootNamespace(ns);
 				if (root.Length == 0) continue;
 				if (!seen.Add(root)) continue;
-				items.Add(new TemplateCompletionEntry(root, root, "命名空间", TemplateCompletionKind.Type));
+				items.Add(new TemplateCompletionEntry(root, root, "命名空间", TemplateCompletionKind.Namespace));
 			}
 			return items;
 		}
@@ -310,7 +327,7 @@ namespace AScriptToolkit.TemplateLanguage
 			var items = new List<TemplateCompletionEntry>();
 			foreach (string child in TemplateProjectInfo.GetChildNamespaceNames(chain))
 			{
-				items.Add(new TemplateCompletionEntry(child, child, "命名空间 " + chain + "." + child, TemplateCompletionKind.Type));
+				items.Add(new TemplateCompletionEntry(child, child, "命名空间 " + chain + "." + child, TemplateCompletionKind.Namespace));
 			}
 			return items;
 		}
@@ -329,27 +346,36 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>类型的补全项：当前项目中的类型 + 内置类型</para>
-		/// <para>与输入内容匹配的类型排在前面，最多返回 MaxItems 项</para>
+		/// <para>类型的补全项</para>
+		/// <para>与 C# 一致：只提示已 using 的命名空间、当前命名空间及其上级命名空间中的类型，</para>
+		/// <para>另外还有 int、string 等内置类型</para>
 		/// </summary>
-		private static List<TemplateCompletionEntry> GetTypeItems(string prefix)
+		/// <param name="prefix">正在输入的内容</param>
+		/// <param name="namespaces">可见的命名空间</param>
+		private static List<TemplateCompletionEntry> GetTypeItems(string prefix, IEnumerable<string> namespaces)
 		{
 			var matched = new List<TemplateCompletionEntry>();
 			var others = new List<TemplateCompletionEntry>();
 			var seen = new HashSet<string>(StringComparer.Ordinal);
-			foreach (string name in TemplateProjectInfo.TypeNames)
+			if (namespaces != null)
 			{
-				if (!seen.Add(name)) continue;
-				bool isMatch = !string.IsNullOrEmpty(prefix)
-					&& name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-				var entry = new TemplateCompletionEntry(name, name, GetTypeDescription(name), TemplateCompletionKind.Type);
-				if (isMatch)
+				foreach (string ns in namespaces)
 				{
-					if (matched.Count < MaxItems) matched.Add(entry);
-				}
-				else if (others.Count < MaxItems)
-				{
-					others.Add(entry);
+					foreach (string name in TemplateProjectInfo.GetTypesInNamespace(ns))
+					{
+						if (!seen.Add(name)) continue;
+						bool isMatch = !string.IsNullOrEmpty(prefix)
+							&& name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+						var entry = new TemplateCompletionEntry(name, name, GetTypeDescription(name), TemplateCompletionKind.Type);
+						if (isMatch)
+						{
+							if (matched.Count < MaxItems) matched.Add(entry);
+						}
+						else if (others.Count < MaxItems)
+						{
+							others.Add(entry);
+						}
+					}
 				}
 			}
 			matched.AddRange(others);
@@ -377,28 +403,34 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>有限定符时的补全：命名空间、类型或变量的成员</para>
 		/// <para>命名空间 → 子命名空间 + 命名空间中的类型；类型 → 静态属性、静态方法、内部类型；</para>
-		/// <para>变量 → 实例属性、实例方法</para>
+		/// <para>变量 → 实例属性、实例方法 + 已 using 命名空间中的扩展方法</para>
 		/// </summary>
-		private static List<TemplateCompletionEntry> GetQualifiedItems(TemplateDocument document, TemplateRegion region, int caret, string chain)
+		/// <returns>限定符是否被识别（识别后即使没有成员也不再退回通用补全）</returns>
+		private static bool TryGetQualifiedItems(TemplateDocument document, TemplateRegion region, int caret,
+			string chain, List<string> visibleNamespaces, out List<TemplateCompletionEntry> items)
 		{
-			var items = new List<TemplateCompletionEntry>();
-			if (string.IsNullOrEmpty(chain)) return items;
+			items = new List<TemplateCompletionEntry>();
+			if (string.IsNullOrEmpty(chain)) return false;
 
 			if (string.Equals(chain, "output", StringComparison.OrdinalIgnoreCase))
 			{
 				items.AddRange(ToEntries(AScriptSymbols.OutputMembers));
-				return items;
+				return true;
 			}
 
-			// 局部变量：补全实例成员
+			// 局部变量：补全实例成员与扩展方法
 			foreach (var variable in GetVariables(document, region, caret))
 			{
 				if (!string.Equals(variable.Name, chain, StringComparison.Ordinal)) continue;
 				Type type = ScriptTypeResolver.Resolve(variable.TypeName);
-				// 变量的类型暂时解析不出来时，继续尝试按类型、命名空间解析
-				if (type == null) break;
+				if (type == null)
+				{
+					// 变量的类型暂时解析不出来时，不再退回通用补全（否则会出现与点号无关的补全项）
+					return true;
+				}
 				items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(type)));
-				return items;
+				items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(type, visibleNamespaces)));
+				return true;
 			}
 
 			// 类型：补全静态成员与内部类型
@@ -407,7 +439,7 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				items.AddRange(ToEntries(ScriptTypeResolver.GetStaticMembers(qualifierType)));
 				items.AddRange(ToEntries(ScriptTypeResolver.GetNestedTypes(qualifierType)));
-				return items;
+				return true;
 			}
 
 			// 命名空间：补全子命名空间与命名空间中的类型
@@ -415,8 +447,10 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				items.AddRange(GetNamespaceChildItems(chain));
 				items.AddRange(GetNamespaceTypeItems(chain));
+				return true;
 			}
-			return items;
+
+			return false;
 		}
 
 		private static List<TemplateCompletionEntry> ToEntries(Type type)
@@ -439,6 +473,9 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					case MemberInfoEntryKind.Method:
 						kind = TemplateCompletionKind.Method;
+						break;
+					case MemberInfoEntryKind.ExtensionMethod:
+						kind = TemplateCompletionKind.ExtensionMethod;
 						break;
 					case MemberInfoEntryKind.Type:
 						kind = TemplateCompletionKind.Type;

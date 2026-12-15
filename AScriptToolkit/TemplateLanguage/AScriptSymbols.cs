@@ -50,9 +50,9 @@ namespace AScriptToolkit.TemplateLanguage
 			Symbol("void", "无返回值", TemplateCompletionKind.Keyword),
 			Symbol("object", "对象类型", TemplateCompletionKind.Keyword),
 			// 模板指令
-			Symbol("using", "引入命名空间：@using System;", TemplateCompletionKind.Keyword),
-			Symbol("parameter", "声明模板参数：@parameter name string;", TemplateCompletionKind.Keyword),
-			Symbol("context", "声明模板上下文对象：@context name Type;", TemplateCompletionKind.Keyword),
+			Symbol("using", "引入命名空间：using System;", TemplateCompletionKind.Keyword),
+			Symbol("parameter", "声明模板参数：parameter name string;", TemplateCompletionKind.Keyword),
+			Symbol("context", "声明模板上下文对象：context name Type;", TemplateCompletionKind.Keyword),
 		};
 
 		private static readonly List<TemplateSymbol> _types = new List<TemplateSymbol>

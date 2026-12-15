@@ -50,9 +50,9 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			switch (category)
 			{
-				case ScriptVariableCategory.Parameter: return "参数";
-				case ScriptVariableCategory.Field: return "字段";
-				default: return "局部变量";
+				case ScriptVariableCategory.Parameter: return "(参数)";
+				case ScriptVariableCategory.Field: return "(字段)";
+				default: return "(局部变量)";
 			}
 		}
 
@@ -267,7 +267,30 @@ namespace AScriptToolkit.TemplateLanguage
 				int start = 4;
 				int end = start;
 				while (end < value.Length && (char.IsLetterOrDigit(value[end]) || value[end] == '_' || value[end] == '.')) end++;
-				return end > start ? value.Substring(start, end - start) : null;
+				if (end == start) return null;
+				// 泛型参数也属于类型名的一部分（例如 new List<string>()）
+				if (end < value.Length && value[end] == '<')
+				{
+					int depth = 0;
+					int genericEnd = end;
+					while (genericEnd < value.Length)
+					{
+						char c = value[genericEnd];
+						if (c == '<') depth++;
+						else if (c == '>')
+						{
+							depth--;
+							if (depth == 0)
+							{
+								genericEnd++;
+								break;
+							}
+						}
+						genericEnd++;
+					}
+					if (depth == 0) end = genericEnd;
+				}
+				return value.Substring(start, end - start);
 			}
 			char last = value[value.Length - 1];
 			if (last == 'm' || last == 'M') return "decimal";

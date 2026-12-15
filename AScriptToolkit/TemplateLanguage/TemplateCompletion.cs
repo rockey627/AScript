@@ -21,6 +21,10 @@ namespace AScriptToolkit.TemplateLanguage
 		Snippet = 5,
 		/// <summary>普通文本</summary>
 		Text = 6,
+		/// <summary>命名空间</summary>
+		Namespace = 7,
+		/// <summary>扩展方法</summary>
+		ExtensionMethod = 8,
 	}
 
 	/// <summary>

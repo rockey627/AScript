@@ -68,6 +68,7 @@
     <Compile Include="TemplateLanguage\TemplateRegion.cs" />
     <Compile Include="TemplateLanguage\TemplateScript.cs" />
     <Compile Include="TemplateLanguage\TemplateRegionType.cs" />
+    <Compile Include="TemplateLanguage\TemplateUsingResolver.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="source.extension.vsixmanifest">
@@ -80,6 +81,7 @@
     <Reference Include="System.Xml" />
     <Reference Include="System.Xml.Linq" />
     <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
     <Reference Include="WindowsBase" />
   </ItemGroup>
   <ItemGroup>

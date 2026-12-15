@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 
 namespace AScriptToolkit.TemplateLanguage
 {
@@ -255,6 +256,91 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 		}
 
+		#region 扩展方法
+
+		private static readonly Dictionary<string, List<MethodInfo>> _extensionMethodsByNamespace =
+			new Dictionary<string, List<MethodInfo>>(StringComparer.Ordinal);
+
+		private static readonly object _extensionSync = new object();
+
+		/// <summary>
+		/// <para>获取某个命名空间中定义的扩展方法</para>
+		/// <para>扩展方法定义在静态类中，第一个参数是扩展的目标类型</para>
+		/// </summary>
+		/// <param name="ns">命名空间</param>
+		public static IReadOnlyList<MethodInfo> GetExtensionMethods(string ns)
+		{
+			if (string.IsNullOrEmpty(ns)) return new MethodInfo[0];
+			lock (_extensionSync)
+			{
+				List<MethodInfo> list;
+				if (_extensionMethodsByNamespace.TryGetValue(ns, out list)) return list;
+
+				list = new List<MethodInfo>();
+				foreach (Type type in TemplateProjectInfo.GetClrTypesInNamespace(ns))
+				{
+					if (type == null) continue;
+					// 扩展方法所在的类必须是静态类
+					if (!type.IsAbstract || !type.IsSealed) continue;
+					foreach (MethodInfo method in type.GetMethods(BindingFlags.Public | BindingFlags.Static))
+					{
+						if (!method.IsDefined(typeof(ExtensionAttribute), false)) continue;
+						list.Add(method);
+					}
+				}
+				_extensionMethodsByNamespace[ns] = list;
+				return list;
+			}
+		}
+
+		/// <summary>
+		/// <para>获取适用于指定类型的扩展方法</para>
+		/// <para>只查找给定命名空间中的扩展方法（通常是模板中已 using 的命名空间）</para>
+		/// </summary>
+		/// <param name="targetType">扩展的目标类型</param>
+		/// <param name="namespaces">命名空间</param>
+		public static IEnumerable<MemberInfoEntry> GetExtensionMethods(Type targetType, IEnumerable<string> namespaces)
+		{
+			if (targetType == null || namespaces == null) yield break;
+			foreach (string ns in namespaces)
+			{
+				foreach (MethodInfo method in GetExtensionMethods(ns))
+				{
+					ParameterInfo[] parameters = method.GetParameters();
+					if (parameters.Length == 0) continue;
+					if (!IsApplicable(parameters[0].ParameterType, targetType)) continue;
+					yield return new MemberInfoEntry(method.Name, method.ReturnType, MemberInfoEntryKind.ExtensionMethod,
+						Describe(method), TemplateProjectInfo.GetMemberSummary(method.DeclaringType, method));
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>判断扩展方法的第一个参数是否适用于目标类型</para>
+		/// <para>泛型集合（例如 IEnumerable&lt;T&gt;）按其非泛型接口来判断</para>
+		/// </summary>
+		private static bool IsApplicable(Type parameterType, Type targetType)
+		{
+			if (parameterType == null || targetType == null) return false;
+			if (!parameterType.ContainsGenericParameters) return parameterType.IsAssignableFrom(targetType);
+			if (targetType.ContainsGenericParameters) return false;
+			if (!parameterType.IsGenericType) return false;
+
+			Type definition = parameterType.GetGenericTypeDefinition();
+			if (definition == typeof(IEnumerable<>)) return typeof(System.Collections.IEnumerable).IsAssignableFrom(targetType);
+			if (definition == typeof(ICollection<>)) return typeof(System.Collections.ICollection).IsAssignableFrom(targetType);
+			if (definition == typeof(IList<>)) return typeof(System.Collections.IList).IsAssignableFrom(targetType);
+			if (definition == typeof(IReadOnlyCollection<>)) return typeof(System.Collections.IEnumerable).IsAssignableFrom(targetType);
+			if (definition == typeof(IReadOnlyList<>)) return typeof(System.Collections.IEnumerable).IsAssignableFrom(targetType);
+			if (definition == typeof(List<>)) return typeof(System.Collections.IList).IsAssignableFrom(targetType);
+			if (definition == typeof(Dictionary<,>)) return typeof(System.Collections.IDictionary).IsAssignableFrom(targetType);
+			if (definition == typeof(HashSet<>)) return targetType.IsGenericType
+				&& targetType.GetGenericTypeDefinition() == typeof(HashSet<>);
+			return false;
+		}
+
+		#endregion
+
 		private static string Describe(System.Reflection.MethodInfo method)
 		{
 			var pars = method.GetParameters().Select(p => p.ParameterType.Name + " " + p.Name);
@@ -284,6 +370,8 @@ namespace AScriptToolkit.TemplateLanguage
 		Field = 2,
 		/// <summary>内部（嵌套）类型</summary>
 		Type = 3,
+		/// <summary>扩展方法</summary>
+		ExtensionMethod = 4,
 	}
 
 	/// <summary>

@@ -31,11 +31,17 @@ namespace AScriptToolkit.Editor
 		[Import]
 		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
 
+		/// <summary>
+		/// 补全代理，用于在需要时重新触发一次补全
+		/// </summary>
+		[Import]
+		internal IAsyncCompletionBroker CompletionBroker { get; set; }
+
 		public IAsyncCompletionSource GetOrCreate(ITextView textView)
 		{
 			if (textView == null) return null;
 			return textView.Properties.GetOrCreateSingletonProperty(
-				() => new AScriptCompletionSource(textView, this.TextDocumentFactoryService));
+				() => new AScriptCompletionSource(textView, this.TextDocumentFactoryService, this.CompletionBroker));
 		}
 	}
 
@@ -53,14 +59,25 @@ namespace AScriptToolkit.Editor
 
 		private readonly ITextView _textView;
 		private readonly ITextDocumentFactoryService _documentFactoryService;
+		private readonly IAsyncCompletionBroker _broker;
+
+		/// <summary>当前的补全会话（用于输入点号后重新计算补全内容）</summary>
+		private IAsyncCompletionSession _session;
 
 		/// <summary>当前文档的路径（用于判断是否需要重新扫描项目信息）</summary>
 		private string _documentPath;
 
-		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService)
+		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService,
+			IAsyncCompletionBroker broker)
 		{
 			this._textView = textView;
 			this._documentFactoryService = documentFactoryService;
+			this._broker = broker;
+
+			if (textView != null && textView.TextBuffer != null)
+			{
+				textView.TextBuffer.Changed += OnTextBufferChanged;
+			}
 
 			// 打开文档时就开始扫描项目信息，让第一次补全时数据已经就绪
 			_ = System.Threading.Tasks.Task.Run(() =>
@@ -82,7 +99,7 @@ namespace AScriptToolkit.Editor
 			if (triggerLocation.Snapshot == null) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 删除字符（Backspace 等）时不弹出补全列表
-			if (trigger.Reason == CompletionTriggerReason.Deletion) return CompletionStartData.DoesNotParticipateInCompletion;
+			if (IsDeletion(trigger)) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 输入空格、=、; 等不能构成标识符的字符时，不再参与补全，补全列表随之隐藏
 			if (!CanTrigger(trigger.Character)) return CompletionStartData.DoesNotParticipateInCompletion;
@@ -108,23 +125,32 @@ namespace AScriptToolkit.Editor
 		public Task<CompletionContext> GetCompletionContextAsync(IAsyncCompletionSession session, CompletionTrigger trigger,
 			SnapshotPoint triggerLocation, SnapshotSpan applicableToSpan, CancellationToken token)
 		{
+			// 记录当前会话，输入点号后需要用它重新计算补全内容
+			this._session = session;
+
 			// 删除字符（Backspace 等）时不提供补全项，正在显示的补全列表随之消失
-			if (trigger.Reason == CompletionTriggerReason.Deletion) return Task.FromResult(CompletionContext.Empty);
+			if (IsDeletion(trigger)) return Task.FromResult(CompletionContext.Empty);
 
 			// 触发字符为空格、=、; 等时不再提供补全项，正在显示的补全列表随之消失
 			if (!CanTrigger(trigger.Character)) return Task.FromResult(CompletionContext.Empty);
 
-			string text = triggerLocation.Snapshot.GetText();
+			// 补全内容以当前光标位置为准，这样输入点号后重新计算时能拿到新的上下文
+			SnapshotPoint location = ResolveLocation(session, triggerLocation);
+
+			string text = location.Snapshot.GetText();
 			var document = TemplateDocument.Parse(text);
 
 			// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
 			UpdateProjectInfo();
 
-			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
+			var result = TemplateCompletionEngine.GetCompletions(document, location.Position);
 			if (result.Items.Count == 0)
 			{
-				AScriptLog.Write("补全：位置 " + triggerLocation.Position + " 没有可补全的内容");
+				AScriptLog.Write("补全：位置 " + location.Position + " 没有可补全的内容");
 			}
+
+			// 补全项替换的范围：点号补全时只替换正在输入的标识符，不影响点号之前的名称
+			SnapshotSpan itemSpan = GetApplicableSpan(location, result);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
 			foreach (var entry in result.Items)
@@ -138,7 +164,12 @@ namespace AScriptToolkit.Editor
 					insertText: entry.InsertText,
 					sortText: entry.DisplayText,
 					filterText: entry.DisplayText,
-					attributeIcons: ImmutableArray<ImageElement>.Empty);
+					automationText: entry.DisplayText,
+					attributeIcons: ImmutableArray<ImageElement>.Empty,
+					commitCharacters: ImmutableArray<Char>.Empty,
+					applicableToSpan: itemSpan,
+					isCommittedAsSnippet: false,
+					isPreselected: false);
 				item.Properties.AddProperty(DescriptionProperty, entry.Description);
 				builder.Add(item);
 			}
@@ -195,6 +226,131 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
+		/// 是否是删除字符引起的触发（删除时不显示补全列表）
+		/// </summary>
+		private static bool IsDeletion(CompletionTrigger trigger)
+		{
+			return trigger.Reason == CompletionTriggerReason.Deletion
+				|| trigger.Reason == CompletionTriggerReason.Backspace;
+		}
+
+		/// <summary>
+		/// <para>取当前光标所在的位置</para>
+		/// <para>补全会话开始时传入的位置可能已经过时（例如输入点号之后），</para>
+		/// <para>因此以光标位置为准，保证重新计算时拿到的是最新的上下文</para>
+		/// </summary>
+		private SnapshotPoint ResolveLocation(IAsyncCompletionSession session, SnapshotPoint fallback)
+		{
+			try
+			{
+				ITextView view = session != null ? session.TextView : this._textView;
+				if (view == null) return fallback;
+				ITextBuffer buffer = view.TextBuffer;
+				if (buffer == null) return fallback;
+				ITextSnapshot snapshot = buffer.CurrentSnapshot;
+				if (snapshot == null) return fallback;
+
+				int offset = -1;
+				if (view.Caret != null && view.Caret.Position != null)
+				{
+					offset = view.Caret.Position.BufferPosition.Position;
+				}
+				if (offset < 0 || offset > snapshot.Length) return fallback;
+				return new SnapshotPoint(snapshot, offset);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取光标位置失败：" + ex.Message);
+				return fallback;
+			}
+		}
+
+		/// <summary>
+		/// <para>文本发生变化时的处理</para>
+		/// <para>输入点号后，已经显示的补全列表需要按新的上下文重新计算，</para>
+		/// <para>否则会一直停留在输入点号之前的补全内容上</para>
+		/// </summary>
+		private void OnTextBufferChanged(object sender, TextContentChangedEventArgs e)
+		{
+			if (e == null || e.Changes.Count != 1) return;
+			ITextChange change = e.Changes[0];
+			if (change.OldLength != 0) return;
+			if (change.NewText != ".") return;
+
+			// 文本变化时界面上的光标可能还没有移动到新位置，
+			// 因此把重新计算推迟到本次输入处理结束之后再做
+			ScheduleRecomputeCompletion();
+		}
+
+		/// <summary>
+		/// 把重新计算补全内容的工作安排到界面线程上稍后执行
+		/// </summary>
+		private void ScheduleRecomputeCompletion()
+		{
+			try
+			{
+				ITextView view = this._textView;
+				var wpfView = view as IWpfTextView;
+				if (wpfView == null || wpfView.VisualElement == null) return;
+
+				wpfView.VisualElement.Dispatcher.BeginInvoke(
+					System.Windows.Threading.DispatcherPriority.Input,
+					new Action(() => RecomputeCompletion()));
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("重新计算补全内容失败：" + ex.Message);
+			}
+		}
+
+		/// <summary>
+		/// <para>让当前的补全会话按新的位置重新计算补全内容</para>
+		/// <para>重新计算时会再次调用补全源，从而得到点号之后的内容（成员、扩展方法等）</para>
+		/// </summary>
+		private void RecomputeCompletion()
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return;
+
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return;
+
+				// 以当前光标位置为准
+				int offset = -1;
+				if (view.Caret != null && view.Caret.Position != null)
+				{
+					offset = view.Caret.Position.BufferPosition.Position;
+				}
+				if (offset < 0 || offset > snapshot.Length) return;
+
+				var location = new SnapshotPoint(snapshot, offset);
+				var trigger = new CompletionTrigger(CompletionTriggerReason.Insertion, snapshot, '.');
+
+				IAsyncCompletionSession session = this._session;
+				if (session != null && !session.IsDismissed)
+				{
+					// 已经有正在显示的补全列表，让它按新的位置重新计算
+					session.OpenOrUpdate(trigger, location, CancellationToken.None);
+					AScriptLog.Write("重新计算补全内容，位置 " + offset);
+					return;
+				}
+
+				// 补全列表已经被关闭（例如用户按了 Esc），重新触发一次
+				if (this._broker == null) return;
+				IAsyncCompletionSession newSession = this._broker.TriggerCompletion(view, trigger, location, CancellationToken.None);
+				if (newSession == null) return;
+				newSession.OpenOrUpdate(trigger, location, CancellationToken.None);
+				AScriptLog.Write("重新触发补全，位置 " + offset);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("重新计算补全内容失败：" + ex.Message);
+			}
+		}
+
+		/// <summary>
 		/// <para>补全项所替换的范围</para>
 		/// <para>优先使用补全引擎计算出的范围（点号补全时范围为空，成员名插入到点号之后）</para>
 		/// </summary>
@@ -235,7 +391,10 @@ namespace AScriptToolkit.Editor
 			{
 				case TemplateCompletionKind.Keyword: moniker = KnownMonikers.Constant; break;
 				case TemplateCompletionKind.Type: moniker = KnownMonikers.Class; break;
+				// 命名空间使用与 C# 补全提示中相同的图标
+				case TemplateCompletionKind.Namespace: moniker = KnownMonikers.Namespace; break;
 				case TemplateCompletionKind.Method: moniker = KnownMonikers.Method; break;
+				case TemplateCompletionKind.ExtensionMethod: moniker = KnownMonikers.ExtensionMethod; break;
 				case TemplateCompletionKind.Property: moniker = KnownMonikers.Property; break;
 				case TemplateCompletionKind.Variable: moniker = KnownMonikers.LocalVariable; break;
 				default: moniker = KnownMonikers.Field; break;

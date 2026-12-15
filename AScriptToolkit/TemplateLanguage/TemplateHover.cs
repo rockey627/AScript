@@ -47,14 +47,14 @@ namespace AScriptToolkit.TemplateLanguage
 				case TemplateRegionType.Comment:
 					if (IsOnMarker(document, region, position, out int commentStart, out int commentLength))
 					{
-						return new TemplateHoverInfo("模板注释块：@* ... *@，注释块中的内容在生成代码时被丢弃", commentStart, commentLength);
+						return new TemplateHoverInfo("模板注释块：@* ... *@，注释块中的内容在生成代码时被忽略", commentStart, commentLength);
 					}
 					return null;
 
 				case TemplateRegionType.Expression:
 					if (IsOnMarker(document, region, position, out int expressionStart, out int expressionLength))
 					{
-						return new TemplateHoverInfo("模板表达式：${ ... }，表达式的结果被写入输出流", expressionStart, expressionLength);
+						return new TemplateHoverInfo("模板表达式：${ ... }，表达式的结果会写入输出流", expressionStart, expressionLength);
 					}
 					break;
 
@@ -171,15 +171,15 @@ namespace AScriptToolkit.TemplateLanguage
 			string content = document.GetScriptText(region);
 			if (content.StartsWith("using", StringComparison.Ordinal))
 			{
-				return "@using 引入命名空间，例如：@using System.Text;";
+				return "using 引入命名空间，例如：using System.Text;";
 			}
 			if (content.StartsWith("parameter", StringComparison.Ordinal))
 			{
-				return "@parameter 声明模板参数，例如：@parameter name string;";
+				return "parameter 声明模板参数，例如：parameter name string;";
 			}
 			if (content.StartsWith("context", StringComparison.Ordinal))
 			{
-				return "@context 声明模板上下文对象，例如：@context ctx MyContext;";
+				return "context 声明上下文变量，例如：context name string;";
 			}
 			return null;
 		}
@@ -194,7 +194,7 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
 				{
-					return "方法 output." + symbol.Name + "(...)";
+					return "(方法) output." + symbol.Name + "(...)";
 				}
 			}
 			foreach (var symbol in AScriptSymbols.Builtins)
@@ -204,9 +204,9 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					case TemplateCompletionKind.Variable:
 						// 模板内置对象（output、model）相当于模板的字段
-						return "字段 " + symbol.Name;
+						return "(字段) " + symbol.Name;
 					case TemplateCompletionKind.Method:
-						return "方法 " + symbol.Name + "(...)";
+						return "(方法) " + symbol.Name + "(...)";
 					default:
 						return symbol.Description;
 				}
@@ -215,14 +215,14 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
 				{
-					return "关键字：" + symbol.Description;
+					return "(关键字) " + symbol.Description;
 				}
 			}
 			foreach (var symbol in AScriptSymbols.Types)
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
 				{
-					return "类型：" + symbol.Description;
+					return "(类型) " + symbol.Description;
 				}
 			}
 
@@ -239,13 +239,13 @@ namespace AScriptToolkit.TemplateLanguage
 			string fullName = TemplateProjectInfo.GetTypeFullName(word);
 			if (!string.IsNullOrEmpty(fullName))
 			{
-				return "类型：" + fullName;
+				return "(类型) " + fullName;
 			}
 
 			// 命名空间
 			if (TemplateProjectInfo.IsNamespacePrefix(word))
 			{
-				return "命名空间：" + word;
+				return "(命名空间) " + word;
 			}
 			return null;
 		}
