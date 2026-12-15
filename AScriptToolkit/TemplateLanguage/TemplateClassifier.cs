@@ -22,6 +22,10 @@ namespace AScriptToolkit.TemplateLanguage
 		Operator = 5,
 		/// <summary>类型</summary>
 		Type = 6,
+		/// <summary>控制流关键字（if、else、for、return 等，与 C# 的 keyword - control 一致）</summary>
+		ControlKeyword = 7,
+		/// <summary>方法名（与 C# 的 method name 一致）</summary>
+		Method = 8,
 	}
 
 	/// <summary>
@@ -130,20 +134,63 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
-			foreach (var token in ScriptLexer.Tokenize(script, region.ContentStart))
+			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
+			for (int i = 0; i < tokens.Count; i++)
 			{
+				ScriptToken token = tokens[i];
 				TemplateClassificationKind kind = GetKind(token.Kind);
-				if (token.Kind == ScriptTokenKind.Identifier)
+				int offset = token.Start - region.ContentStart;
+				if (offset < 0 || offset + token.Length > script.Length) continue;
+				string word = script.Substring(offset, token.Length);
+
+				if (token.Kind == ScriptTokenKind.Keyword)
 				{
-					int offset = token.Start - region.ContentStart;
-					if (offset >= 0 && offset + token.Length <= script.Length
-						&& AScriptSymbols.IsType(script.Substring(offset, token.Length)))
+					// 控制流关键字与 C# 一致，使用 keyword - control 着色
+					if (AScriptSymbols.IsControlKeyword(word))
+					{
+						kind = TemplateClassificationKind.ControlKeyword;
+					}
+				}
+				else if (token.Kind == ScriptTokenKind.Identifier)
+				{
+					if (AScriptSymbols.IsType(word))
 					{
 						kind = TemplateClassificationKind.Type;
+					}
+					else if (IsMethodCall(script, tokens, i, region.ContentStart))
+					{
+						kind = TemplateClassificationKind.Method;
 					}
 				}
 				Add(result, token.Start, token.Length, kind);
 			}
+		}
+
+		/// <summary>
+		/// <para>判断标识符是否为方法名</para>
+		/// <para>标识符后紧跟 '(' 时视为方法调用（new Foo() 中的 Foo 是类型，不算方法名）</para>
+		/// </summary>
+		private static bool IsMethodCall(string script, List<ScriptToken> tokens, int index, int contentStart)
+		{
+			ScriptToken token = tokens[index];
+			int offset = token.Start - contentStart;
+			int after = offset + token.Length;
+			int i = after;
+			while (i < script.Length && char.IsWhiteSpace(script[i])) i++;
+			if (i >= script.Length || script[i] != '(') return false;
+
+			// new Foo()：Foo 是类型
+			if (index > 0)
+			{
+				ScriptToken previous = tokens[index - 1];
+				int previousOffset = previous.Start - contentStart;
+				if (previousOffset >= 0 && previousOffset + previous.Length <= script.Length
+					&& string.Equals(script.Substring(previousOffset, previous.Length), "new", StringComparison.Ordinal))
+				{
+					return false;
+				}
+			}
+			return true;
 		}
 
 		private static TemplateClassificationKind GetKind(ScriptTokenKind kind)

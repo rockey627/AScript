@@ -35,6 +35,8 @@ namespace AScriptToolkit.Editor
 	/// <para>AScript 模板的分类器</para>
 	/// <para>脚本内容使用编辑器内置的分类类型（关键字、字符串、数字、注释、运算符、标识符、类型），</para>
 	/// <para>因此颜色与 C# 代码保持一致；模板标记 @{ }、${ } 使用关键字类型，显示为蓝色</para>
+	/// <para>控制流关键字（if、else、for、return 等）使用 C# 的 "keyword - control"，</para>
+	/// <para>方法名使用 C# 的 "method name"，颜色随用户在 C# 颜色设置中的改动同步变化</para>
 	/// </summary>
 	internal sealed class AScriptClassifier : IClassifier
 	{
@@ -132,16 +134,20 @@ namespace AScriptToolkit.Editor
 			if (this._types.TryGetValue(kind, out type)) return type;
 
 			type = null;
-			string name = GetClassificationName(kind);
-			if (name != null && this._registry != null)
+			string[] names = GetClassificationNames(kind);
+			if (names != null && this._registry != null)
 			{
-				try
+				foreach (string name in names)
 				{
-					type = this._registry.GetClassificationType(name);
-				}
-				catch (Exception ex)
-				{
-					AScriptLog.Write("获取分类类型失败：" + name + "，" + ex.Message);
+					try
+					{
+						type = this._registry.GetClassificationType(name);
+					}
+					catch (Exception ex)
+					{
+						AScriptLog.Write("获取分类类型失败：" + name + "，" + ex.Message);
+					}
+					if (type != null) break;
 				}
 			}
 			if (type != null) this._types[kind] = type;
@@ -149,20 +155,36 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
-		/// 着色种类对应的编辑器分类类型
+		/// <para>着色种类对应的编辑器分类类型</para>
+		/// <para>控制流关键字与方法名使用 Roslyn（C# 编译器）的分类类型，</para>
+		/// <para>这样颜色与用户在「工具 &gt; 选项 &gt; 文本编辑器 &gt; C#」中设置的完全一致</para>
 		/// </summary>
-		private static string GetClassificationName(TemplateClassificationKind kind)
+		private static string[] GetClassificationNames(TemplateClassificationKind kind)
 		{
 			switch (kind)
 			{
-				case TemplateClassificationKind.Keyword: return PredefinedClassificationTypeNames.Keyword;
-				case TemplateClassificationKind.Identifier: return PredefinedClassificationTypeNames.Identifier;
-				case TemplateClassificationKind.String: return PredefinedClassificationTypeNames.String;
-				case TemplateClassificationKind.Number: return PredefinedClassificationTypeNames.Number;
-				case TemplateClassificationKind.Comment: return PredefinedClassificationTypeNames.Comment;
-				case TemplateClassificationKind.Operator: return PredefinedClassificationTypeNames.Operator;
-				case TemplateClassificationKind.Type: return PredefinedClassificationTypeNames.Type;
-				default: return null;
+				case TemplateClassificationKind.Keyword:
+					return new[] { PredefinedClassificationTypeNames.Keyword };
+				case TemplateClassificationKind.ControlKeyword:
+					// C# 的控制流关键字：keyword - control（找不到时退回普通关键字）
+					return new[] { "keyword - control", PredefinedClassificationTypeNames.Keyword };
+				case TemplateClassificationKind.Method:
+					// C# 的方法名：method name（找不到时退回标识符）
+					return new[] { "method name", PredefinedClassificationTypeNames.Identifier };
+				case TemplateClassificationKind.Identifier:
+					return new[] { PredefinedClassificationTypeNames.Identifier };
+				case TemplateClassificationKind.String:
+					return new[] { PredefinedClassificationTypeNames.String };
+				case TemplateClassificationKind.Number:
+					return new[] { PredefinedClassificationTypeNames.Number };
+				case TemplateClassificationKind.Comment:
+					return new[] { PredefinedClassificationTypeNames.Comment };
+				case TemplateClassificationKind.Operator:
+					return new[] { PredefinedClassificationTypeNames.Operator };
+				case TemplateClassificationKind.Type:
+					return new[] { PredefinedClassificationTypeNames.Type };
+				default:
+					return null;
 			}
 		}
 	}

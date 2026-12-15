@@ -5,6 +5,19 @@ using System.Text.RegularExpressions;
 namespace AScriptToolkit.TemplateLanguage
 {
 	/// <summary>
+	/// 变量的类别
+	/// </summary>
+	public enum ScriptVariableCategory
+	{
+		/// <summary>局部变量</summary>
+		Local = 0,
+		/// <summary>参数（由 @parameter 声明）</summary>
+		Parameter = 1,
+		/// <summary>字段（模板内置对象、@context 声明的对象）</summary>
+		Field = 2,
+	}
+
+	/// <summary>
 	/// 脚本中声明的变量
 	/// </summary>
 	public sealed class ScriptVariable
@@ -17,13 +30,45 @@ namespace AScriptToolkit.TemplateLanguage
 		public string Description { get; private set; }
 		/// <summary>是否由指令声明</summary>
 		public bool IsDirective { get; private set; }
+		/// <summary>变量类别</summary>
+		public ScriptVariableCategory Category { get; private set; }
 
-		public ScriptVariable(string name, string typeName, string description, bool isDirective)
+		public ScriptVariable(string name, string typeName, string description, bool isDirective,
+			ScriptVariableCategory category = ScriptVariableCategory.Local)
 		{
 			this.Name = name;
 			this.TypeName = typeName;
 			this.Description = description;
 			this.IsDirective = isDirective;
+			this.Category = category;
+		}
+
+		/// <summary>
+		/// 类别对应的中文名称
+		/// </summary>
+		public static string GetCategoryLabel(ScriptVariableCategory category)
+		{
+			switch (category)
+			{
+				case ScriptVariableCategory.Parameter: return "参数";
+				case ScriptVariableCategory.Field: return "字段";
+				default: return "局部变量";
+			}
+		}
+
+		/// <summary>
+		/// <para>变量的显示文本，格式为：类别 类型 变量名</para>
+		/// <para>例如：局部变量 int total、参数 string name、字段 output</para>
+		/// </summary>
+		public string DisplayText
+		{
+			get
+			{
+				string label = GetCategoryLabel(this.Category);
+				return this.TypeName == null
+					? label + " " + this.Name
+					: label + " " + this.TypeName + " " + this.Name;
+			}
 		}
 	}
 
@@ -83,7 +128,10 @@ namespace AScriptToolkit.TemplateLanguage
 					string desc = kind == "parameter"
 						? "模板参数（由 @parameter 声明）"
 						: "模板上下文对象（由 @context 声明）";
-					result.Add(new ScriptVariable(name, typeName, desc, true));
+					ScriptVariableCategory category = kind == "parameter"
+						? ScriptVariableCategory.Parameter
+						: ScriptVariableCategory.Field;
+					result.Add(new ScriptVariable(name, typeName, desc, true, category));
 				}
 			}
 			return result;

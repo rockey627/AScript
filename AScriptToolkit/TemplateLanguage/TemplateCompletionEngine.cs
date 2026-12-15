@@ -22,6 +22,22 @@ namespace AScriptToolkit.TemplateLanguage
 		};
 
 		/// <summary>
+		/// <para>指定区域是否提供智能提示</para>
+		/// <para>脚本块（@{...}、@(...)）、脚本行（@...）、其中的指令以及表达式（${...}）提供智能提示，</para>
+		/// <para>模板的普通文本中不提供智能提示</para>
+		/// </summary>
+		/// <param name="region">模板区域</param>
+		/// <returns></returns>
+		public static bool CanComplete(TemplateRegion region)
+		{
+			if (region == null) return false;
+			return region.Type == TemplateRegionType.ScriptBlock
+				|| region.Type == TemplateRegionType.ScriptLine
+				|| region.Type == TemplateRegionType.Directive
+				|| region.Type == TemplateRegionType.Expression;
+		}
+
+		/// <summary>
 		/// 获取指定位置的补全结果
 		/// </summary>
 		/// <param name="document">模板文档</param>
@@ -33,7 +49,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (caret < 0 || caret > document.Text.Length) return TemplateCompletionResult.Empty;
 
 			var region = document.FindRegion(caret);
-			if (region == null || !region.IsScript) return TemplateCompletionResult.Empty;
+			if (!CanComplete(region)) return TemplateCompletionResult.Empty;
 
 			string text = document.Text;
 			int wordStart = FindWordStart(text, caret, region.ContentStart);
@@ -214,10 +230,7 @@ namespace AScriptToolkit.TemplateLanguage
 			var items = new List<TemplateCompletionEntry>();
 			foreach (var variable in GetVariables(document, region, caret))
 			{
-				string description = variable.TypeName == null
-					? variable.Description
-					: variable.Description + "：" + variable.TypeName;
-				items.Add(new TemplateCompletionEntry(variable.Name, variable.Name, description, TemplateCompletionKind.Variable));
+				items.Add(new TemplateCompletionEntry(variable.Name, variable.Name, variable.DisplayText, TemplateCompletionKind.Variable));
 			}
 			return items;
 		}

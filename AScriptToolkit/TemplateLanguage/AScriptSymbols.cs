@@ -112,6 +112,16 @@ namespace AScriptToolkit.TemplateLanguage
 
 		private static readonly HashSet<string> _keywordSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+		/// <summary>
+		/// <para>控制流关键字</para>
+		/// <para>与 C# 保持一致：控制流关键字使用 "keyword - control" 分类着色</para>
+		/// </summary>
+		private static readonly HashSet<string> _controlKeywordSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+		{
+			"if", "else", "switch", "case", "default", "for", "foreach", "in", "while", "do",
+			"return", "break", "continue", "goto", "throw", "try", "catch", "finally", "when", "yield",
+		};
+
 		static AScriptSymbols()
 		{
 			foreach (var item in _keywords)
@@ -161,6 +171,17 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			if (string.IsNullOrEmpty(word)) return false;
 			return _keywordSet.Contains(word);
+		}
+
+		/// <summary>
+		/// 是否为控制流关键字
+		/// </summary>
+		/// <param name="word"></param>
+		/// <returns></returns>
+		public static bool IsControlKeyword(string word)
+		{
+			if (string.IsNullOrEmpty(word)) return false;
+			return _controlKeywordSet.Contains(word);
 		}
 
 		/// <summary>

@@ -34,7 +34,8 @@ namespace AScriptToolkit.Editor
 
 	/// <summary>
 	/// <para>AScript 模板的补全源</para>
-	/// <para>在模板的脚本区域（${}、@{}、@()、脚本行、指令）中提供关键字、类型、模板内置对象和局部变量的补全</para>
+	/// <para>在模板的脚本块（@{}、@()）、脚本行（@...）、表达式（${}）中提供关键字、类型、模板内置对象和局部变量的补全，</para>
+	/// <para>模板的普通文本中不提供智能提示</para>
 	/// </summary>
 	internal sealed class AScriptCompletionSource : IAsyncCompletionSource
 	{
@@ -55,7 +56,8 @@ namespace AScriptToolkit.Editor
 
 			var document = TemplateDocument.Parse(text);
 			var region = document.FindRegion(triggerLocation.Position);
-			if (region == null || !region.IsScript) return CompletionStartData.DoesNotParticipateInCompletion;
+			// 只有脚本块、脚本行、表达式中才提供智能提示，模板的普通文本中不提供
+			if (!TemplateCompletionEngine.CanComplete(region)) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
 			if (result.Items.Count == 0) return CompletionStartData.DoesNotParticipateInCompletion;

@@ -76,7 +76,11 @@ namespace AScriptToolkit.TemplateLanguage
 					break;
 			}
 
-			// 脚本内容：变量、内置对象、类型、关键字
+			// 脚本内容：变量、内置对象、类型、关键字（模板的普通文本中不提供）
+			if (region.Type == TemplateRegionType.Text)
+			{
+				return null;
+			}
 			string word = GetWordAt(document.Text, position);
 			if (string.IsNullOrEmpty(word)) return null;
 			string symbolDescription = GetSymbolDescription(document, region, word);
@@ -175,15 +179,30 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 获取符号（内置对象、类型、关键字、变量）的说明
+		/// <para>获取符号（内置对象、类型、关键字、变量）的说明</para>
+		/// <para>变量按「类别 类型 变量名」的格式给出，例如：局部变量 int total</para>
 		/// </summary>
 		private static string GetSymbolDescription(TemplateDocument document, TemplateRegion region, string word)
 		{
-			foreach (var symbol in AScriptSymbols.Builtins)
+			foreach (var symbol in AScriptSymbols.OutputMembers)
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
 				{
-					return symbol.Description;
+					return "方法 output." + symbol.Name + "(...)";
+				}
+			}
+			foreach (var symbol in AScriptSymbols.Builtins)
+			{
+				if (!string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase)) continue;
+				switch (symbol.Kind)
+				{
+					case TemplateCompletionKind.Variable:
+						// 模板内置对象（output、model）相当于模板的字段
+						return "字段 " + symbol.Name;
+					case TemplateCompletionKind.Method:
+						return "方法 " + symbol.Name + "(...)";
+					default:
+						return symbol.Description;
 				}
 			}
 			foreach (var symbol in AScriptSymbols.Keywords)
@@ -207,9 +226,7 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var variable in variables)
 			{
 				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;
-				return variable.TypeName == null
-					? variable.Description
-					: variable.Description + "：" + variable.TypeName;
+				return variable.DisplayText;
 			}
 			return null;
 		}
