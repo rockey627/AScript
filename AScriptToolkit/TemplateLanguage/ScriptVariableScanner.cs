@@ -79,7 +79,7 @@ namespace AScriptToolkit.TemplateLanguage
 	public static class ScriptVariableScanner
 	{
 		private static readonly Regex _directiveRegex = new Regex(
-			@"^\s*(parameter|context)\s+([A-Za-z_]\w*)\s*([A-Za-z_][\w\.]*(?:\s*<[^>]*>)?(?:\s*\[\s*\])?)?\s*;",
+			@"^\s*(parameter|context)\s+([A-Za-z_]\w*)\s*([A-Za-z_][\w\.]*(?:\s*<[^>]*>)?(?:\s*\[\s*\])?)?(?:\s+[^;\r\n]*)?\s*;",
 			RegexOptions.Multiline | RegexOptions.Compiled);
 
 		private static readonly Regex _foreachRegex = new Regex(
