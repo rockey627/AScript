@@ -1,5 +1,4 @@
 ﻿using AScript.Generation;
-using AScript.Nodes;
 using AScript.Syntaxs;
 using System;
 using System.Text;
@@ -55,7 +54,7 @@ namespace AScript.TokenHandlers
 			{
 				//var node = new TemplateContextNode { Variable = variableToken.Value.Value, Type = sb.ToString().Trim() };
 				//e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
-				_generator.AddContextVariable(variableToken.Value.Value, sb.ToString().Trim());
+				_generator?.AddContextVariable(variableToken.Value.Value, sb.ToString().Trim());
 			}
 		}
 	}

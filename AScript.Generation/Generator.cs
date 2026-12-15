@@ -18,12 +18,12 @@ namespace AScript.Generation
 		public object MethodReturnType { get; set; }
 
 		private HashSet<string> _Using;
-		private Dictionary<string, object> _ContextVariables;
-		private Dictionary<string, object> _MethodParameters;
+		private Dictionary<string, GenerateVariable> _ContextVariables;
+		private Dictionary<string, GenerateVariable> _MethodParameters;
 
 		public HashSet<string> Using => _Using;
-		public Dictionary<string, object> ContextVariables => _ContextVariables;
-		public Dictionary<string, object> MethodParameters => _MethodParameters;
+		public Dictionary<string, GenerateVariable> ContextVariables => _ContextVariables;
+		public Dictionary<string, GenerateVariable> MethodParameters => _MethodParameters;
 
 		public ScriptContext Context { get; private set; }
 		public object Source => _source;
@@ -89,16 +89,16 @@ namespace AScript.Generation
 			_Using.Add(usingNamespace);
 		}
 
-		public void AddContextVariable(string name, object type)
+		public void AddContextVariable(string name, object type, string defaultValue = null)
 		{
-			if (_ContextVariables == null) _ContextVariables = new Dictionary<string, object>();
-			_ContextVariables[name] = type;
+			if (_ContextVariables == null) _ContextVariables = new Dictionary<string, GenerateVariable>();
+			_ContextVariables[name] = new GenerateVariable(type, defaultValue);
 		}
 
-		public void AddMethodParameter(string name, object type)
+		public void AddMethodParameter(string name, object type, string defaultValue = null)
 		{
-			if (_MethodParameters == null) _MethodParameters = new Dictionary<string, object>();
-			_MethodParameters[name] = type;
+			if (_MethodParameters == null) _MethodParameters = new Dictionary<string, GenerateVariable>();
+			_MethodParameters[name] = new GenerateVariable(type, defaultValue);
 		}
 
 		private ITreeNode BuildNode()
@@ -196,7 +196,7 @@ namespace AScript.Generation
 					foreach (var item in _MethodParameters)
 					{
 						// private {type} {var};
-						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value));
+						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value.Type));
 					}
 				}
 				if (_ContextVariables != null && _ContextVariables.Count > 0)
@@ -205,7 +205,7 @@ namespace AScript.Generation
 					foreach (var item in _ContextVariables)
 					{
 						// private {type} {var};
-						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value));
+						WriteFieldDefine(writer, item.Key, item.Value);
 					}
 				}
 				if (hasFields) writer.WriteLine();
@@ -252,6 +252,24 @@ namespace AScript.Generation
 			writer.Write(type);
 			writer.Write(" ");
 			writer.Write(name);
+			writer.WriteLine(";");
+		}
+
+		/// <summary>
+		/// 输出字段定义：private Type Variable = defaultValue;
+		/// </summary>
+		private static void WriteFieldDefine(TextWriter writer, string name, GenerateVariable variable)
+		{
+			writer.Write("\t\t");
+			writer.Write("private ");
+			writer.Write(GenerateTypes.GetTypeName(variable.Type));
+			writer.Write(" ");
+			writer.Write(name);
+			if (!string.IsNullOrEmpty(variable.DefaultValue))
+			{
+				writer.Write(" = ");
+				writer.Write(variable.DefaultValue);
+			}
 			writer.WriteLine(";");
 		}
 	}

@@ -1243,7 +1243,7 @@ namespace AScript.Generation
 				{
 					if (item.Key == Template.DefaultOptions.OutputVar) continue;
 					if (i > 0) _writer.Write(", ");
-					_writer.Write(GenerateTypes.GetTypeName(item.Value));
+					_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
 					_writer.Write(" ");
 					_writer.Write(item.Key);
 					i++;
@@ -1283,7 +1283,7 @@ namespace AScript.Generation
 					}
 					else
 					{
-						_writer.Write(GenerateTypes.GetTypeName(item.Value));
+						_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
 						_writer.Write(" ");
 						_writer.Write(item.Key);
 					}
@@ -1347,7 +1347,7 @@ namespace AScript.Generation
 				this.Indentation += "\t";
 				foreach (var item in _generator.ContextVariables)
 				{
-					WriteContextVariableAssign(item.Key, GenerateTypes.GetTypeName(item.Value));
+					WriteContextVariableAssign(item.Key, GenerateTypes.GetTypeName(item.Value.Type));
 				}
 				this.Indentation = this.Indentation.Substring(0, this.Indentation.Length - 1);
 				_writer.Write(this.Indentation);
@@ -1405,7 +1405,7 @@ namespace AScript.Generation
 			foreach (var item in _generator.MethodParameters)
 			{
 				if (i > 0) _writer.Write(", ");
-				_writer.Write(GenerateTypes.GetTypeName(item.Value));
+				_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
 				_writer.Write(" ");
 				_writer.Write(item.Key);
 				i++;
