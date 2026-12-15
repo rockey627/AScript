@@ -37,7 +37,7 @@ namespace AScriptToolkit
 			writer.WriteLine("//     此代码由工具生成。");
 			writer.Write("//     运行时版本: ");
 			writer.WriteLine(typeof(A3FilePreprocessor).Assembly.GetName().Version.ToString());
-			writer.WriteLine();
+			writer.WriteLine("// ");
 			writer.WriteLine("//     对此文件的更改可能导致不正确的行为，");
 			writer.WriteLine("//     如果重新生成代码，这些更改将会丢失。");
 			writer.WriteLine("// </auto-generated>");
