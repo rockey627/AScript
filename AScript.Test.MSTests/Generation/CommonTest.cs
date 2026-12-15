@@ -920,5 +920,57 @@ namespace Test
 			Assert.AreEqual(expected, code);
 		}
 
+		[TestMethod]
+		public void Test12_using()
+		{
+			string source = @"
+using Consoles1.Test;
+context age int;
+parameter name string;
+
+int a = 10;
+int b = 20;
+a + b+age
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+using Consoles1.Test;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		private string name;
+		private int age;
+
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval(string name)
+		{
+			this.name = name;
+			if (this.Context != null)
+			{
+				if (this.Context.TryGetValue(""age"", out var __age__))
+				{
+					this.age = (int)__age__;
+				}
+			}
+
+			int a = 10;
+			int b = 20;
+			return a + b + age;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
 	}
 }

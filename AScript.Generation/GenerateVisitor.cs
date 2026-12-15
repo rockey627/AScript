@@ -1328,16 +1328,16 @@ namespace AScript.Generation
 			this.Indentation += "\t";
 			bool hasAssign = false;
 			// 参数赋值给类的字段
-			if (_generator._MethodParameters != null && _generator._MethodParameters.Count > 0)
+			if (_generator.MethodParameters != null && _generator.MethodParameters.Count > 0)
 			{
 				hasAssign = true;
-				foreach (var item in _generator._MethodParameters)
+				foreach (var item in _generator.MethodParameters)
 				{
 					WriteMethodParameterAssign(item.Key);
 				}
 			}
 			// 输出_ContextNodes列表：this.Variable = (Type)this.Context.EvalVar("Variable");
-			if (_generator._ContextVariables != null && _generator._ContextVariables.Count > 0)
+			if (_generator.ContextVariables != null && _generator.ContextVariables.Count > 0)
 			{
 				hasAssign = true;
 				_writer.Write(this.Indentation);
@@ -1345,7 +1345,7 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("{");
 				this.Indentation += "\t";
-				foreach (var item in _generator._ContextVariables)
+				foreach (var item in _generator.ContextVariables)
 				{
 					WriteContextVariableAssign(item.Key, GenerateTypes.GetTypeName(item.Value));
 				}
@@ -1400,9 +1400,9 @@ namespace AScript.Generation
 		/// </summary>
 		private void WriteMethodParameters()
 		{
-			if (_generator._MethodParameters == null || _generator._MethodParameters.Count == 0) return;
+			if (_generator.MethodParameters == null || _generator.MethodParameters.Count == 0) return;
 			int i = 0;
-			foreach (var item in _generator._MethodParameters)
+			foreach (var item in _generator.MethodParameters)
 			{
 				if (i > 0) _writer.Write(", ");
 				_writer.Write(GenerateTypes.GetTypeName(item.Value));

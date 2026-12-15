@@ -18,37 +18,12 @@ namespace AScript.Generation
 		public object MethodReturnType { get; set; }
 
 		private HashSet<string> _Using;
+		private Dictionary<string, object> _ContextVariables;
+		private Dictionary<string, object> _MethodParameters;
 
-		public HashSet<string> Using
-		{
-			get
-			{
-				if (_Using == null) _Using = new HashSet<string>();
-				return _Using;
-			}
-		}
-
-		internal Dictionary<string, object> _ContextVariables;
-
-		public Dictionary<string, object> ContextVariables
-		{
-			get
-			{
-				if (_ContextVariables == null) _ContextVariables = new Dictionary<string, object>();
-				return _ContextVariables;
-			}
-		}
-
-		internal Dictionary<string, object> _MethodParameters;
-
-		public Dictionary<string, object> MethodParameters
-		{
-			get
-			{
-				if (_MethodParameters == null) _MethodParameters = new Dictionary<string, object>();
-				return _MethodParameters;
-			}
-		}
+		public HashSet<string> Using => _Using;
+		public Dictionary<string, object> ContextVariables => _ContextVariables;
+		public Dictionary<string, object> MethodParameters => _MethodParameters;
 
 		public ScriptContext Context { get; private set; }
 		public object Source => _source;
@@ -92,18 +67,13 @@ namespace AScript.Generation
 			if (_isTemplate)
 			{
 				this.MethodName = "Render";
-				InitTemplateMethodParameters();
+				AddMethodParameter(Template.DefaultOptions.ModelVar, "dynamic");
+				AddMethodParameter(Template.DefaultOptions.OutputVar, "System.IO.TextWriter");
 			}
 			else
 			{
 				this.MethodName = "Eval";
 			}
-		}
-
-		private void InitTemplateMethodParameters()
-		{
-			AddMethodParameter(Template.DefaultOptions.ModelVar, "dynamic");
-			AddMethodParameter(Template.DefaultOptions.OutputVar, "System.IO.TextWriter");
 		}
 
 		public bool IsMethodReturnVoid()
@@ -115,30 +85,32 @@ namespace AScript.Generation
 
 		public void AddUsing(string usingNamespace)
 		{
-			this.Using.Add(usingNamespace);
+			if (_Using == null) _Using = new HashSet<string>();
+			_Using.Add(usingNamespace);
 		}
 
 		public void AddContextVariable(string name, object type)
 		{
-			this.ContextVariables[name] = type;
+			if (_ContextVariables == null) _ContextVariables = new Dictionary<string, object>();
+			_ContextVariables[name] = type;
 		}
 
 		public void AddMethodParameter(string name, object type)
 		{
-			this.MethodParameters[name] = type;
+			if (_MethodParameters == null) _MethodParameters = new Dictionary<string, object>();
+			_MethodParameters[name] = type;
 		}
 
 		private ITreeNode BuildNode()
 		{
 			if (_source is ITreeNode node) return node;
 			BuildOptions options = null;
-			var context = this.Context;
+			var context = new ScriptContext(this.Context);
+			context.AddTokenHandler("using", new TemplateUsingTokenHandler(this));
+			context.AddTokenHandler("context", new TemplateContextTokenHandler(this));
+			context.AddTokenHandler("parameter", new TemplateParameterTokenHandler(this));
 			if (_isTemplate)
 			{
-				context = new ScriptContext(this.Context);
-				context.AddTokenHandler("using", new TemplateUsingTokenHandler(this));
-				context.AddTokenHandler("context", new TemplateContextTokenHandler(this));
-				context.AddTokenHandler("parameter", new TemplateParameterTokenHandler(this));
 				string baseDirectory = _source is FileInfo file2 ? file2.DirectoryName : null;
 				options = new BuildOptions(Script.DefaultOptions)
 				{
@@ -170,7 +142,7 @@ namespace AScript.Generation
 			string namespace0 = this.Namespace;
 			if (string.IsNullOrEmpty(namespace0))
 			{
-				namespace0 = "AGenerator.Generated";
+				namespace0 = "AScript.Generation.Generated";
 			}
 			string className = this.ClassName;
 			if (string.IsNullOrEmpty(className))
