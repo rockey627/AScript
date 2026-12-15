@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace AScriptToolkit.TemplateLanguage
@@ -45,12 +47,52 @@ namespace AScriptToolkit.TemplateLanguage
 		private static DateTime _assemblyScanTime = DateTime.MinValue;
 		private static bool _sourceScanning;
 		private static bool _assemblyScanning;
-		private static IReadOnlyList<string> _sourceNamespaces = new string[0];
-		private static IReadOnlyList<string> _sourceTypes = new string[0];
-		private static IReadOnlyList<string> _assemblyNamespaces = new string[0];
-		private static IReadOnlyList<string> _assemblyTypes = new string[0];
-		private static IReadOnlyList<string> _mergedNamespaces;
-		private static IReadOnlyList<string> _mergedTypes;
+
+		#region 扫描结果
+
+		/// <summary>源文件扫描得到的命名空间</summary>
+		private static List<string> _sourceNamespaces = new List<string>();
+
+		/// <summary>源文件扫描得到的「命名空间 → 类型名」</summary>
+		private static Dictionary<string, List<string>> _sourceTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+		/// <summary>程序集扫描得到的命名空间</summary>
+		private static List<string> _assemblyNamespaces = new List<string>();
+
+		/// <summary>程序集扫描得到的「命名空间 → 类型名」</summary>
+		private static Dictionary<string, List<string>> _assemblyTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+		/// <summary>程序集扫描得到的「类型全名 → 类型」</summary>
+		private static Dictionary<string, Type> _assemblyTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+		/// <summary>程序集扫描得到的「类型名 → 类型」</summary>
+		private static Dictionary<string, Type> _assemblyTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+		/// <summary>扫描过的程序集路径（用于索引 XML 文档注释）</summary>
+		private static List<string> _assemblyPaths = new List<string>();
+
+		/// <summary>合并后的命名空间</summary>
+		private static List<string> _namespaces = new List<string>();
+
+		/// <summary>合并后的「命名空间 → 类型名」</summary>
+		private static Dictionary<string, List<string>> _typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+		/// <summary>合并后的类型名</summary>
+		private static List<string> _typeNames = new List<string>();
+
+		/// <summary>合并后的类型全名（命名空间.类型名）</summary>
+		private static List<string> _typeFullNames = new List<string>();
+
+		/// <summary>「类型名 → 类型全名」</summary>
+		private static Dictionary<string, string> _typeFullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
+
+		/// <summary>类型的注释（XML 文档）</summary>
+		private static readonly Dictionary<string, string> _typeSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
+
+		/// <summary>成员的注释（XML 文档）</summary>
+		private static readonly Dictionary<string, string> _memberSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
+
+		#endregion
 
 		/// <summary>
 		/// <para>根据当前文档的路径设置扫描目标</para>
@@ -66,13 +108,14 @@ namespace AScriptToolkit.TemplateLanguage
 				_documentPath = filePath;
 				_sourceScanTime = DateTime.MinValue;
 				_assemblyScanTime = DateTime.MinValue;
-				_mergedNamespaces = null;
-				_mergedTypes = null;
+				MergeResults();
 			}
 		}
 
+		#region 查询
+
 		/// <summary>
-		/// 当前项目中的命名空间
+		/// 当前项目中的命名空间（完整名称）
 		/// </summary>
 		public static IReadOnlyList<string> Namespaces
 		{
@@ -81,14 +124,13 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					if (_mergedNamespaces == null) _mergedNamespaces = Merge(_sourceNamespaces, _assemblyNamespaces);
-					return _mergedNamespaces;
+					return _namespaces;
 				}
 			}
 		}
 
 		/// <summary>
-		/// 当前项目中的类型名
+		/// 当前项目中的类型名（不含命名空间）
 		/// </summary>
 		public static IReadOnlyList<string> TypeNames
 		{
@@ -97,31 +139,185 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					if (_mergedTypes == null) _mergedTypes = Merge(_sourceTypes, _assemblyTypes);
-					return _mergedTypes;
+					return _typeNames;
 				}
 			}
 		}
 
 		/// <summary>
-		/// 合并两组结果并去掉重复
+		/// 当前项目中的类型全名（命名空间.类型名）
 		/// </summary>
-		private static IReadOnlyList<string> Merge(IReadOnlyList<string> first, IReadOnlyList<string> second)
+		public static IReadOnlyList<string> TypeFullNames
 		{
-			if (second.Count == 0) return first;
-			if (first.Count == 0) return second;
-			var result = new List<string>(first.Count + second.Count);
-			var set = new HashSet<string>(StringComparer.Ordinal);
-			foreach (string item in first)
+			get
 			{
-				if (set.Add(item)) result.Add(item);
+				EnsureScanned();
+				lock (_sync)
+				{
+					return _typeFullNames;
+				}
 			}
-			foreach (string item in second)
+		}
+
+		/// <summary>
+		/// <para>获取某个命名空间的直接子命名空间名</para>
+		/// <para>例如 "System" 对应 "System.Collections"、"System.Text"，返回 "Collections"、"Text"</para>
+		/// </summary>
+		/// <param name="prefix">命名空间前缀</param>
+		public static IReadOnlyList<string> GetChildNamespaceNames(string prefix)
+		{
+			var result = new List<string>();
+			if (prefix == null) return result;
+			EnsureScanned();
+			lock (_sync)
 			{
-				if (set.Add(item)) result.Add(item);
+				string start = prefix.Length == 0 ? string.Empty : prefix + ".";
+				var seen = new HashSet<string>(StringComparer.Ordinal);
+				foreach (string ns in _namespaces)
+				{
+					if (ns.Length <= start.Length) continue;
+					if (!ns.StartsWith(start, StringComparison.Ordinal)) continue;
+					string rest = ns.Substring(start.Length);
+					int dot = rest.IndexOf('.');
+					string segment = dot < 0 ? rest : rest.Substring(0, dot);
+					if (segment.Length == 0) continue;
+					if (seen.Add(segment)) result.Add(segment);
+				}
 			}
 			return result;
 		}
+
+		/// <summary>
+		/// 获取某个命名空间中的类型名
+		/// </summary>
+		/// <param name="ns">命名空间</param>
+		public static IReadOnlyList<string> GetTypesInNamespace(string ns)
+		{
+			EnsureScanned();
+			lock (_sync)
+			{
+				List<string> list;
+				if (ns != null && _typesByNamespace.TryGetValue(ns, out list))
+				{
+					return list.ToArray();
+				}
+				return new string[0];
+			}
+		}
+
+		/// <summary>
+		/// 是否是命名空间（或命名空间的前缀）
+		/// </summary>
+		/// <param name="prefix">名称</param>
+		public static bool IsNamespacePrefix(string prefix)
+		{
+			if (string.IsNullOrEmpty(prefix)) return true;
+			EnsureScanned();
+			lock (_sync)
+			{
+				string start = prefix + ".";
+				foreach (string ns in _namespaces)
+				{
+					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
+					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
+				}
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 获取类型的完整名称（命名空间.类型名）
+		/// </summary>
+		/// <param name="simpleName">类型名</param>
+		public static string GetTypeFullName(string simpleName)
+		{
+			if (string.IsNullOrEmpty(simpleName)) return null;
+			EnsureScanned();
+			lock (_sync)
+			{
+				string full;
+				if (_typeFullNameBySimpleName.TryGetValue(simpleName, out full)) return full;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>按名称查找类型</para>
+		/// <para>支持简单名（List、StringBuilder）与完整名（System.Text.StringBuilder）</para>
+		/// </summary>
+		/// <param name="name">类型名</param>
+		public static Type ResolveType(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return null;
+			string key = name.Trim();
+			if (key.Length == 0) return null;
+			EnsureScanned();
+			lock (_sync)
+			{
+				Type type;
+				if (_assemblyTypesByFullName.TryGetValue(key, out type)) return type;
+				if (_assemblyTypesBySimpleName.TryGetValue(key, out type)) return type;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 获取类型的注释（来自 XML 文档）
+		/// </summary>
+		/// <param name="type">类型</param>
+		public static string GetTypeSummary(Type type)
+		{
+			if (type == null) return null;
+			string key = "T:" + GetDocName(type);
+			lock (_sync)
+			{
+				string summary;
+				return _typeSummaries.TryGetValue(key, out summary) ? summary : null;
+			}
+		}
+
+		/// <summary>
+		/// 获取成员的注释（来自 XML 文档）
+		/// </summary>
+		/// <param name="declaringType">声明该成员的类型</param>
+		/// <param name="member">成员</param>
+		public static string GetMemberSummary(Type declaringType, MemberInfo member)
+		{
+			if (declaringType == null || member == null) return null;
+			string prefix = GetMemberPrefix(member);
+			if (prefix == null) return null;
+			string key = prefix + ":" + GetDocName(declaringType) + "." + member.Name;
+			lock (_sync)
+			{
+				string summary;
+				if (_memberSummaries.TryGetValue(key, out summary)) return summary;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// XML 文档中成员 ID 的前缀（T:、M:、P:、F:、E:）
+		/// </summary>
+		private static string GetMemberPrefix(MemberInfo member)
+		{
+			if (member is MethodInfo) return "M";
+			if (member is PropertyInfo) return "P";
+			if (member is FieldInfo) return "F";
+			if (member is EventInfo) return "E";
+			if (member is TypeInfo) return "T";
+			return null;
+		}
+
+		/// <summary>
+		/// XML 文档中类型的名称（嵌套类型用 . 分隔）
+		/// </summary>
+		private static string GetDocName(Type type)
+		{
+			string full = type.FullName ?? type.Name;
+			return full.Replace('+', '.');
+		}
+
+		#endregion
 
 		#region 扫描
 
@@ -164,13 +360,14 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						_sourceScanTime = DateTime.Now;
 						_sourceScanning = false;
+						MergeResults();
 					}
 				}
 			}
 
 			if (needAssembly)
 			{
-				System.Threading.Tasks.Task.Run(() =>
+				_ = System.Threading.Tasks.Task.Run(() =>
 				{
 					try
 					{
@@ -186,8 +383,12 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							_assemblyScanTime = DateTime.Now;
 							_assemblyScanning = false;
+							MergeResults();
 						}
 					}
+
+					// XML 文档注释单独后台索引，不影响类型扫描的完成时间
+					_ = System.Threading.Tasks.Task.Run(() => IndexAssemblyDocs());
 				});
 			}
 		}
@@ -224,48 +425,51 @@ namespace AScriptToolkit.TemplateLanguage
 		private static void ScanSources(string documentPath)
 		{
 			var namespaces = new List<string>();
-			var types = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 			var typeSet = new HashSet<string>(StringComparer.Ordinal);
 
 			foreach (string project in GetProjectScope(documentPath))
 			{
-				ScanProjectSource(project, namespaces, namespaceSet, types, typeSet);
+				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet);
 			}
 
 			lock (_sync)
 			{
 				_sourceNamespaces = namespaces;
-				_sourceTypes = types;
-				_mergedNamespaces = null;
-				_mergedTypes = null;
+				_sourceTypesByNamespace = typesByNamespace;
 			}
 		}
 
 		/// <summary>
-		/// 扫描引用程序集中的命名空间与类型
+		/// 扫描引用程序集中的命名空间与导出类型
 		/// </summary>
 		private static void ScanAssemblies(string documentPath)
 		{
 			var namespaces = new List<string>();
-			var types = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 			var typeSet = new HashSet<string>(StringComparer.Ordinal);
+			var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+			var typesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+			var paths = new List<string>();
 
 			foreach (string project in GetProjectScope(documentPath))
 			{
 				foreach (string assembly in ResolveAssemblies(project))
 				{
-					ScanAssembly(assembly, namespaces, namespaceSet, types, typeSet);
+					paths.Add(assembly);
+					ScanAssembly(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
 				}
 			}
 
 			lock (_sync)
 			{
 				_assemblyNamespaces = namespaces;
-				_assemblyTypes = types;
-				_mergedNamespaces = null;
-				_mergedTypes = null;
+				_assemblyTypesByNamespace = typesByNamespace;
+				_assemblyTypesByFullName = typesByFullName;
+				_assemblyTypesBySimpleName = typesBySimpleName;
+				_assemblyPaths = paths;
 			}
 		}
 
@@ -344,7 +548,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 扫描项目中的源文件，收集命名空间与类型
 		/// </summary>
 		private static void ScanProjectSource(string projectFile, List<string> namespaces, HashSet<string> namespaceSet,
-			List<string> types, HashSet<string> typeSet)
+			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet)
 		{
 			string directory = Path.GetDirectoryName(projectFile);
 			if (string.IsNullOrEmpty(directory)) return;
@@ -363,18 +567,40 @@ namespace AScriptToolkit.TemplateLanguage
 					continue;
 				}
 				string code = StripCommentsAndStrings(content);
+
+				// 命名空间声明及其位置（用于判断类型属于哪个命名空间）
+				var namespacePositions = new List<KeyValuePair<int, string>>();
 				foreach (Match match in _namespaceRegex.Matches(code))
 				{
 					string name = match.Groups[1].Value.TrimEnd('.');
 					if (name.Length == 0) continue;
 					if (namespaceSet.Add(name)) namespaces.Add(name);
+					namespacePositions.Add(new KeyValuePair<int, string>(match.Index, name));
 				}
+
 				foreach (Match match in _typeRegex.Matches(code))
 				{
 					string name = match.Groups[1].Value;
-					if (typeSet.Add(name)) types.Add(name);
+					if (typeSet.Add(name))
+					{
+						AddType(typesByNamespace, FindNamespaceAt(namespacePositions, match.Index), name);
+					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// 查找指定位置所属的命名空间（取该位置之前最后一个命名空间声明）
+		/// </summary>
+		private static string FindNamespaceAt(List<KeyValuePair<int, string>> namespacePositions, int index)
+		{
+			string result = null;
+			foreach (var pair in namespacePositions)
+			{
+				if (pair.Key > index) break;
+				result = pair.Value;
+			}
+			return result;
 		}
 
 		/// <summary>
@@ -382,7 +608,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>与 C# 智能提示一致：项目引用了哪些程序集，就能看到哪些命名空间与类型</para>
 		/// </summary>
 		private static void ScanAssembly(string path, List<string> namespaces, HashSet<string> namespaceSet,
-			List<string> types, HashSet<string> typeSet)
+			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet,
+			Dictionary<string, Type> typesByFullName, Dictionary<string, Type> typesBySimpleName)
 		{
 			Assembly assembly;
 			try
@@ -412,14 +639,238 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (Type type in exported)
 			{
 				if (type == null) continue;
-				string ns = type.Namespace;
-				if (!string.IsNullOrEmpty(ns) && namespaceSet.Add(ns)) namespaces.Add(ns);
+				string ns = type.Namespace ?? string.Empty;
+				if (ns.Length > 0 && namespaceSet.Add(ns)) namespaces.Add(ns);
+
 				string name = type.Name;
 				int index = name.IndexOf('`');
 				if (index > 0) name = name.Substring(0, index);
 				if (name.Length == 0) continue;
-				if (typeSet.Add(name)) types.Add(name);
+
+				typeSet.Add(name);
+				AddType(typesByNamespace, ns, name);
+
+				string full = ns.Length > 0 ? ns + "." + name : name;
+				if (!typesByFullName.ContainsKey(full)) typesByFullName[full] = type;
+				if (!typesBySimpleName.ContainsKey(name)) typesBySimpleName[name] = type;
 			}
+		}
+
+		/// <summary>
+		/// 把类型登记到命名空间中
+		/// </summary>
+		private static void AddType(Dictionary<string, List<string>> typesByNamespace, string ns, string name)
+		{
+			if (ns == null) ns = string.Empty;
+			List<string> list;
+			if (!typesByNamespace.TryGetValue(ns, out list))
+			{
+				list = new List<string>();
+				typesByNamespace[ns] = list;
+			}
+			if (!list.Contains(name)) list.Add(name);
+		}
+
+		/// <summary>
+		/// 合并源文件与程序集两批扫描结果
+		/// </summary>
+		private static void MergeResults()
+		{
+			var namespaces = new List<string>();
+			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
+			foreach (string ns in _sourceNamespaces)
+			{
+				if (namespaceSet.Add(ns)) namespaces.Add(ns);
+			}
+			foreach (string ns in _assemblyNamespaces)
+			{
+				if (namespaceSet.Add(ns)) namespaces.Add(ns);
+			}
+
+			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+			MergeTypes(typesByNamespace, _sourceTypesByNamespace);
+			MergeTypes(typesByNamespace, _assemblyTypesByNamespace);
+
+			var typeNames = new List<string>();
+			var typeFullNames = new List<string>();
+			var fullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
+			var seenNames = new HashSet<string>(StringComparer.Ordinal);
+			var seenFullNames = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var pair in typesByNamespace)
+			{
+				foreach (string name in pair.Value)
+				{
+					if (seenNames.Add(name)) typeNames.Add(name);
+					string full = pair.Key.Length == 0 ? name : pair.Key + "." + name;
+					if (seenFullNames.Add(full)) typeFullNames.Add(full);
+					if (!fullNameBySimpleName.ContainsKey(name)) fullNameBySimpleName[name] = full;
+				}
+			}
+
+			_namespaces = namespaces;
+			_typesByNamespace = typesByNamespace;
+			_typeNames = typeNames;
+			_typeFullNames = typeFullNames;
+			_typeFullNameBySimpleName = fullNameBySimpleName;
+		}
+
+		/// <summary>
+		/// 合并两组「命名空间 → 类型名」
+		/// </summary>
+		private static void MergeTypes(Dictionary<string, List<string>> target, Dictionary<string, List<string>> source)
+		{
+			foreach (var pair in source)
+			{
+				foreach (string name in pair.Value)
+				{
+					AddType(target, pair.Key, name);
+				}
+			}
+		}
+
+		#endregion
+
+		#region 文档注释
+
+		/// <summary>
+		/// <para>索引程序集旁边的 XML 文档文件，得到类型与成员的注释</para>
+		/// <para>没有 XML 文档的程序集不会产生注释</para>
+		/// </summary>
+		private static void IndexAssemblyDocs()
+		{
+			List<string> paths;
+			lock (_sync)
+			{
+				paths = new List<string>(_assemblyPaths);
+			}
+			foreach (string path in paths)
+			{
+				IndexAssemblyDoc(path);
+			}
+		}
+
+		private static void IndexAssemblyDoc(string assemblyPath)
+		{
+			string xmlPath;
+			try
+			{
+				xmlPath = Path.ChangeExtension(assemblyPath, ".xml");
+			}
+			catch (Exception)
+			{
+				return;
+			}
+			if (!File.Exists(xmlPath)) return;
+
+			var typeSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
+			var memberSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
+			try
+			{
+				using (XmlReader reader = XmlReader.Create(xmlPath, new XmlReaderSettings
+				{
+					DtdProcessing = DtdProcessing.Prohibit,
+					IgnoreWhitespace = true,
+					XmlResolver = null,
+				}))
+				{
+					string id = null;
+					StringBuilder text = null;
+					bool inSummary = false;
+					while (reader.Read())
+					{
+						if (reader.NodeType == XmlNodeType.Element)
+						{
+							if (reader.Name == "member")
+							{
+								id = reader.GetAttribute("name");
+								text = new StringBuilder();
+								inSummary = false;
+							}
+							else if (reader.Name == "summary" && text != null)
+							{
+								inSummary = true;
+							}
+						}
+						else if (reader.NodeType == XmlNodeType.Text || reader.NodeType == XmlNodeType.CDATA)
+						{
+							if (inSummary && text != null) text.Append(reader.Value);
+						}
+						else if (reader.NodeType == XmlNodeType.EndElement)
+						{
+							if (reader.Name == "summary")
+							{
+								inSummary = false;
+							}
+							else if (reader.Name == "member")
+							{
+								if (id != null && text != null && text.Length > 0)
+								{
+									string summary = Normalize(text.ToString());
+									if (summary.Length > 0)
+									{
+										if (id.StartsWith("T:", StringComparison.Ordinal))
+										{
+											if (!typeSummaries.ContainsKey(id)) typeSummaries[id] = summary;
+										}
+										else
+										{
+											if (!memberSummaries.ContainsKey(id)) memberSummaries[id] = summary;
+											// 重载的方法带有参数列表，另外保存一个不带参数的键
+											int paren = id.IndexOf('(');
+											if (paren > 0)
+											{
+												string loose = id.Substring(0, paren);
+												if (!memberSummaries.ContainsKey(loose)) memberSummaries[loose] = summary;
+											}
+										}
+									}
+								}
+								id = null;
+								text = null;
+								inSummary = false;
+							}
+						}
+					}
+				}
+			}
+			catch (Exception)
+			{
+				return;
+			}
+
+			lock (_sync)
+			{
+				foreach (var pair in typeSummaries)
+				{
+					if (!_typeSummaries.ContainsKey(pair.Key)) _typeSummaries[pair.Key] = pair.Value;
+				}
+				foreach (var pair in memberSummaries)
+				{
+					if (!_memberSummaries.ContainsKey(pair.Key)) _memberSummaries[pair.Key] = pair.Value;
+				}
+			}
+		}
+
+		/// <summary>
+		/// 规整注释中的空白
+		/// </summary>
+		private static string Normalize(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return string.Empty;
+			var builder = new StringBuilder(text.Length);
+			bool lastSpace = false;
+			foreach (char c in text)
+			{
+				if (char.IsWhiteSpace(c))
+				{
+					if (!lastSpace && builder.Length > 0) builder.Append(' ');
+					lastSpace = true;
+					continue;
+				}
+				builder.Append(c);
+				lastSpace = false;
+			}
+			return builder.ToString().Trim();
 		}
 
 		#endregion
@@ -679,7 +1130,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string StripCommentsAndStrings(string content)
 		{
-			var builder = new System.Text.StringBuilder(content.Length);
+			var builder = new StringBuilder(content.Length);
 			int i = 0;
 			while (i < content.Length)
 			{

@@ -7,7 +7,7 @@ namespace AScriptToolkit.TemplateLanguage
 {
 	/// <summary>
 	/// <para>把脚本中书写的类型名解析为 CLR 类型，用于成员补全</para>
-	/// <para>只解析常见的内置类型和泛型容器，用户自定义类型不做解析</para>
+	/// <para>除了常见的内置类型与泛型容器，还能解析当前项目引用的程序集中的类型</para>
 	/// </summary>
 	public static class ScriptTypeResolver
 	{
@@ -118,7 +118,9 @@ namespace AScriptToolkit.TemplateLanguage
 				case "delegate":
 					return typeof(Delegate);
 			}
-			return null;
+
+			// 当前项目引用的程序集中的类型（支持 System.Text.StringBuilder 这样的完整名称）
+			return TemplateProjectInfo.ResolveType(name);
 		}
 
 		/// <summary>
@@ -176,27 +178,80 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 获取类型的成员（实例成员与静态成员）
 		/// </summary>
-		/// <param name="type"></param>
-		/// <returns></returns>
 		public static IEnumerable<MemberInfoEntry> GetMembers(Type type)
+		{
+			foreach (var member in GetInstanceMembers(type)) yield return member;
+			foreach (var member in GetStaticMembers(type)) yield return member;
+		}
+
+		/// <summary>
+		/// 获取类型的静态成员（静态属性、静态方法、静态字段）
+		/// </summary>
+		/// <param name="type"></param>
+		public static IEnumerable<MemberInfoEntry> GetStaticMembers(Type type)
 		{
 			if (type == null) yield break;
 
-			const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
+			const BindingFlags flags = BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy;
 			foreach (var method in type.GetMethods(flags))
 			{
 				if (method.IsSpecialName) continue;
-				if (method.DeclaringType == typeof(object) && method.Name.StartsWith("get_", StringComparison.Ordinal)) continue;
-				yield return new MemberInfoEntry(method.Name, method.ReturnType, MemberInfoEntryKind.Method, Describe(method));
+				yield return new MemberInfoEntry(method.Name, method.ReturnType, MemberInfoEntryKind.Method,
+					Describe(method), TemplateProjectInfo.GetMemberSummary(type, method));
 			}
 			foreach (var property in type.GetProperties(flags))
 			{
-				yield return new MemberInfoEntry(property.Name, property.PropertyType, MemberInfoEntryKind.Property, property.PropertyType.Name);
+				yield return new MemberInfoEntry(property.Name, property.PropertyType, MemberInfoEntryKind.Property,
+					Describe(property), TemplateProjectInfo.GetMemberSummary(type, property));
 			}
 			foreach (var field in type.GetFields(flags))
 			{
 				if (field.IsSpecialName) continue;
-				yield return new MemberInfoEntry(field.Name, field.FieldType, MemberInfoEntryKind.Property, field.FieldType.Name);
+				yield return new MemberInfoEntry(field.Name, field.FieldType, MemberInfoEntryKind.Property,
+					Describe(field), TemplateProjectInfo.GetMemberSummary(type, field));
+			}
+		}
+
+		/// <summary>
+		/// 获取类型的实例成员（属性、方法、字段）
+		/// </summary>
+		/// <param name="type"></param>
+		public static IEnumerable<MemberInfoEntry> GetInstanceMembers(Type type)
+		{
+			if (type == null) yield break;
+
+			const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
+			foreach (var method in type.GetMethods(flags))
+			{
+				if (method.IsSpecialName) continue;
+				yield return new MemberInfoEntry(method.Name, method.ReturnType, MemberInfoEntryKind.Method,
+					Describe(method), TemplateProjectInfo.GetMemberSummary(type, method));
+			}
+			foreach (var property in type.GetProperties(flags))
+			{
+				yield return new MemberInfoEntry(property.Name, property.PropertyType, MemberInfoEntryKind.Property,
+					Describe(property), TemplateProjectInfo.GetMemberSummary(type, property));
+			}
+			foreach (var field in type.GetFields(flags))
+			{
+				if (field.IsSpecialName) continue;
+				yield return new MemberInfoEntry(field.Name, field.FieldType, MemberInfoEntryKind.Property,
+					Describe(field), TemplateProjectInfo.GetMemberSummary(type, field));
+			}
+		}
+
+		/// <summary>
+		/// 获取类型的内部类型（嵌套类）
+		/// </summary>
+		/// <param name="type"></param>
+		public static IEnumerable<MemberInfoEntry> GetNestedTypes(Type type)
+		{
+			if (type == null) yield break;
+			foreach (Type nested in type.GetNestedTypes(BindingFlags.Public))
+			{
+				string full = nested.FullName ?? nested.Name;
+				yield return new MemberInfoEntry(nested.Name, nested, MemberInfoEntryKind.Type,
+					"类型 " + full.Replace('+', '.'), TemplateProjectInfo.GetTypeSummary(nested));
 			}
 		}
 
@@ -204,6 +259,18 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			var pars = method.GetParameters().Select(p => p.ParameterType.Name + " " + p.Name);
 			return method.ReturnType.Name + " " + method.Name + "(" + string.Join(", ", pars) + ")";
+		}
+
+		private static string Describe(PropertyInfo property)
+		{
+			string accessor = property.CanRead ? "get; " : string.Empty;
+			if (property.CanWrite) accessor += "set; ";
+			return property.PropertyType.Name + " " + property.Name + " { " + accessor + "}";
+		}
+
+		private static string Describe(FieldInfo field)
+		{
+			return field.FieldType.Name + " " + field.Name;
 		}
 	}
 
@@ -215,6 +282,8 @@ namespace AScriptToolkit.TemplateLanguage
 		Method = 0,
 		Property = 1,
 		Field = 2,
+		/// <summary>内部（嵌套）类型</summary>
+		Type = 3,
 	}
 
 	/// <summary>
@@ -227,12 +296,16 @@ namespace AScriptToolkit.TemplateLanguage
 		public MemberInfoEntryKind Kind { get; private set; }
 		public string Description { get; private set; }
 
-		public MemberInfoEntry(string name, Type type, MemberInfoEntryKind kind, string description)
+		/// <summary>注释（来自 XML 文档），没有注释时为 null</summary>
+		public string Summary { get; private set; }
+
+		public MemberInfoEntry(string name, Type type, MemberInfoEntryKind kind, string description, string summary)
 		{
 			this.Name = name;
 			this.Type = type;
 			this.Kind = kind;
 			this.Description = description;
+			this.Summary = summary;
 		}
 	}
 }

@@ -86,13 +86,14 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				return null;
 			}
-			string word = GetWordAt(document.Text, position);
-			if (string.IsNullOrEmpty(word)) return null;
+			string word;
+			int wordStart;
+			int wordLength;
+			if (!TryGetWordAt(document.Text, position, out wordStart, out wordLength)) return null;
+			word = document.Text.Substring(wordStart, wordLength);
 			string symbolDescription = GetSymbolDescription(document, region, word);
 			if (symbolDescription == null) return null;
-			int wordStart = document.Text.LastIndexOf(word, position, StringComparison.Ordinal);
-			if (wordStart < 0) wordStart = position;
-			return new TemplateHoverInfo(symbolDescription, wordStart, word.Length);
+			return new TemplateHoverInfo(symbolDescription, wordStart, wordLength);
 		}
 
 		/// <summary>
@@ -233,24 +234,55 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;
 				return variable.DisplayText;
 			}
+
+			// 当前项目中的类型
+			string fullName = TemplateProjectInfo.GetTypeFullName(word);
+			if (!string.IsNullOrEmpty(fullName))
+			{
+				return "类型：" + fullName;
+			}
+
+			// 命名空间
+			if (TemplateProjectInfo.IsNamespacePrefix(word))
+			{
+				return "命名空间：" + word;
+			}
 			return null;
 		}
 
 		/// <summary>
-		/// 获取指定位置所在的标识符
+		/// <para>获取指定位置所在的标识符</para>
+		/// <para>鼠标停在标识符的任意一个字符上都能取到，范围也覆盖整个标识符</para>
 		/// </summary>
-		private static string GetWordAt(string text, int position)
+		private static bool TryGetWordAt(string text, int position, out int start, out int length)
 		{
-			if (text == null) return null;
-			if (position < 0 || position >= text.Length) return null;
-			if (!IsIdentifierChar(text[position]) && position > 0 && !IsIdentifierChar(text[position - 1])) return null;
+			start = 0;
+			length = 0;
+			if (text == null) return false;
+			if (position < 0 || position > text.Length) return false;
 
-			int start = position;
-			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
-			int end = position;
-			while (end < text.Length && IsIdentifierChar(text[end])) end++;
-			if (end <= start) return null;
-			return text.Substring(start, end - start);
+			// 鼠标停在标识符的某个字符上
+			if (position < text.Length && IsIdentifierChar(text[position]))
+			{
+				int s = position;
+				while (s > 0 && IsIdentifierChar(text[s - 1])) s--;
+				int e = position + 1;
+				while (e < text.Length && IsIdentifierChar(text[e])) e++;
+				start = s;
+				length = e - s;
+				return length > 0;
+			}
+
+			// 鼠标停在标识符之后（紧邻最后一个字符）
+			if (position > 0 && IsIdentifierChar(text[position - 1]))
+			{
+				int s = position - 1;
+				while (s > 0 && IsIdentifierChar(text[s - 1])) s--;
+				start = s;
+				length = position - s;
+				return length > 0;
+			}
+			return false;
 		}
 
 		private static bool IsIdentifierChar(char c)
