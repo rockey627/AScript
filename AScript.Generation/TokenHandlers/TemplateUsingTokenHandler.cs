@@ -44,11 +44,8 @@ namespace AScript.TokenHandlers
 			}
 			// 
 			e.IsHandled = true;
-			//e.End = true;
 			if (!e.Ignore)
 			{
-				//var node = new TemplateUsingNode { Namespace = sb.ToString().Trim() };
-				//e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
 				_generator?.AddUsing(sb.ToString().Trim());
 			}
 		}

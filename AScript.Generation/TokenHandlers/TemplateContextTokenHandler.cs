@@ -16,7 +16,7 @@ namespace AScript.TokenHandlers
 
 		public void Build(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
 		{
-			// context orders List<Order>;
+			// context orders List<Order> [defaultValue];
 			var variableToken = e.TokenReader.Read();
 			if (!variableToken.HasValue) return;
 			if (variableToken.Value.Type != ETokenType.Word || variableToken.Value.Line != e.CurrentToken.Line)
@@ -49,11 +49,8 @@ namespace AScript.TokenHandlers
 			}
 			// 
 			e.IsHandled = true;
-			//e.End = true;
 			if (!e.Ignore)
 			{
-				//var node = new TemplateContextNode { Variable = variableToken.Value.Value, Type = sb.ToString().Trim() };
-				//e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
 				_generator?.AddContextVariable(variableToken.Value.Value, sb.ToString().Trim());
 			}
 		}

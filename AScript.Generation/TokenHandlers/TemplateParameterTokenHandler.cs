@@ -49,11 +49,8 @@ namespace AScript.TokenHandlers
 			}
 			//
 			e.IsHandled = true;
-			//e.End = true;
 			if (!e.Ignore)
 			{
-				//var node = new TemplateParameterNode { Variable = variableToken.Value.Value, Type = sb.ToString().Trim() };
-				//e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, node);
 				_generator?.AddMethodParameter(variableToken.Value.Value, sb.ToString().Trim());
 			}
 		}

@@ -19,11 +19,11 @@ namespace AScript.Generation
 
 		private HashSet<string> _Using;
 		private Dictionary<string, GenerateVariable> _ContextVariables;
-		private Dictionary<string, GenerateVariable> _MethodParameters;
+		private Dictionary<string, object> _MethodParameters;
 
 		public HashSet<string> Using => _Using;
 		public Dictionary<string, GenerateVariable> ContextVariables => _ContextVariables;
-		public Dictionary<string, GenerateVariable> MethodParameters => _MethodParameters;
+		public Dictionary<string, object> MethodParameters => _MethodParameters;
 
 		public ScriptContext Context { get; private set; }
 		public object Source => _source;
@@ -95,10 +95,10 @@ namespace AScript.Generation
 			_ContextVariables[name] = new GenerateVariable(type, defaultValue);
 		}
 
-		public void AddMethodParameter(string name, object type, string defaultValue = null)
+		public void AddMethodParameter(string name, object type)
 		{
-			if (_MethodParameters == null) _MethodParameters = new Dictionary<string, GenerateVariable>();
-			_MethodParameters[name] = new GenerateVariable(type, defaultValue);
+			if (_MethodParameters == null) _MethodParameters = new Dictionary<string, object>();
+			_MethodParameters[name] = type;
 		}
 
 		private ITreeNode BuildNode()
@@ -196,7 +196,7 @@ namespace AScript.Generation
 					foreach (var item in _MethodParameters)
 					{
 						// private {type} {var};
-						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value.Type));
+						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value));
 					}
 				}
 				if (_ContextVariables != null && _ContextVariables.Count > 0)

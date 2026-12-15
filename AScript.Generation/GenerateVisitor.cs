@@ -1243,7 +1243,7 @@ namespace AScript.Generation
 				{
 					if (item.Key == Template.DefaultOptions.OutputVar) continue;
 					if (i > 0) _writer.Write(", ");
-					_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
+					_writer.Write(GenerateTypes.GetTypeName(item.Value));
 					_writer.Write(" ");
 					_writer.Write(item.Key);
 					i++;
@@ -1283,7 +1283,7 @@ namespace AScript.Generation
 					}
 					else
 					{
-						_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
+						_writer.Write(GenerateTypes.GetTypeName(item.Value));
 						_writer.Write(" ");
 						_writer.Write(item.Key);
 					}
@@ -1405,7 +1405,7 @@ namespace AScript.Generation
 			foreach (var item in _generator.MethodParameters)
 			{
 				if (i > 0) _writer.Write(", ");
-				_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
+				_writer.Write(GenerateTypes.GetTypeName(item.Value));
 				_writer.Write(" ");
 				_writer.Write(item.Key);
 				i++;
