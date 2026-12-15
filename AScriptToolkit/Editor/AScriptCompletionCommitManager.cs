@@ -1,0 +1,120 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.ComponentModel.Composition;
+using System.Threading;
+using AScriptToolkit.TemplateLanguage;
+using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion;
+using Microsoft.VisualStudio.Language.Intellisense.AsyncCompletion.Data;
+using Microsoft.VisualStudio.Text;
+using Microsoft.VisualStudio.Text.Editor;
+using Microsoft.VisualStudio.Utilities;
+
+namespace AScriptToolkit.Editor
+{
+	/// <summary>
+	/// <para>补全项的提交管理者</para>
+	/// <para>输入空格或者点号时，把补全列表中当前选中的项上屏</para>
+	/// </summary>
+	[Export(typeof(IAsyncCompletionCommitManagerProvider))]
+	[Name("AScriptCompletionCommitManagerProvider")]
+	[ContentType(AScriptContentTypes.Template)]
+	[TextViewRole(PredefinedTextViewRoles.Document)]
+	internal sealed class AScriptCompletionCommitManagerProvider : IAsyncCompletionCommitManagerProvider
+	{
+		public IAsyncCompletionCommitManager GetOrCreate(ITextView textView)
+		{
+			if (textView == null) return null;
+			return textView.Properties.GetOrCreateSingletonProperty(() => new AScriptCompletionCommitManager());
+		}
+	}
+
+	/// <summary>
+	/// <para>补全项的提交管理者</para>
+	/// <para>输入空格或者点号时，如果正在输入的内容有可以补全的项，</para>
+	/// <para>就把补全列表中当前选中的项上屏，否则直接关闭补全列表</para>
+	/// </summary>
+	internal sealed class AScriptCompletionCommitManager : IAsyncCompletionCommitManager2
+	{
+		/// <summary>
+		/// 可能提交补全项的字符
+		/// </summary>
+		public IEnumerable<char> PotentialCommitCharacters
+		{
+			get { return new[] { ' ', '.' }; }
+		}
+
+		public void Initialize(IAsyncCompletionSession session)
+		{
+		}
+
+		/// <summary>
+		/// <para>处理用户输入的字符</para>
+		/// <para>输入空格或者点号，并且正在输入的内容有可以补全的项时，</para>
+		/// <para>提交补全列表中当前选中的项</para>
+		/// </summary>
+		public CompletionContinuation HandleTypedChar(IAsyncCompletionSession session, SnapshotPoint location,
+			char typedChar, CancellationToken token)
+		{
+			if (session == null) return CompletionContinuation.Continue;
+			if (typedChar != ' ' && typedChar != '.') return CompletionContinuation.Continue;
+			// 有可以补全的项时把选中的项上屏，否则只关闭补全列表
+			return HasLongerMatch(location)
+				? CompletionContinuation.Commit
+				: CompletionContinuation.Continue;
+		}
+
+		public bool ShouldCommitCompletion(IAsyncCompletionSession session, SnapshotPoint location, char typedChar,
+			CancellationToken token)
+		{
+			return HandleTypedChar(session, location, typedChar, token) == CompletionContinuation.Commit;
+		}
+
+		/// <summary>
+		/// <para>提交补全项</para>
+		/// <para>使用编辑器默认的提交方式</para>
+		/// </summary>
+		public CommitResult TryCommit(IAsyncCompletionSession session, ITextBuffer buffer, CompletionItem item,
+			char typedChar, CancellationToken token)
+		{
+			return CommitResult.Unhandled;
+		}
+
+		/// <summary>
+		/// <para>正在输入的内容是否有可以补全的项</para>
+		/// <para>只有存在比已输入内容更完整的项时才需要上屏，</para>
+		/// <para>否则输入的字符只会关闭补全列表</para>
+		/// </summary>
+		private static bool HasLongerMatch(SnapshotPoint location)
+		{
+			try
+			{
+				ITextSnapshot snapshot = location.Snapshot;
+				if (snapshot == null) return false;
+				string text = snapshot.GetText();
+				int caret = location.Position;
+				if (caret < 0 || caret > text.Length) return false;
+
+				// 光标之前正在输入的标识符
+				int start = caret;
+				while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
+				string prefix = text.Substring(start, caret - start);
+				if (prefix.Length == 0) return false;
+
+				var document = TemplateDocument.Parse(text);
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				return TemplateCompletionEngine.HasLongerMatch(result, prefix);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断补全项是否需要上屏失败：" + ex.Message);
+				return false;
+			}
+		}
+
+		private static bool IsIdentifierChar(char c)
+		{
+			return char.IsLetterOrDigit(c) || c == '_';
+		}
+	}
+}

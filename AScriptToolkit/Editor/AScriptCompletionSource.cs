@@ -155,9 +155,14 @@ namespace AScriptToolkit.Editor
 			// 补全项替换的范围：点号补全时只替换正在输入的标识符，不影响点号之前的名称
 			SnapshotSpan itemSpan = GetApplicableSpan(location, result);
 
+			// 与正在输入的内容最匹配的一项作为默认选中的项，
+			// 输入空格或者点号时该项会被直接上屏
+			int preselectedIndex = TemplateCompletionEngine.FindBestMatchIndex(result, GetTypedPrefix(location));
+
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
-			foreach (var entry in result.Items)
+			for (int i = 0; i < result.Items.Count; i++)
 			{
+				var entry = result.Items[i];
 				var item = new CompletionItem(
 					displayText: entry.DisplayText,
 					source: this,
@@ -172,7 +177,7 @@ namespace AScriptToolkit.Editor
 					commitCharacters: ImmutableArray<Char>.Empty,
 					applicableToSpan: itemSpan,
 					isCommittedAsSnippet: false,
-					isPreselected: false);
+					isPreselected: i == preselectedIndex);
 				item.Properties.AddProperty(DescriptionProperty, entry.Description);
 				builder.Add(item);
 			}
@@ -272,7 +277,8 @@ namespace AScriptToolkit.Editor
 		/// <para>文本发生变化时的处理</para>
 		/// <para>输入点号后，已经显示的补全列表需要按新的上下文重新计算，</para>
 		/// <para>否则会一直停留在输入点号之前的补全内容上；</para>
-		/// <para>输入分号后语句结束，补全列表应当关闭</para>
+		/// <para>输入分号后语句结束，补全列表应当关闭；</para>
+		/// <para>输入空格或者点号时，把补全列表中当前选中的项上屏</para>
 		/// </summary>
 		private void OnTextBufferChanged(object sender, TextContentChangedEventArgs e)
 		{
@@ -280,11 +286,21 @@ namespace AScriptToolkit.Editor
 			ITextChange change = e.Changes[0];
 			if (change.OldLength != 0) return;
 			string newText = change.NewText;
-			if (newText == ".")
+			if (newText == " " || newText == ".")
 			{
-				// 文本变化时界面上的光标可能还没有移动到新位置，
-				// 因此把重新计算推迟到本次输入处理结束之后再做
-				ScheduleRecomputeCompletion();
+				// 输入空格或者点号时，把当前选中的补全项上屏
+				CommitSelectedItem();
+				if (newText == ".")
+				{
+					// 文本变化时界面上的光标可能还没有移动到新位置，
+					// 因此把重新计算推迟到本次输入处理结束之后再做
+					ScheduleRecomputeCompletion();
+				}
+				else
+				{
+					// 空格之后关闭正在显示的补全列表
+					DismissCompletion();
+				}
 				return;
 			}
 			if (newText.IndexOf(';') >= 0)
@@ -292,6 +308,69 @@ namespace AScriptToolkit.Editor
 				// 语句结束，关闭正在显示的补全列表
 				DismissCompletion();
 			}
+		}
+
+		/// <summary>
+		/// <para>把补全列表中当前选中的项上屏</para>
+		/// <para>如果编辑器已经提交了补全项（提交管理者处理了本次输入），这里什么也不做</para>
+		/// </summary>
+		private void CommitSelectedItem()
+		{
+			try
+			{
+				IAsyncCompletionSession session = this._session;
+				if (session == null || session.IsDismissed) return;
+
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return;
+				int caret = view.Caret != null && view.Caret.Position != null
+					? view.Caret.Position.BufferPosition.Position
+					: -1;
+				if (caret <= 0) return;
+
+				string text = snapshot.GetText();
+				// 刚输入的字符之前正在输入的标识符
+				int wordEnd = caret - 1;
+				int wordStart = wordEnd;
+				while (wordStart > 0 && IsIdentifierChar(text[wordStart - 1])) wordStart--;
+
+				// 待替换的范围不能包含刚输入的字符，否则提交时会把刚输入的字符替换掉
+				ITrackingSpan tracking = session.ApplicableToSpan;
+				if (tracking == null) return;
+				SnapshotSpan span;
+				try
+				{
+					span = tracking.GetSpan(snapshot);
+				}
+				catch (Exception)
+				{
+					return;
+				}
+				if (span.End.Position > wordEnd) return;
+
+				session.Commit('\0', CancellationToken.None);
+				AScriptLog.Write("补全项已上屏");
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("补全项上屏失败：" + ex.Message);
+			}
+		}
+
+		/// <summary>
+		/// 光标之前正在输入的标识符
+		/// </summary>
+		private static string GetTypedPrefix(SnapshotPoint location)
+		{
+			if (location.Snapshot == null) return string.Empty;
+			string text = location.Snapshot.GetText();
+			int caret = location.Position;
+			if (caret < 0 || caret > text.Length) return string.Empty;
+			int start = caret;
+			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
+			return text.Substring(start, caret - start);
 		}
 
 		/// <summary>

@@ -49,12 +49,15 @@
     <Compile Include="A3FilePreprocessor.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="AScriptToolkitPackage.cs" />
+    <Compile Include="Editor\AScriptBraceMatching.cs" />
     <Compile Include="Editor\AScriptClassifier.cs" />
+    <Compile Include="Editor\AScriptCompletionCommitManager.cs" />
     <Compile Include="Editor\AScriptCompletionSource.cs" />
     <Compile Include="Editor\AScriptContentType.cs" />
     <Compile Include="Editor\AScriptLog.cs" />
     <Compile Include="Editor\AScriptQuickInfoSource.cs" />
     <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
+    <Compile Include="TemplateLanguage\ScriptBraceMatcher.cs" />
     <Compile Include="TemplateLanguage\ScriptLexer.cs" />
     <Compile Include="TemplateLanguage\ScriptTypePositionScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />

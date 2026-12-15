@@ -138,6 +138,54 @@ namespace AScriptToolkit.TemplateLanguage
 			return false;
 		}
 
+		/// <summary>
+		/// <para>找到与正在输入的内容最匹配的补全项</para>
+		/// <para>该项作为补全列表中默认选中的项，输入空格或者点号时会被直接上屏</para>
+		/// </summary>
+		/// <param name="result">补全结果</param>
+		/// <param name="prefix">正在输入的内容</param>
+		/// <returns>补全项的序号，没有匹配的项时返回 -1</returns>
+		public static int FindBestMatchIndex(TemplateCompletionResult result, string prefix)
+		{
+			if (result == null || result.Items.Count == 0) return -1;
+			if (string.IsNullOrEmpty(prefix)) return -1;
+
+			int best = -1;
+			int bestLength = int.MaxValue;
+			for (int i = 0; i < result.Items.Count; i++)
+			{
+				var item = result.Items[i];
+				if (!item.DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+				// 多个项都能匹配时，取与已输入内容最接近的那个
+				if (item.DisplayText.Length < bestLength)
+				{
+					bestLength = item.DisplayText.Length;
+					best = i;
+				}
+			}
+			return best;
+		}
+
+		/// <summary>
+		/// <para>是否有比已输入内容更完整的补全项</para>
+		/// <para>有的话输入空格或者点号时把选中的项上屏，没有的话只关闭补全列表</para>
+		/// </summary>
+		public static bool HasLongerMatch(TemplateCompletionResult result, string prefix)
+		{
+			if (result == null || result.Items.Count == 0) return false;
+			if (string.IsNullOrEmpty(prefix)) return false;
+
+			foreach (var item in result.Items)
+			{
+				if (item.DisplayText.Length > prefix.Length
+					&& item.DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+				{
+					return true;
+				}
+			}
+			return false;
+		}
+
 		private static List<TemplateCompletionEntry> ToEntries(IEnumerable<TemplateSymbol> symbols)
 		{
 			var items = new List<TemplateCompletionEntry>();
