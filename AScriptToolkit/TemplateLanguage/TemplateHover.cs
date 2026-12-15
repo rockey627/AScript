@@ -190,6 +190,17 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string GetSymbolDescription(TemplateDocument document, TemplateRegion region, string word)
 		{
+			// 变量优先于类型：变量名可能与类型名相似（例如变量 list 与类型 List），
+			// 此时提示的应该是变量而不是类型
+			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
+			// 之前的脚本块中声明的变量同样可以提示
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+			foreach (var variable in variables)
+			{
+				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;
+				return variable.DisplayText;
+			}
+
 			foreach (var symbol in AScriptSymbols.OutputMembers)
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
@@ -220,19 +231,10 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			foreach (var symbol in AScriptSymbols.Types)
 			{
-				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
+				if (string.Equals(symbol.Name, word, StringComparison.Ordinal))
 				{
 					return "(类型) " + symbol.Description;
 				}
-			}
-
-			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
-			// 之前的脚本块中声明的变量同样可以提示
-			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
-			foreach (var variable in variables)
-			{
-				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;
-				return variable.DisplayText;
 			}
 
 			// 当前项目中的类型

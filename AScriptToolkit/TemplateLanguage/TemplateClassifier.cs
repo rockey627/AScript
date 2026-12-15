@@ -97,7 +97,7 @@ namespace AScriptToolkit.TemplateLanguage
 						int directiveLength = GetDirectiveLength(document, region);
 						Add(result, region.Start, 1 + directiveLength, TemplateClassificationKind.Keyword);
 						// 指令名已经着色，脚本内容从指令名之后开始
-						AddScriptSpans(result, document, region, region.ContentStart + directiveLength);
+						AddScriptSpans(result, document, region, region.ContentStart + directiveLength, true);
 						break;
 
 					case TemplateRegionType.ScriptLine:
@@ -137,13 +137,14 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
 		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的指令名）</param>
+		/// <param name="isDirective">脚本内容是否是指令（指令中声明的类型也要按类型着色）</param>
 		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, int skipUntil = int.MinValue)
+			TemplateRegion region, int skipUntil = int.MinValue, bool isDirective = false)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
-			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart);
+			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart, isDirective);
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
@@ -188,9 +189,10 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
-		/// <para>包括自定义方法的返回类型、方法参数的类型、catch 的异常类型</para>
+		/// <para>包括自定义方法的返回类型、方法参数的类型、catch 的异常类型，</para>
+		/// <para>以及 new 之后的对象类型、泛型类型及其类型参数、指令中声明的类型</para>
 		/// </summary>
-		private static HashSet<int> CollectTypePositions(string script, int contentStart)
+		private static HashSet<int> CollectTypePositions(string script, int contentStart, bool isDirective)
 		{
 			var result = new HashSet<int>();
 			foreach (Match match in _methodRegex.Matches(script))
@@ -223,6 +225,12 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (Match match in _catchRegex.Matches(script))
 			{
 				result.Add(contentStart + match.Groups["type"].Index);
+			}
+
+			// new 之后的对象类型、泛型类型及其类型参数、指令中声明的类型
+			foreach (int position in ScriptTypePositionScanner.Collect(script, contentStart, isDirective))
+			{
+				result.Add(position);
 			}
 			return result;
 		}

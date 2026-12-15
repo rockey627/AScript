@@ -110,12 +110,24 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 提示项
 		/// </summary>
 		public IReadOnlyList<TemplateCompletionEntry> Items { get; private set; }
+		/// <summary>
+		/// <para>是否有与正在输入的内容匹配的提示项</para>
+		/// <para>没有匹配项时补全列表中什么也看不到，应当关闭补全列表</para>
+		/// </summary>
+		public bool HasMatches { get; private set; }
 
 		public TemplateCompletionResult(int applicableStart, int applicableLength, IReadOnlyList<TemplateCompletionEntry> items)
+			: this(applicableStart, applicableLength, items, items != null && items.Count > 0)
+		{
+		}
+
+		public TemplateCompletionResult(int applicableStart, int applicableLength, IReadOnlyList<TemplateCompletionEntry> items,
+			bool hasMatches)
 		{
 			this.ApplicableStart = applicableStart;
 			this.ApplicableLength = applicableLength;
 			this.Items = items ?? new TemplateCompletionEntry[0];
+			this.HasMatches = hasMatches;
 		}
 	}
 }

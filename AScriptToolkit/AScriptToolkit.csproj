@@ -56,6 +56,7 @@
     <Compile Include="Editor\AScriptQuickInfoSource.cs" />
     <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
     <Compile Include="TemplateLanguage\ScriptLexer.cs" />
+    <Compile Include="TemplateLanguage\ScriptTypePositionScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletion.cs" />

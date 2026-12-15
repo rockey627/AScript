@@ -95,7 +95,7 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					// 点号正好在光标位置时，成员名插入到点号之后，不替换点号之前的名称
 					int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
-					return new TemplateCompletionResult(start, wordEnd - start, members);
+					return new TemplateCompletionResult(start, wordEnd - start, members, HasMatch(members, prefix));
 				}
 				// 限定符还没有对应数据时，退回到通用补全，避免补全列表整个消失；
 				// 但命名空间不能出现在点号之后，所以不提供命名空间补全项
@@ -120,7 +120,22 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
 			}
-			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, items);
+			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, items, HasMatch(items, prefix));
+		}
+
+		/// <summary>
+		/// <para>是否有补全项与正在输入的内容匹配</para>
+		/// <para>没有匹配项时补全列表中什么也看不到，应当关闭补全列表</para>
+		/// </summary>
+		private static bool HasMatch(List<TemplateCompletionEntry> items, string prefix)
+		{
+			if (items == null || items.Count == 0) return false;
+			if (string.IsNullOrEmpty(prefix)) return true;
+			foreach (var item in items)
+			{
+				if (item.DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+			}
+			return false;
 		}
 
 		private static List<TemplateCompletionEntry> ToEntries(IEnumerable<TemplateSymbol> symbols)
@@ -209,7 +224,7 @@ namespace AScriptToolkit.TemplateLanguage
 				items.Add(new TemplateCompletionEntry("using", "using", "@using 引入命名空间", TemplateCompletionKind.Keyword));
 				items.Add(new TemplateCompletionEntry("parameter", "parameter", "@parameter 声明模板参数", TemplateCompletionKind.Keyword));
 				items.Add(new TemplateCompletionEntry("context", "context", "@context 声明模板上下文对象", TemplateCompletionKind.Keyword));
-				return new TemplateCompletionResult(wordStart, prefix.Length, items);
+				return new TemplateCompletionResult(wordStart, prefix.Length, items, HasMatch(items, prefix));
 			}
 
 			string directive = GetFirstToken(trimmed);
@@ -225,7 +240,7 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
 				}
-				return new TemplateCompletionResult(wordStart, prefix.Length, items);
+				return new TemplateCompletionResult(wordStart, prefix.Length, items, HasMatch(items, prefix));
 			}
 			if (string.Equals(directive, "parameter", StringComparison.OrdinalIgnoreCase)
 				|| string.Equals(directive, "context", StringComparison.OrdinalIgnoreCase))
@@ -244,7 +259,7 @@ namespace AScriptToolkit.TemplateLanguage
 					// 也可以补全命名空间本身（例如输入 Sys 得到 System）
 					items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
 				}
-				return new TemplateCompletionResult(wordStart, prefix.Length, items);
+				return new TemplateCompletionResult(wordStart, prefix.Length, items, HasMatch(items, prefix));
 			}
 			return TemplateCompletionResult.Empty;
 		}
