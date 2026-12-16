@@ -36,6 +36,14 @@ namespace AScriptToolkit.Editor
 		[FileExtension(".a3")]
 		[ContentType(AScriptContentTypes.Template)]
 		internal static FileExtensionToContentTypeDefinition TemplateFileExtension;
+
+		/// <summary>
+		/// 把 .a4 文件关联到 AScript 模板内容类型
+		/// </summary>
+		[Export]
+		[FileExtension(".a4")]
+		[ContentType(AScriptContentTypes.Template)]
+		internal static FileExtensionToContentTypeDefinition TemplateFileExtensionA4;
 #pragma warning restore 649
 	}
 }
