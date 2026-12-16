@@ -197,7 +197,9 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>判断一个标识符是否处于类型的声明位置</para>
-		/// <para>已知类型（int、List 等），以及后面跟着变量名的类型（例如 Order order）都算</para>
+		/// <para>只有「类型名 + 空格」之后才算在定义变量：</para>
+		/// <para>光标紧跟在类型名后面时（还没有输入空格）不算，</para>
+		/// <para>因为用户可能还要继续输入其他以该名称开头的类型（例如 DateTime → DateTimeOffset）</para>
 		/// </summary>
 		private static bool IsDeclarationType(string text, int start, int end, int caret, int stmtStart, string word)
 		{
@@ -209,24 +211,77 @@ namespace AScriptToolkit.TemplateLanguage
 			while (p >= stmtStart && char.IsWhiteSpace(text[p])) p--;
 			if (p >= stmtStart && text[p] == '.') return false;
 
-			// 后面是左括号时是方法调用（例如 Add(x)），不是类型
-			int n = end;
-			while (n < caret && char.IsWhiteSpace(text[n])) n++;
-			if (n < caret && text[n] == '(') return false;
+			// 类型表达式的结束位置（包含泛型参数与数组标记）
+			int typeEnd = GetTypeExpressionEnd(text, end, caret);
 
-			// 后面是标识符、泛型或数组时，是类型后面跟着变量名
-			bool followedByName = n < caret
-				&& (IsIdentifierStart(text[n]) || text[n] == '<' || text[n] == '[');
+			// 类型名还没有输入完（光标紧跟在类型名后面），补全列表要保留
+			if (typeEnd >= caret) return false;
+
+			// 类型名后面必须已经输入了空白，否则不是「类型 + 空格」的形式
+			if (typeEnd >= text.Length || !char.IsWhiteSpace(text[typeEnd])) return false;
+
+			// 空白之后必须是变量名（标识符开头），变量名还没有输入时也算
+			int next = typeEnd;
+			while (next < caret && char.IsWhiteSpace(text[next])) next++;
+			if (next < caret && !IsIdentifierStart(text[next])) return false;
 
 			if (IsTypeName(word))
 			{
-				// 已知类型：光标紧跟在类型名后面（变量名还没有输入），或者后面跟着变量名
-				return n >= caret || followedByName;
+				// 已知类型（int、List、var 等）
+				return true;
 			}
 
-			// 首字母大写的名称：只有后面跟着变量名时才当作类型
+			// 首字母大写的名称：后面已经跟着变量名时才当作类型
 			if (!char.IsUpper(word[0])) return false;
-			return followedByName;
+			return next < caret;
+		}
+
+		/// <summary>
+		/// <para>类型表达式的结束位置</para>
+		/// <para>包含泛型参数（List&lt;Order&gt;）与数组标记（int[]）</para>
+		/// <para>类型还没有输入完时返回光标位置</para>
+		/// </summary>
+		private static int GetTypeExpressionEnd(string text, int end, int caret)
+		{
+			int i = end;
+
+			// 泛型参数
+			if (i < caret && i < text.Length && text[i] == '<')
+			{
+				int close = FindAngleEnd(text, i, caret);
+				if (close < 0) return caret;
+				i = close + 1;
+			}
+
+			// 数组标记
+			while (i < caret && i < text.Length && text[i] == '[')
+			{
+				int close = text.IndexOf(']', i);
+				if (close < 0 || close >= caret) return caret;
+				i = close + 1;
+			}
+
+			return i;
+		}
+
+		/// <summary>
+		/// <para>查找泛型参数中与左尖括号配对的右尖括号</para>
+		/// <para>没有找到（或者还没有输入完）时返回 -1</para>
+		/// </summary>
+		private static int FindAngleEnd(string text, int start, int caret)
+		{
+			int depth = 0;
+			for (int i = start; i < caret && i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '<') depth++;
+				else if (c == '>')
+				{
+					depth--;
+					if (depth == 0) return i;
+				}
+			}
+			return -1;
 		}
 
 		/// <summary>
