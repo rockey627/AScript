@@ -50,11 +50,13 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="AScriptToolkitPackage.cs" />
     <Compile Include="Editor\AScriptBraceMatching.cs" />
+    <Compile Include="Editor\AScriptBraceMatchTagger.cs" />
     <Compile Include="Editor\AScriptClassifier.cs" />
     <Compile Include="Editor\AScriptCompletionCommitManager.cs" />
     <Compile Include="Editor\AScriptCompletionSource.cs" />
     <Compile Include="Editor\AScriptContentType.cs" />
     <Compile Include="Editor\AScriptLog.cs" />
+    <Compile Include="Editor\AScriptOutliningTagger.cs" />
     <Compile Include="Editor\AScriptQuickInfoSource.cs" />
     <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
     <Compile Include="TemplateLanguage\ScriptBraceMatcher.cs" />
@@ -68,6 +70,7 @@
     <Compile Include="TemplateLanguage\TemplateClassifier.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletionEngine.cs" />
     <Compile Include="TemplateLanguage\TemplateDocument.cs" />
+    <Compile Include="TemplateLanguage\TemplateFolding.cs" />
     <Compile Include="TemplateLanguage\TemplateHover.cs" />
     <Compile Include="TemplateLanguage\TemplateProjectInfo.cs" />
     <Compile Include="TemplateLanguage\TemplateRegion.cs" />

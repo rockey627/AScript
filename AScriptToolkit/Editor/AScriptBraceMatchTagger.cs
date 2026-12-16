@@ -20,15 +20,21 @@ namespace AScriptToolkit.Editor
 	[TagType(typeof(IClassificationTag))]
 	[TextViewRole(PredefinedTextViewRoles.Document)]
 	[Name("AScriptBraceMatchTaggerProvider")]
-	internal sealed class AScriptBraceMatchTaggerProvider : IViewTaggerProvider<IClassificationTag>
+	internal sealed class AScriptBraceMatchTaggerProvider : IViewTaggerProvider
 	{
 		[Import]
 		public IClassificationTypeRegistryService ClassificationTypeRegistryService { get; set; }
 
-		public ITagger<IClassificationTag> CreateTagger(ITextView textView, ITextBuffer buffer)
+		/// <summary>
+		/// <para>创建标签器</para>
+		/// <para>标签器的类型由导出的 TagType 指定，这里只处理分类标签</para>
+		/// </summary>
+		public ITagger<T> CreateTagger<T>(ITextView textView, ITextBuffer buffer) where T : ITag
 		{
+			if (typeof(T) != typeof(IClassificationTag)) return null;
 			if (textView == null || buffer == null) return null;
-			return new AScriptBraceMatchTagger(textView, buffer, this.ClassificationTypeRegistryService);
+			var tagger = new AScriptBraceMatchTagger(textView, buffer, this.ClassificationTypeRegistryService);
+			return (ITagger<T>)(object)tagger;
 		}
 	}
 

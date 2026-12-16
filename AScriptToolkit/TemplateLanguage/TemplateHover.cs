@@ -54,7 +54,7 @@ namespace AScriptToolkit.TemplateLanguage
 				case TemplateRegionType.Expression:
 					if (IsOnMarker(document, region, position, out int expressionStart, out int expressionLength))
 					{
-						return new TemplateHoverInfo("模板表达式：${ ... }，表达式的结果会写入输出流", expressionStart, expressionLength);
+						return new TemplateHoverInfo("模板脚本块：${ ... }，执行结果会写入输出流", expressionStart, expressionLength);
 					}
 					break;
 
@@ -62,8 +62,8 @@ namespace AScriptToolkit.TemplateLanguage
 					if (IsOnMarker(document, region, position, out int blockStart, out int blockLength))
 					{
 						string description = region.BlockEnd == ')'
-							? "模板脚本块：@( ... )，括号内为 AScript 脚本"
-							: "模板脚本块：@{ ... }，花括号内为 AScript 脚本";
+							? "模板脚本块：@( ... )，只执行不输出"
+							: "模板脚本块：@{ ... }，只执行不输出";
 						return new TemplateHoverInfo(description, blockStart, blockLength);
 					}
 					break;
