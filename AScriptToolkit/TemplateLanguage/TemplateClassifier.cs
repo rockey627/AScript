@@ -68,13 +68,15 @@ namespace AScriptToolkit.TemplateLanguage
 			if (document == null) return result;
 
 			string text = document.Text;
+			// 前面脚本块中声明的局部变量，在后面的脚本块、表达式中依然可见
+			var visibleLocals = new HashSet<string>(StringComparer.Ordinal);
 
 			// 脚本文件：整个文档都是脚本内容，没有模板标记需要着色
 			if (document.IsScript)
 			{
 				foreach (var region in document.Regions)
 				{
-					AddScriptSpans(result, document, region);
+					AddScriptSpans(result, document, region, visibleLocals);
 				}
 				return result;
 			}
@@ -94,7 +96,7 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							Add(result, region.End - 1, 1, TemplateClassificationKind.Keyword);
 						}
-						AddScriptSpans(result, document, region);
+						AddScriptSpans(result, document, region, visibleLocals);
 						break;
 
 					case TemplateRegionType.ScriptBlock:
@@ -103,19 +105,19 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							Add(result, region.End - 1, 1, TemplateClassificationKind.Keyword);
 						}
-						AddScriptSpans(result, document, region);
+						AddScriptSpans(result, document, region, visibleLocals);
 						break;
 
 					case TemplateRegionType.Directive:
 						int directiveLength = GetDirectiveLength(document, region);
 						Add(result, region.Start, 1 + directiveLength, TemplateClassificationKind.Keyword);
 						// 指令名已经着色，脚本内容从指令名之后开始
-						AddScriptSpans(result, document, region, region.ContentStart + directiveLength, true);
+						AddScriptSpans(result, document, region, visibleLocals, region.ContentStart + directiveLength, true);
 						break;
 
 					case TemplateRegionType.ScriptLine:
 						Add(result, region.Start, 1, TemplateClassificationKind.Keyword);
-						AddScriptSpans(result, document, region);
+						AddScriptSpans(result, document, region, visibleLocals);
 						break;
 				}
 			}
@@ -149,19 +151,22 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="result">着色结果</param>
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
+		/// <param name="visibleLocals">当前可见的局部变量（包含前面脚本块中声明的变量）</param>
 		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的指令名）</param>
 		/// <param name="isDirective">脚本内容是否是指令（指令中声明的类型也要按类型着色）</param>
 		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, int skipUntil = int.MinValue, bool isDirective = false)
+			TemplateRegion region, HashSet<string> visibleLocals, int skipUntil = int.MinValue, bool isDirective = false)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
 			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart, isDirective);
 			// 指令中声明的是参数与字段，不属于局部变量
-			HashSet<string> localVariables = isDirective
-				? new HashSet<string>(StringComparer.Ordinal)
-				: CollectLocalVariables(script);
+			if (!isDirective)
+			{
+				// 当前区域中声明的局部变量同样加入可见集合
+				CollectLocalVariables(script, visibleLocals);
+			}
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
@@ -199,7 +204,7 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						kind = TemplateClassificationKind.Method;
 					}
-					else if (localVariables.Contains(word))
+					else if (visibleLocals.Contains(word))
 					{
 						// 局部变量与 C# 一致，使用浅蓝色
 						kind = TemplateClassificationKind.LocalVariable;
@@ -210,22 +215,22 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>收集脚本中声明的局部变量名</para>
+		/// <para>收集脚本中声明的局部变量名，加入可见的局部变量集合</para>
 		/// <para>包括 var、类型声明、foreach、for 中声明的变量，以及自定义方法的参数；</para>
 		/// <para>注释中的声明不算声明，只有赋值语句的字段赋值也不算局部变量</para>
 		/// </summary>
-		private static HashSet<string> CollectLocalVariables(string script)
+		/// <param name="script">脚本内容</param>
+		/// <param name="locals">可见的局部变量集合（累加）</param>
+		private static void CollectLocalVariables(string script, HashSet<string> locals)
 		{
-			var result = new HashSet<string>(StringComparer.Ordinal);
-			if (string.IsNullOrEmpty(script)) return result;
+			if (string.IsNullOrEmpty(script)) return;
 
 			foreach (ScriptVariable variable in ScriptVariableScanner.ScanLocals(script, script.Length))
 			{
 				if (variable.Category != ScriptVariableCategory.Local) continue;
 				if (AScriptSymbols.IsKeyword(variable.Name)) continue;
-				result.Add(variable.Name);
+				locals.Add(variable.Name);
 			}
-			return result;
 		}
 
 		/// <summary>
