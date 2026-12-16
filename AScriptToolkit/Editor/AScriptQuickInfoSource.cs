@@ -26,6 +26,22 @@ namespace AScriptToolkit.Editor
 	}
 
 	/// <summary>
+	/// <para>AScript 脚本文件（.as）的快速提示源提供者</para>
+	/// <para>悬停提示的行为与模板的脚本块中一致</para>
+	/// </summary>
+	[Export(typeof(IAsyncQuickInfoSourceProvider))]
+	[Name("AScriptScriptQuickInfoSource")]
+	[ContentType(AScriptContentTypes.Script)]
+	internal sealed class AScriptScriptQuickInfoSourceProvider : IAsyncQuickInfoSourceProvider
+	{
+		public IAsyncQuickInfoSource TryCreateQuickInfoSource(ITextBuffer buffer)
+		{
+			if (buffer == null) return null;
+			return new AScriptQuickInfoSource(buffer);
+		}
+	}
+
+	/// <summary>
 	/// <para>AScript 模板的快速提示（悬停）源</para>
 	/// <para>脚本块、表达式的说明只在停留在 @{ }、${ } 等标记上时提示，脚本内容中提示变量、类型等信息</para>
 	/// </summary>
@@ -54,7 +70,8 @@ namespace AScriptToolkit.Editor
 			ITextSnapshot snapshot = snapshotPoint.Snapshot;
 			string text = snapshot.GetText();
 
-			var document = TemplateDocument.Parse(text);
+			var document = AScriptDocumentParser.Parse(this._buffer, text);
+			if (document == null) return Task.FromResult<QuickInfoItem>(null);
 			var hover = TemplateHover.GetHover(document, snapshotPoint.Position);
 			if (hover == null || string.IsNullOrEmpty(hover.Description)) return Task.FromResult<QuickInfoItem>(null);
 

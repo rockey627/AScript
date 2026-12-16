@@ -39,6 +39,33 @@ namespace AScriptToolkit.Editor
 	}
 
 	/// <summary>
+	/// <para>脚本文件（.as）的配对括号高亮标签器提供者</para>
+	/// <para>行为与模板的脚本块中一致</para>
+	/// </summary>
+	[Export(typeof(IViewTaggerProvider))]
+	[ContentType(AScriptContentTypes.Script)]
+	[TagType(typeof(IClassificationTag))]
+	[TextViewRole(PredefinedTextViewRoles.Document)]
+	[Name("AScriptScriptBraceMatchTaggerProvider")]
+	internal sealed class AScriptScriptBraceMatchTaggerProvider : IViewTaggerProvider
+	{
+		[Import]
+		public IClassificationTypeRegistryService ClassificationTypeRegistryService { get; set; }
+
+		/// <summary>
+		/// <para>创建标签器</para>
+		/// <para>标签器的类型由导出的 TagType 指定，这里只处理分类标签</para>
+		/// </summary>
+		public ITagger<T> CreateTagger<T>(ITextView textView, ITextBuffer buffer) where T : ITag
+		{
+			if (typeof(T) != typeof(IClassificationTag)) return null;
+			if (textView == null || buffer == null) return null;
+			var tagger = new AScriptBraceMatchTagger(textView, buffer, this.ClassificationTypeRegistryService);
+			return (ITagger<T>)(object)tagger;
+		}
+	}
+
+	/// <summary>
 	/// <para>配对括号高亮的视图标签器</para>
 	/// <para>光标位于括号上（或紧挨着括号）时，把配对的两个括号用「括号配对」分类类型着色</para>
 	/// </summary>
@@ -226,7 +253,7 @@ namespace AScriptToolkit.Editor
 				string text = snapshot.GetText();
 				if (!string.IsNullOrEmpty(text))
 				{
-					document = TemplateDocument.Parse(text);
+					document = AScriptDocumentParser.Parse(this._buffer, text);
 				}
 			}
 			catch (Exception ex)

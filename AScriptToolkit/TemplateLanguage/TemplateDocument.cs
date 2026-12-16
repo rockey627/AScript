@@ -28,10 +28,17 @@ namespace AScriptToolkit.TemplateLanguage
 			get { return this._regions; }
 		}
 
-		private TemplateDocument(string text, List<TemplateRegion> regions)
+		/// <summary>
+		/// <para>是否是脚本文件</para>
+		/// <para>脚本文件（.as）整个文档都是脚本，没有模板标记</para>
+		/// </summary>
+		public bool IsScript { get; private set; }
+
+		private TemplateDocument(string text, List<TemplateRegion> regions, bool isScript)
 		{
 			this.Text = text;
 			this._regions = regions;
+			this.IsScript = isScript;
 		}
 
 		/// <summary>
@@ -42,7 +49,21 @@ namespace AScriptToolkit.TemplateLanguage
 		public static TemplateDocument Parse(string text)
 		{
 			if (text == null) text = string.Empty;
-			return new TemplateDocument(text, Scan(text));
+			return new TemplateDocument(text, Scan(text), false);
+		}
+
+		/// <summary>
+		/// <para>解析脚本文件的内容</para>
+		/// <para>整个文件都是一个脚本区域，脚本内容从文件开头开始，没有开始标记与结束标记</para>
+		/// </summary>
+		/// <param name="text"></param>
+		/// <returns></returns>
+		public static TemplateDocument ParseScript(string text)
+		{
+			if (text == null) text = string.Empty;
+			var regions = new List<TemplateRegion>();
+			regions.Add(new TemplateRegion(TemplateRegionType.ScriptBlock, 0, text.Length, 0, text.Length));
+			return new TemplateDocument(text, regions, true);
 		}
 
 		/// <summary>
@@ -53,6 +74,11 @@ namespace AScriptToolkit.TemplateLanguage
 		public TemplateRegion FindRegion(int offset)
 		{
 			if (offset < 0) return null;
+			// 脚本文件：整个文档都是脚本区域（光标在文件末尾时也在区域内）
+			if (this.IsScript)
+			{
+				return offset <= this.Text.Length && this._regions.Count > 0 ? this._regions[0] : null;
+			}
 			foreach (var region in this._regions)
 			{
 				if (region.Contains(offset)) return region;

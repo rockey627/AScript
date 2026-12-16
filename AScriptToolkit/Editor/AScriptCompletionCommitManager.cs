@@ -25,7 +25,24 @@ namespace AScriptToolkit.Editor
 		public IAsyncCompletionCommitManager GetOrCreate(ITextView textView)
 		{
 			if (textView == null) return null;
-			return textView.Properties.GetOrCreateSingletonProperty(() => new AScriptCompletionCommitManager());
+			return textView.Properties.GetOrCreateSingletonProperty(() => new AScriptCompletionCommitManager(textView));
+		}
+	}
+
+	/// <summary>
+	/// <para>脚本文件（.as）的补全项提交管理者</para>
+	/// <para>行为与模板中的脚本块一致</para>
+	/// </summary>
+	[Export(typeof(IAsyncCompletionCommitManagerProvider))]
+	[Name("AScriptScriptCompletionCommitManagerProvider")]
+	[ContentType(AScriptContentTypes.Script)]
+	[TextViewRole(PredefinedTextViewRoles.Document)]
+	internal sealed class AScriptScriptCompletionCommitManagerProvider : IAsyncCompletionCommitManagerProvider
+	{
+		public IAsyncCompletionCommitManager GetOrCreate(ITextView textView)
+		{
+			if (textView == null) return null;
+			return textView.Properties.GetOrCreateSingletonProperty(() => new AScriptCompletionCommitManager(textView));
 		}
 	}
 
@@ -37,6 +54,16 @@ namespace AScriptToolkit.Editor
 	/// </summary>
 	internal sealed class AScriptCompletionCommitManager : IAsyncCompletionCommitManager2
 	{
+		/// <summary>
+		/// 当前的文本视图（用于判断是模板文件还是脚本文件）
+		/// </summary>
+		private readonly ITextView _textView;
+
+		public AScriptCompletionCommitManager(ITextView textView)
+		{
+			this._textView = textView;
+		}
+
 		/// <summary>
 		/// 可能提交补全项的字符
 		/// </summary>
@@ -85,7 +112,7 @@ namespace AScriptToolkit.Editor
 		/// <para>正在输入的内容是否有匹配的补全项</para>
 		/// <para>没有匹配项时输入的字符只会关闭补全列表</para>
 		/// </summary>
-		private static bool HasMatch(SnapshotPoint location)
+		private bool HasMatch(SnapshotPoint location)
 		{
 			try
 			{
@@ -101,7 +128,9 @@ namespace AScriptToolkit.Editor
 				string prefix = text.Substring(start, caret - start);
 				if (prefix.Length == 0) return false;
 
-				var document = TemplateDocument.Parse(text);
+				ITextBuffer buffer = this._textView != null ? this._textView.TextBuffer : null;
+				var document = AScriptDocumentParser.Parse(buffer, text);
+				if (document == null) return false;
 				var result = TemplateCompletionEngine.GetCompletions(document, caret);
 				return result.HasMatches;
 			}

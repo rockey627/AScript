@@ -59,7 +59,9 @@ namespace AScriptToolkit.TemplateLanguage
 					break;
 
 				case TemplateRegionType.ScriptBlock:
-					if (IsOnMarker(document, region, position, out int blockStart, out int blockLength))
+					// 脚本文件（.as）没有模板标记，不提示脚本块的说明
+					if (!document.IsScript
+						&& IsOnMarker(document, region, position, out int blockStart, out int blockLength))
 					{
 						string description = region.BlockEnd == ')'
 							? "模板脚本块：@( ... )，只执行不输出"

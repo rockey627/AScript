@@ -207,4 +207,46 @@ namespace AScriptToolkit.Editor
 			}
 		}
 	}
+
+	/// <summary>
+	/// <para>脚本文件（.as）中跟踪光标位置的变化，重新计算配对的括号</para>
+	/// <para>行为与模板中的脚本块一致</para>
+	/// </summary>
+	[Export(typeof(IWpfTextViewCreationListener))]
+	[ContentType(AScriptContentTypes.Script)]
+	[TextViewRole(PredefinedTextViewRoles.Document)]
+	[Name("AScriptScriptBraceMatchListener")]
+	internal sealed class AScriptScriptBraceMatchViewListener : IWpfTextViewCreationListener
+	{
+		public void TextViewCreated(IWpfTextView textView)
+		{
+			if (textView == null || textView.TextBuffer == null) return;
+
+			AScriptBraceMatchState state = AScriptBraceMatchStates.GetOrCreate(textView.TextBuffer);
+			state.Refresh(GetCaretPosition(textView));
+
+			textView.Caret.PositionChanged += (sender, args) =>
+			{
+				state.Refresh(GetCaretPosition(textView));
+			};
+			// 文本变化后光标位置与配对的括号都可能改变
+			textView.TextBuffer.Changed += (sender, args) =>
+			{
+				state.Refresh(GetCaretPosition(textView));
+			};
+		}
+
+		private static int GetCaretPosition(IWpfTextView textView)
+		{
+			try
+			{
+				if (textView.Caret == null || textView.Caret.Position == null) return -1;
+				return textView.Caret.Position.BufferPosition.Position;
+			}
+			catch (Exception)
+			{
+				return -1;
+			}
+		}
+	}
 }

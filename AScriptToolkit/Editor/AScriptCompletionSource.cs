@@ -46,6 +46,36 @@ namespace AScriptToolkit.Editor
 	}
 
 	/// <summary>
+	/// <para>AScript 脚本文件的补全源提供者（.as）</para>
+	/// <para>脚本文件的整个内容都是脚本，补全行为与模板的脚本块中一致</para>
+	/// </summary>
+	[Export(typeof(IAsyncCompletionSourceProvider))]
+	[Name("AScriptScriptCompletionSource")]
+	[ContentType(AScriptContentTypes.Script)]
+	[TextViewRole(PredefinedTextViewRoles.Document)]
+	internal sealed class AScriptScriptCompletionSourceProvider : IAsyncCompletionSourceProvider
+	{
+		/// <summary>
+		/// 文档工厂服务，用于取得当前文档的路径
+		/// </summary>
+		[Import]
+		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
+
+		/// <summary>
+		/// 补全代理，用于在需要时重新触发一次补全
+		/// </summary>
+		[Import]
+		internal IAsyncCompletionBroker CompletionBroker { get; set; }
+
+		public IAsyncCompletionSource GetOrCreate(ITextView textView)
+		{
+			if (textView == null) return null;
+			return textView.Properties.GetOrCreateSingletonProperty(
+				() => new AScriptCompletionSource(textView, this.TextDocumentFactoryService, this.CompletionBroker));
+		}
+	}
+
+	/// <summary>
 	/// <para>AScript 模板的补全源</para>
 	/// <para>在模板的脚本块（@{}、@()）、脚本行（@...）、表达式（${}）中提供关键字、类型、模板内置对象和局部变量的补全，</para>
 	/// <para>模板的普通文本中不提供智能提示</para>
@@ -107,7 +137,8 @@ namespace AScriptToolkit.Editor
 			string text = triggerLocation.Snapshot.GetText();
 			if (string.IsNullOrEmpty(text)) return CompletionStartData.DoesNotParticipateInCompletion;
 
-			var document = TemplateDocument.Parse(text);
+			var document = AScriptDocumentParser.Parse(this._textView != null ? this._textView.TextBuffer : null, text);
+			if (document == null) return CompletionStartData.DoesNotParticipateInCompletion;
 			var region = document.FindRegion(triggerLocation.Position);
 			// 只有脚本块、脚本行、表达式中才提供智能提示，模板的普通文本中不提供
 			if (!TemplateCompletionEngine.CanComplete(region)) return CompletionStartData.DoesNotParticipateInCompletion;
@@ -138,7 +169,8 @@ namespace AScriptToolkit.Editor
 			SnapshotPoint location = ResolveLocation(session, triggerLocation);
 
 			string text = location.Snapshot.GetText();
-			var document = TemplateDocument.Parse(text);
+			var document = AScriptDocumentParser.Parse(this._textView != null ? this._textView.TextBuffer : null, text);
+			if (document == null) return Task.FromResult(CompletionContext.Empty);
 
 			// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
 			UpdateProjectInfo();
@@ -328,7 +360,8 @@ namespace AScriptToolkit.Editor
 				if (caret < 0 || caret > snapshot.Length) return false;
 
 				string text = snapshot.GetText();
-				var document = TemplateDocument.Parse(text);
+				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
+				if (document == null) return false;
 				return TemplateCompletionEngine.IsInTypeDeclaration(document, caret);
 			}
 			catch (Exception ex)

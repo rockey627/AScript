@@ -66,6 +66,17 @@ namespace AScriptToolkit.TemplateLanguage
 			if (document == null) return result;
 
 			string text = document.Text;
+
+			// 脚本文件：整个文档都是脚本内容，没有模板标记需要着色
+			if (document.IsScript)
+			{
+				foreach (var region in document.Regions)
+				{
+					AddScriptSpans(result, document, region);
+				}
+				return result;
+			}
+
 			foreach (var region in document.Regions)
 			{
 				switch (region.Type)

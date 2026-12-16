@@ -55,6 +55,7 @@
     <Compile Include="Editor\AScriptCompletionCommitManager.cs" />
     <Compile Include="Editor\AScriptCompletionSource.cs" />
     <Compile Include="Editor\AScriptContentType.cs" />
+    <Compile Include="Editor\AScriptDocumentParser.cs" />
     <Compile Include="Editor\AScriptLog.cs" />
     <Compile Include="Editor\AScriptOutliningTagger.cs" />
     <Compile Include="Editor\AScriptQuickInfoSource.cs" />

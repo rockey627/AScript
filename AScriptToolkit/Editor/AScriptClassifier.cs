@@ -42,6 +42,32 @@ namespace AScriptToolkit.Editor
 	}
 
 	/// <summary>
+	/// <para>AScript 脚本文件（.as）的分类器提供者</para>
+	/// <para>着色行为与模板的脚本块中一致</para>
+	/// </summary>
+	[Export(typeof(IClassifierProvider))]
+	[ContentType(AScriptContentTypes.Script)]
+	[Name("AScript 脚本分类器")]
+	internal sealed class AScriptScriptClassifierProvider : IClassifierProvider
+	{
+		/// <summary>
+		/// 同一个缓冲区只创建一个分类器，否则编辑器订阅的事件可能落在另一个实例上
+		/// </summary>
+		private readonly ConditionalWeakTable<ITextBuffer, AScriptClassifier> _classifiers =
+			new ConditionalWeakTable<ITextBuffer, AScriptClassifier>();
+
+		[Import]
+		public IClassificationTypeRegistryService ClassificationTypeRegistryService { get; set; }
+
+		public IClassifier GetClassifier(ITextBuffer buffer)
+		{
+			if (buffer == null) throw new ArgumentNullException("buffer");
+			return this._classifiers.GetValue(buffer,
+				b => new AScriptClassifier(b, this.ClassificationTypeRegistryService));
+		}
+	}
+
+	/// <summary>
 	/// <para>AScript 模板的分类器</para>
 	/// <para>脚本内容使用编辑器内置的分类类型（关键字、字符串、数字、注释、运算符、标识符、类型），</para>
 	/// <para>因此颜色与 C# 代码保持一致；模板标记 @{ }、${ } 使用关键字类型，显示为蓝色</para>
@@ -260,7 +286,7 @@ namespace AScriptToolkit.Editor
 				string text = snapshot.GetText();
 				if (!string.IsNullOrEmpty(text))
 				{
-					document = TemplateDocument.Parse(text);
+					document = AScriptDocumentParser.Parse(this._buffer, text);
 				}
 			}
 			catch (Exception ex)
@@ -292,7 +318,7 @@ namespace AScriptToolkit.Editor
 				string text = snapshot.GetText();
 				if (!string.IsNullOrEmpty(text))
 				{
-					var document = TemplateDocument.Parse(text);
+					var document = AScriptDocumentParser.Parse(this._buffer, text);
 					spans = TemplateClassifier.GetClassifications(document);
 				}
 			}
