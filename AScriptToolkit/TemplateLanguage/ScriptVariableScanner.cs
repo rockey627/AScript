@@ -103,6 +103,14 @@ namespace AScriptToolkit.TemplateLanguage
 			RegexOptions.Compiled);
 
 		/// <summary>
+		/// <para>lambda 表达式：x =&gt; ... 或 (x, y) =&gt; ...</para>
+		/// <para>lambda 的参数也是局部变量</para>
+		/// </summary>
+		private static readonly Regex _lambdaRegex = new Regex(
+			@"(?<![\w\.])(?:\((?<list>[^()]*)\)|(?<single>[A-Za-z_]\w*))\s*=>",
+			RegexOptions.Compiled);
+
+		/// <summary>
 		/// 用于推断变量类型的赋值语句
 		/// </summary>
 		private static readonly Regex _inferRegex = new Regex(
@@ -221,6 +229,12 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 
+			// lambda 表达式的参数，参数同样属于局部变量
+			foreach (ScriptVariable parameter in ParseLambdaParameters(masked))
+			{
+				result.Add(parameter);
+			}
+
 			// 赋值语句：没有声明过的名称是模板的字段，不算局部变量定义
 			foreach (Match match in _assignmentRegex.Matches(masked))
 			{
@@ -257,7 +271,40 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 参数前面的修饰符
+		/// <para>解析 lambda 表达式的参数</para>
+		/// <para>例如 x =&gt; x + 1、(x, y) =&gt; x + y；参数同样按局部变量处理</para>
+		/// </summary>
+		private static IEnumerable<ScriptVariable> ParseLambdaParameters(string text)
+		{
+			foreach (Match match in _lambdaRegex.Matches(text))
+			{
+				if (match.Groups["single"].Success)
+				{
+					string name = match.Groups["single"].Value;
+					if (!_parameterNameRegex.IsMatch(name)) continue;
+					yield return new ScriptVariable(name, null, "lambda 参数", false, ScriptVariableCategory.Local);
+					continue;
+				}
+
+				string list = match.Groups["list"].Value;
+				if (string.IsNullOrEmpty(list)) continue;
+				foreach (string part in list.Split(','))
+				{
+					string parameter = part.Trim();
+					if (parameter.Length == 0) continue;
+					string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+					if (words.Length == 0) continue;
+					string name = words[words.Length - 1].Replace("[]", string.Empty);
+					if (!_parameterNameRegex.IsMatch(name)) continue;
+					string typeName = words.Length >= 2 ? words[words.Length - 2] : null;
+					if (typeName != null && _parameterModifiers.Contains(typeName)) typeName = null;
+					yield return new ScriptVariable(name, typeName, "lambda 参数", false, ScriptVariableCategory.Local);
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>参数前面的修饰符</para>
 		/// </summary>
 		private static readonly HashSet<string> _parameterModifiers = new HashSet<string>(StringComparer.Ordinal)
 		{
