@@ -150,18 +150,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string MaskStringsAndComments(string text)
 		{
-			var chars = text.ToCharArray();
-			foreach (var token in ScriptLexer.Tokenize(text, 0))
-			{
-				if (token.Kind != ScriptTokenKind.String && token.Kind != ScriptTokenKind.Comment) continue;
-				int start = token.Start;
-				int end = Math.Min(token.End, chars.Length);
-				for (int i = start; i < end; i++)
-				{
-					chars[i] = ' ';
-				}
-			}
-			return new string(chars);
+			return ScriptLexer.MaskStringsAndComments(text);
 		}
 	}
 }

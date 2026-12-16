@@ -48,6 +48,50 @@ namespace AScriptToolkit.TemplateLanguage
 		};
 
 		/// <summary>
+		/// <para>把字符串与注释中的内容替换成空格</para>
+		/// <para>替换之后长度不变，位置仍然对得上；</para>
+		/// <para>用于扫描变量、方法时忽略注释与字符串中的内容</para>
+		/// </summary>
+		/// <param name="text">脚本内容</param>
+		public static string MaskStringsAndComments(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return text;
+			var chars = text.ToCharArray();
+			foreach (ScriptToken token in Tokenize(text, 0))
+			{
+				if (token.Kind != ScriptTokenKind.String && token.Kind != ScriptTokenKind.Comment) continue;
+				int end = Math.Min(token.End, chars.Length);
+				for (int i = token.Start; i < end; i++)
+				{
+					chars[i] = ' ';
+				}
+			}
+			return new string(chars);
+		}
+
+		/// <summary>
+		/// <para>把注释中的内容替换成空格</para>
+		/// <para>替换之后长度不变，位置仍然对得上；字符串中的内容保持不变</para>
+		/// </summary>
+		/// <param name="text">脚本内容</param>
+		public static string MaskComments(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return text;
+			var chars = text.ToCharArray();
+			foreach (ScriptToken token in Tokenize(text, 0))
+			{
+				if (token.Kind != ScriptTokenKind.Comment) continue;
+				int end = Math.Min(token.End, chars.Length);
+				for (int i = token.Start; i < end; i++)
+				{
+					// 保留换行，行号不会错位
+					chars[i] = chars[i] == '\r' || chars[i] == '\n' ? chars[i] : ' ';
+				}
+			}
+			return new string(chars);
+		}
+
+		/// <summary>
 		/// 分析脚本内容
 		/// </summary>
 		/// <param name="text">脚本内容</param>

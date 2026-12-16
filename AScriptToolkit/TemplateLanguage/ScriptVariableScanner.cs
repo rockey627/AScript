@@ -176,7 +176,6 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		/// <param name="scriptText">脚本内容</param>
 		/// <param name="caret">光标位置（脚本内容内的偏移），只扫描该位置之前的声明</param>
-		/// <param name="includeDirectives">是否把指令声明的变量也加入结果</param>
 		public static List<ScriptVariable> ScanLocals(string scriptText, int caret)
 		{
 			var result = new List<ScriptVariable>();
@@ -184,43 +183,92 @@ namespace AScriptToolkit.TemplateLanguage
 
 			int limit = caret < 0 ? scriptText.Length : Math.Min(caret, scriptText.Length);
 			string head = scriptText.Substring(0, limit);
+			// 注释与字符串中的内容不参与匹配（注释中的声明不算声明）
+			string masked = ScriptLexer.MaskStringsAndComments(head);
 
 			// foreach (var item in list)
-			foreach (Match match in _foreachRegex.Matches(head))
+			foreach (Match match in _foreachRegex.Matches(masked))
 			{
 				string typeName = match.Groups[1].Value == "var" ? null : match.Groups[1].Value;
 				result.Add(new ScriptVariable(match.Groups[2].Value, typeName, "foreach 循环变量", false));
 			}
 
 			// for (int i = 0; ...)
-			foreach (Match match in _forRegex.Matches(head))
+			foreach (Match match in _forRegex.Matches(masked))
 			{
 				string typeName = match.Groups[1].Value == "var" ? null : match.Groups[1].Value;
 				result.Add(new ScriptVariable(match.Groups[2].Value, typeName, "for 循环变量", false));
 			}
 
 			// var name
-			foreach (Match match in _varRegex.Matches(head))
+			foreach (Match match in _varRegex.Matches(masked))
 			{
 				result.Add(new ScriptVariable(match.Groups[1].Value, null, "局部变量", false));
 			}
 
 			// Type name
-			foreach (Match match in _typedRegex.Matches(head))
+			foreach (Match match in _typedRegex.Matches(masked))
 			{
 				result.Add(new ScriptVariable(match.Groups[2].Value, match.Groups[1].Value, "局部变量", false));
 			}
 
-			// 赋值语句推断出的变量
-			foreach (Match match in _assignmentRegex.Matches(head))
+			// 自定义方法的参数，参数同样属于局部变量
+			foreach (ScriptMethod method in ScriptMethodScanner.ScanText(masked))
+			{
+				foreach (ScriptVariable parameter in ParseParameters(method))
+				{
+					result.Add(parameter);
+				}
+			}
+
+			// 赋值语句：没有声明过的名称是模板的字段，不算局部变量定义
+			foreach (Match match in _assignmentRegex.Matches(masked))
 			{
 				string name = match.Groups[1].Value;
 				if (AScriptSymbols.IsKeyword(name)) continue;
-				result.Add(new ScriptVariable(name, null, "局部变量", false));
+				result.Add(new ScriptVariable(name, null, "字段赋值", false, ScriptVariableCategory.Field));
 			}
 
 			return InferTypes(head, Deduplicate(result));
 		}
+
+		/// <summary>
+		/// <para>解析方法的参数列表</para>
+		/// <para>例如 int a, string b = "x" → a、b；参数的类型也会被解析出来</para>
+		/// </summary>
+		private static IEnumerable<ScriptVariable> ParseParameters(ScriptMethod method)
+		{
+			if (string.IsNullOrEmpty(method.Parameters)) yield break;
+			foreach (string part in method.Parameters.Split(','))
+			{
+				string parameter = part.Trim();
+				if (parameter.Length == 0) continue;
+				// 去掉默认值
+				int equal = parameter.IndexOf('=');
+				if (equal >= 0) parameter = parameter.Substring(0, equal).Trim();
+				string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+				if (words.Length == 0) continue;
+				string name = words[words.Length - 1].Replace("[]", string.Empty);
+				if (!_parameterNameRegex.IsMatch(name)) continue;
+				string typeName = words.Length >= 2 ? words[words.Length - 2] : null;
+				if (typeName != null && _parameterModifiers.Contains(typeName)) typeName = null;
+				yield return new ScriptVariable(name, typeName, "方法参数", false, ScriptVariableCategory.Local);
+			}
+		}
+
+		/// <summary>
+		/// 参数前面的修饰符
+		/// </summary>
+		private static readonly HashSet<string> _parameterModifiers = new HashSet<string>(StringComparer.Ordinal)
+		{
+			"ref", "out", "in", "params", "this",
+		};
+
+		/// <summary>
+		/// 合法的标识符名
+		/// </summary>
+		private static readonly Regex _parameterNameRegex = new Regex(
+			@"^[A-Za-z_]\w*$", RegexOptions.Compiled);
 
 		/// <summary>
 		/// <para>根据赋值语句推断变量的类型</para>

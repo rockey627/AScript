@@ -211,8 +211,8 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>收集脚本中声明的局部变量名</para>
-		/// <para>包括 var、类型声明、foreach、for 中声明的变量，赋值语句中出现过的变量，</para>
-		/// <para>以及自定义方法的参数名（参数同样按局部变量着色）</para>
+		/// <para>包括 var、类型声明、foreach、for 中声明的变量，以及自定义方法的参数；</para>
+		/// <para>注释中的声明不算声明，只有赋值语句的字段赋值也不算局部变量</para>
 		/// </summary>
 		private static HashSet<string> CollectLocalVariables(string script)
 		{
@@ -225,47 +225,8 @@ namespace AScriptToolkit.TemplateLanguage
 				if (AScriptSymbols.IsKeyword(variable.Name)) continue;
 				result.Add(variable.Name);
 			}
-
-			// 自定义方法的参数也是局部变量
-			foreach (string name in CollectParameterNames(script))
-			{
-				if (AScriptSymbols.IsKeyword(name)) continue;
-				result.Add(name);
-			}
 			return result;
 		}
-
-		/// <summary>
-		/// <para>收集脚本中自定义方法的参数名</para>
-		/// </summary>
-		private static HashSet<string> CollectParameterNames(string script)
-		{
-			var result = new HashSet<string>(StringComparer.Ordinal);
-			foreach (ScriptMethod method in ScriptMethodScanner.ScanText(script))
-			{
-				if (string.IsNullOrEmpty(method.Parameters)) continue;
-				foreach (string part in method.Parameters.Split(','))
-				{
-					string parameter = part.Trim();
-					if (parameter.Length == 0) continue;
-					// 去掉默认值
-					int equal = parameter.IndexOf('=');
-					if (equal >= 0) parameter = parameter.Substring(0, equal).Trim();
-					string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-					if (words.Length == 0) continue;
-					string name = words[words.Length - 1].Replace("[]", string.Empty);
-					if (!_parameterNameRegex.IsMatch(name)) continue;
-					result.Add(name);
-				}
-			}
-			return result;
-		}
-
-		/// <summary>
-		/// 合法的标识符名
-		/// </summary>
-		private static readonly Regex _parameterNameRegex = new Regex(
-			@"^[A-Za-z_]\w*$", RegexOptions.Compiled);
 
 		/// <summary>
 		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
