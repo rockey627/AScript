@@ -47,7 +47,7 @@ namespace AScriptToolkit.TemplateLanguage
 				case TemplateRegionType.Comment:
 					if (IsOnMarker(document, region, position, out int commentStart, out int commentLength))
 					{
-						return new TemplateHoverInfo("模板注释块：@* ... *@，注释块中的内容在生成代码时被忽略", commentStart, commentLength);
+						return new TemplateHoverInfo("模板注释块：@* ... *@，注释块中的内容在生成代码时会忽略", commentStart, commentLength);
 					}
 					return null;
 
@@ -62,7 +62,7 @@ namespace AScriptToolkit.TemplateLanguage
 					if (IsOnMarker(document, region, position, out int blockStart, out int blockLength))
 					{
 						string description = region.BlockEnd == ')'
-							? "模板脚本块：@ ( ... )，括号内为 AScript 脚本"
+							? "模板脚本块：@( ... )，括号内为 AScript 脚本"
 							: "模板脚本块：@{ ... }，花括号内为 AScript 脚本";
 						return new TemplateHoverInfo(description, blockStart, blockLength);
 					}
@@ -91,8 +91,8 @@ namespace AScriptToolkit.TemplateLanguage
 			int wordLength;
 			if (!TryGetWordAt(document.Text, position, out wordStart, out wordLength)) return null;
 			word = document.Text.Substring(wordStart, wordLength);
-			string symbolDescription = GetSymbolDescription(document, region, word);
-			if (symbolDescription == null) return null;
+			string symbolDescription = GetSymbolDescription(document, region, position, wordStart, word);
+			if (string.IsNullOrEmpty(symbolDescription)) return null;
 			return new TemplateHoverInfo(symbolDescription, wordStart, wordLength);
 		}
 
@@ -188,7 +188,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>获取符号（内置对象、类型、关键字、变量）的说明</para>
 		/// <para>变量按「类别 类型 变量名」的格式给出，例如：局部变量 int total</para>
 		/// </summary>
-		private static string GetSymbolDescription(TemplateDocument document, TemplateRegion region, string word)
+		private static string GetSymbolDescription(TemplateDocument document, TemplateRegion region, int position,
+			int wordStart, string word)
 		{
 			// 变量优先于类型：变量名可能与类型名相似（例如变量 list 与类型 List），
 			// 此时提示的应该是变量而不是类型
@@ -200,6 +201,17 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;
 				return variable.DisplayText;
 			}
+
+			// 脚本中定义的方法
+			foreach (var method in ScriptMethodScanner.ScanDocument(document, region))
+			{
+				if (!string.Equals(method.Name, word, StringComparison.Ordinal)) continue;
+				return "(方法) " + method.Description;
+			}
+
+			// 带限定符的成员（变量或类型的成员方法、属性）
+			string memberDescription = GetMemberDescription(document, region, wordStart, word);
+			if (!string.IsNullOrEmpty(memberDescription)) return memberDescription;
 
 			foreach (var symbol in AScriptSymbols.OutputMembers)
 			{
@@ -219,6 +231,7 @@ namespace AScriptToolkit.TemplateLanguage
 					case TemplateCompletionKind.Method:
 						return "(方法) " + symbol.Name + "(...)";
 					default:
+						// 说明为空时不提供智能提示
 						return symbol.Description;
 				}
 			}
@@ -226,6 +239,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
 				{
+					// 说明为空时不提供智能提示
+					if (string.IsNullOrEmpty(symbol.Description)) return null;
 					return "(关键字) " + symbol.Description;
 				}
 			}
@@ -233,6 +248,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.Ordinal))
 				{
+					// 说明为空时不提供智能提示
+					if (string.IsNullOrEmpty(symbol.Description)) return null;
 					return "(类型) " + symbol.Description;
 				}
 			}
@@ -250,6 +267,76 @@ namespace AScriptToolkit.TemplateLanguage
 				return "(命名空间) " + word;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取带限定符的成员（变量或类型的成员）的说明</para>
+		/// <para>例如 sb.Append 中的 Append、DateTime.Now 中的 Now</para>
+		/// </summary>
+		private static string GetMemberDescription(TemplateDocument document, TemplateRegion region, int wordStart, string word)
+		{
+			string chain = GetQualifierChain(document.Text, wordStart, region.ContentStart);
+			if (string.IsNullOrEmpty(chain)) return null;
+
+			// 变量：实例成员
+			foreach (var variable in ScriptVariableScanner.ScanDocument(document, region, region.ContentLength))
+			{
+				if (!string.Equals(variable.Name, chain, StringComparison.Ordinal)) continue;
+				Type type = ScriptTypeResolver.Resolve(variable.TypeName);
+				if (type == null) return null;
+				return FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(type), word);
+			}
+
+			// 类型：静态成员
+			Type qualifierType = ScriptTypeResolver.Resolve(chain);
+			if (qualifierType != null)
+			{
+				return FindMemberDescription(ScriptTypeResolver.GetStaticMembers(qualifierType), word);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 在成员列表中查找指定名称的成员并给出说明
+		/// </summary>
+		private static string FindMemberDescription(IEnumerable<MemberInfoEntry> members, string word)
+		{
+			foreach (var member in members)
+			{
+				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
+				if (string.IsNullOrEmpty(member.Description)) return null;
+				string kind = member.Kind == MemberInfoEntryKind.Method ? "(方法) " : "(属性) ";
+				if (!string.IsNullOrEmpty(member.Summary))
+				{
+					return kind + member.Description + "\n" + member.Summary;
+				}
+				return kind + member.Description;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>取标识符前面的限定符链</para>
+		/// <para>例如 sb. 中的 sb、System.Text. 中的 System.Text；没有点号时返回 null</para>
+		/// </summary>
+		private static string GetQualifierChain(string text, int wordStart, int limit)
+		{
+			if (text == null) return null;
+			int i = wordStart - 1;
+			// 点号与标识符之间可能有空白
+			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+			if (i < limit || text[i] != '.') return null;
+
+			int j = i - 1;
+			// 空传播运算符 ?.
+			if (j >= limit && text[j] == '?') j--;
+			while (j >= limit && char.IsWhiteSpace(text[j])) j--;
+			int end = j + 1;
+			// 向前扫描名称链
+			while (j >= limit && (IsIdentifierChar(text[j]) || text[j] == '.')) j--;
+			int start = j + 1;
+			if (end <= start) return null;
+			return text.Substring(start, end - start).Trim('.');
 		}
 
 		/// <summary>

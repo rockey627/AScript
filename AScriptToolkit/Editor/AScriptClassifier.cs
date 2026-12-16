@@ -44,22 +44,45 @@ namespace AScriptToolkit.Editor
 		private readonly Dictionary<TemplateClassificationKind, IClassificationType> _types =
 			new Dictionary<TemplateClassificationKind, IClassificationType>();
 
+		private readonly ITextBuffer _buffer;
+		private readonly AScriptBraceMatchState _braceState;
+
 		private ITextSnapshot _snapshot;
 		private ITextVersion _snapshotVersion;
 		private List<TemplateClassificationSpan> _spans;
+		private TemplateDocument _document;
+		private ITextVersion _documentVersion;
+		private IClassificationType _braceMatchType;
+		private bool _lastHasBrace;
+		private int _lastBraceOpen = -1;
+		private int _lastBraceClose = -1;
+		private bool _braceTypeLogged;
 
 		public AScriptClassifier(ITextBuffer buffer, IClassificationTypeRegistryService registry)
 		{
 			this._registry = registry;
+			this._buffer = buffer;
+			// 与视图共用同一份配对括号状态，光标移动时通知分类器重新着色
+			this._braceState = AScriptBraceMatchStates.GetOrCreate(buffer);
+			this._braceState.Attach(this);
 		}
 
 		/// <summary>
-		/// 文档变化时由编辑器重新请求分类结果，因此不需要主动触发事件
+		/// <para>分类结果发生变化时通知编辑器重新着色</para>
+		/// <para>文档变化由编辑器自行触发，光标移动（配对括号变化）需要主动通知</para>
 		/// </summary>
-		public event EventHandler<ClassificationChangedEventArgs> ClassificationChanged
+		public event EventHandler<ClassificationChangedEventArgs> ClassificationChanged;
+
+		/// <summary>
+		/// 通知编辑器重新计算着色结果（配对括号随光标移动而变化）
+		/// </summary>
+		public void RaiseClassificationChanged()
 		{
-			add { }
-			remove { }
+			EventHandler<ClassificationChangedEventArgs> handler = this.ClassificationChanged;
+			if (handler == null) return;
+			ITextSnapshot snapshot = this._buffer != null ? this._buffer.CurrentSnapshot : null;
+			if (snapshot == null) return;
+			handler(this, new ClassificationChangedEventArgs(new SnapshotSpan(snapshot, 0, snapshot.Length)));
 		}
 
 		public IList<ClassificationSpan> GetClassificationSpans(SnapshotSpan span)
@@ -69,25 +92,130 @@ namespace AScriptToolkit.Editor
 			if (snapshot == null) return result;
 
 			List<TemplateClassificationSpan> spans = this.GetSpans(snapshot);
-			if (spans == null) return result;
-
 			int start = span.Start.Position;
 			int end = span.End.Position;
 
-			foreach (TemplateClassificationSpan item in spans)
+			// 光标所在括号的配对位置（两个位置都用专门的分类类型着色）
+			int braceOpen = -1;
+			int braceClose = -1;
+			bool hasBrace = false;
+			TemplateDocument document = this.GetDocument(snapshot);
+			if (document != null && this._braceState != null)
 			{
-				if (item.Start + item.Length <= start) continue;
-				if (item.Start >= end) continue;
-				if (item.Start < 0 || item.Length <= 0 || item.Start + item.Length > snapshot.Length) continue;
+				hasBrace = ScriptBraceMatcher.TryFindMatch(document, this._braceState.CaretPosition,
+					out braceOpen, out braceClose);
+			}
+			this.LogBraceMatch(hasBrace, braceOpen, braceClose);
 
-				IClassificationType type = this.GetClassificationType(item.Kind);
-				if (type == null) continue;
+			if (spans != null)
+			{
+				foreach (TemplateClassificationSpan item in spans)
+				{
+					if (item.Start + item.Length <= start) continue;
+					if (item.Start >= end) continue;
+					if (item.Start < 0 || item.Length <= 0 || item.Start + item.Length > snapshot.Length) continue;
+					// 配对括号的位置单独着色
+					if (hasBrace && (item.Start == braceOpen || item.Start == braceClose)) continue;
 
-				result.Add(new ClassificationSpan(
-					new SnapshotSpan(snapshot, item.Start, item.Length), type));
+					IClassificationType type = this.GetClassificationType(item.Kind);
+					if (type == null) continue;
+
+					result.Add(new ClassificationSpan(
+						new SnapshotSpan(snapshot, item.Start, item.Length), type));
+				}
+			}
+
+			if (hasBrace)
+			{
+				IClassificationType braceType = this.GetBraceMatchType();
+				if (braceType != null)
+				{
+					AddBraceMatch(result, snapshot, braceOpen, braceType, start, end);
+					AddBraceMatch(result, snapshot, braceClose, braceType, start, end);
+				}
 			}
 
 			return result;
+		}
+
+		/// <summary>
+		/// <para>记录配对括号的变化，便于排查高亮是否生效</para>
+		/// </summary>
+		private void LogBraceMatch(bool hasBrace, int braceOpen, int braceClose)
+		{
+			if (this._lastHasBrace == hasBrace && this._lastBraceOpen == braceOpen
+				&& this._lastBraceClose == braceClose) return;
+			this._lastHasBrace = hasBrace;
+			this._lastBraceOpen = braceOpen;
+			this._lastBraceClose = braceClose;
+			AScriptLog.Write("配对括号：" + (hasBrace ? braceOpen + " - " + braceClose : "无")
+				+ "（光标 " + (this._braceState == null ? -1 : this._braceState.CaretPosition) + "）");
+		}
+
+		/// <summary>
+		/// 添加一个配对括号的着色跨度
+		/// </summary>
+		private static void AddBraceMatch(List<ClassificationSpan> result, ITextSnapshot snapshot, int position,
+			IClassificationType type, int start, int end)
+		{
+			if (position < 0 || position >= snapshot.Length) return;
+			if (position < start || position >= end) return;
+			result.Add(new ClassificationSpan(new SnapshotSpan(snapshot, position, 1), type));
+		}
+
+		/// <summary>
+		/// <para>获取配对括号的分类类型</para>
+		/// <para>分类类型由编辑器注册，注册时机可能晚于分类器的创建，因此按需解析</para>
+		/// </summary>
+		private IClassificationType GetBraceMatchType()
+		{
+			if (this._braceMatchType != null) return this._braceMatchType;
+			if (this._registry == null) return null;
+			try
+			{
+				this._braceMatchType = this._registry.GetClassificationType(AScriptBraceMatching.ClassificationTypeName);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取配对括号分类类型失败：" + ex.Message);
+			}
+			if (this._braceMatchType == null && !this._braceTypeLogged)
+			{
+				this._braceTypeLogged = true;
+				AScriptLog.Write("配对括号分类类型 " + AScriptBraceMatching.ClassificationTypeName + " 尚未注册");
+			}
+			return this._braceMatchType;
+		}
+
+		/// <summary>
+		/// <para>获取解析后的模板文档</para>
+		/// <para>文档未变化时复用上一次的结果</para>
+		/// </summary>
+		private TemplateDocument GetDocument(ITextSnapshot snapshot)
+		{
+			if (this._document != null && this._documentVersion != null
+				&& this._documentVersion.Equals(snapshot.Version))
+			{
+				return this._document;
+			}
+
+			TemplateDocument document = null;
+			try
+			{
+				string text = snapshot.GetText();
+				if (!string.IsNullOrEmpty(text))
+				{
+					document = TemplateDocument.Parse(text);
+				}
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("文档解析失败：" + ex.Message);
+			}
+
+			this._document = document;
+			this._documentVersion = snapshot.Version;
+			return document;
 		}
 
 		/// <summary>
