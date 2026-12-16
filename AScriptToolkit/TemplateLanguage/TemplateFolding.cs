@@ -75,11 +75,7 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			// 脚本区域内部的注释与代码块也可以折叠
-			foreach (var region in document.Regions)
-			{
-				if (!IsCodeRegion(region)) continue;
-				AddScriptFoldingRegions(result, text, region);
-			}
+			AddScriptFoldingRegions(result, text, document);
 			return result;
 		}
 
@@ -95,70 +91,77 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>添加脚本区域内部的折叠区域</para>
-		/// <para>跨多行的 /* ... */ 注释与 { ... } 代码块可以折叠</para>
+		/// <para>跨多行的 /* ... */ 注释与 { ... } 代码块可以折叠；</para>
+		/// <para>脚本行中的 { 与后面脚本行中的 } 配对时（与括号高亮一致），中间跨多行也可以折叠</para>
 		/// </summary>
-		private static void AddScriptFoldingRegions(List<TemplateFoldingRegion> result, string text, TemplateRegion region)
+		private static void AddScriptFoldingRegions(List<TemplateFoldingRegion> result, string text, TemplateDocument document)
 		{
-			int start = region.ContentStart;
-			int end = region.ContentEnd;
-			if (end > text.Length) end = text.Length;
-			if (end <= start) return;
-
+			// 括号在脚本区域之间是配对的（与括号高亮一致），因此栈在整个文档中共享
 			var braces = new Stack<int>();
-			int i = start;
-			while (i < end)
+			foreach (var region in document.Regions)
 			{
-				char c = text[i];
-				if (c == '"' || c == '\'')
+				if (!IsCodeRegion(region)) continue;
+
+				int start = region.ContentStart;
+				int end = region.ContentEnd;
+				if (end > text.Length) end = text.Length;
+				if (end <= start) continue;
+
+				int i = start;
+				while (i < end)
 				{
-					// 字符串中的括号与注释标记没有意义
-					i = SkipString(text, i, end);
-					continue;
-				}
-				if (c == '/' && i + 1 < end && text[i + 1] == '/')
-				{
-					// 单行注释
-					while (i < end && text[i] != '\r' && text[i] != '\n') i++;
-					continue;
-				}
-				if (c == '/' && i + 1 < end && text[i + 1] == '*')
-				{
-					// 块注释：跨多行时可以折叠
-					int commentStart = i;
-					i += 2;
-					while (i + 1 < end && !(text[i] == '*' && text[i + 1] == '/')) i++;
-					i = Math.Min(end, i + 2);
-					int commentEnd = i;
-					int commentLines = CountLines(text, commentStart, commentEnd);
-					if (commentLines >= 2)
+					char c = text[i];
+					if (c == '"' || c == '\'')
 					{
-						result.Add(new TemplateFoldingRegion(commentStart, commentEnd - commentStart,
-							"/* ... */", "注释（" + commentLines + " 行）"));
+						// 字符串中的括号与注释标记没有意义
+						i = SkipString(text, i, end);
+						continue;
 					}
-					continue;
-				}
-				if (c == '{')
-				{
-					braces.Push(i);
-					i++;
-					continue;
-				}
-				if (c == '}')
-				{
-					if (braces.Count > 0)
+					if (c == '/' && i + 1 < end && text[i + 1] == '/')
 					{
-						int open = braces.Pop();
-						int blockLines = CountLines(text, open, i + 1);
-						if (blockLines >= 2)
+						// 单行注释
+						while (i < end && text[i] != '\r' && text[i] != '\n') i++;
+						continue;
+					}
+					if (c == '/' && i + 1 < end && text[i + 1] == '*')
+					{
+						// 块注释：跨多行时可以折叠
+						int commentStart = i;
+						i += 2;
+						while (i + 1 < end && !(text[i] == '*' && text[i + 1] == '/')) i++;
+						i = Math.Min(end, i + 2);
+						int commentEnd = i;
+						int commentLines = CountLines(text, commentStart, commentEnd);
+						if (commentLines >= 2)
 						{
-							result.Add(new TemplateFoldingRegion(open, i + 1 - open,
-								"{ ... }", "代码块（" + blockLines + " 行）"));
+							result.Add(new TemplateFoldingRegion(commentStart, commentEnd - commentStart,
+								"/* ... */", "注释（" + commentLines + " 行）"));
 						}
+						continue;
+					}
+					if (c == '{')
+					{
+						braces.Push(i);
+						i++;
+						continue;
+					}
+					if (c == '}')
+					{
+						if (braces.Count > 0)
+						{
+							int open = braces.Pop();
+							int blockLines = CountLines(text, open, i + 1);
+							if (blockLines >= 2)
+							{
+								result.Add(new TemplateFoldingRegion(open, i + 1 - open,
+									"{ ... }", "代码块（" + blockLines + " 行）"));
+							}
+						}
+						i++;
+						continue;
 					}
 					i++;
-					continue;
 				}
-				i++;
 			}
 		}
 

@@ -1,5 +1,6 @@
-﻿@* 使用A3模板引擎 
-ss
+﻿@* 注释块多行可折叠
+使用A3模板引擎 
+2026年12月16日
 *@
 @parameter model Order;
 @context orders List<Order>;
@@ -11,11 +12,15 @@ ss
 		return order.ProductCount > 2 && order.Amount > 100;
 	}
 	
+	/*
+	多行注释可折叠
+	多行注释可折叠
+	*/
 	var now = DateTime.Now;
-	
+
 	// 按创建时间降序
 	orders = orders.OrderByDescending(a => a.Created).ToList();
-
+	
 	// 计算商品总数量和总金额
 	int productTotal = 0;
 	decimal amountTotal = 0;

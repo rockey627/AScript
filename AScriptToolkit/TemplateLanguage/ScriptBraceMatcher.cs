@@ -68,21 +68,18 @@ namespace AScriptToolkit.TemplateLanguage
 					case TemplateRegionType.ScriptBlock:
 					case TemplateRegionType.Expression:
 					{
-						// 模板标记 @{ }、${ } 本身也是一对括号
+						// 模板标记 @{ }、${ } 本身也是一对括号，
+						// 但不参与代码括号的配对（代码中的括号可以跨脚本区域配对）
 						int open = region.Start + 1;
 						if (open >= text.Length) break;
-						char openChar = text[open];
 						// 脚本块没有闭合时没有配对的括号
 						bool closed = region.End - 1 > open && region.End - 1 == region.ContentEnd;
-						Stack<int> stack = openChar == '(' ? parens : braces;
-						if (closed) stack.Push(open);
 
 						Scan(text, region.ContentStart, region.ContentEnd, braces, parens, pairs);
 
 						if (closed)
 						{
 							int close = region.End - 1;
-							stack.Pop();
 							pairs[open] = close;
 							pairs[close] = open;
 						}
