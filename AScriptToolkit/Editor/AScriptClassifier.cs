@@ -380,6 +380,10 @@ namespace AScriptToolkit.Editor
 				case TemplateClassificationKind.Method:
 					// C# 的方法名：method name（找不到时退回标识符）
 					return new[] { "method name", PredefinedClassificationTypeNames.Identifier };
+				case TemplateClassificationKind.LocalVariable:
+					// C# 的局部变量：Roslyn 注册的分类类型名是 "local name"（浅蓝色）
+					// 找不到时退回 "local variable"，再退回标识符
+					return new[] { "local name", "local variable", PredefinedClassificationTypeNames.Identifier };
 				case TemplateClassificationKind.Identifier:
 					return new[] { PredefinedClassificationTypeNames.Identifier };
 				case TemplateClassificationKind.String:

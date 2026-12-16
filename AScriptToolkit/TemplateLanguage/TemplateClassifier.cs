@@ -27,6 +27,8 @@ namespace AScriptToolkit.TemplateLanguage
 		ControlKeyword = 7,
 		/// <summary>方法名（与 C# 的 method name 一致）</summary>
 		Method = 8,
+		/// <summary>局部变量（与 C# 的 local variable 一致，浅蓝色）</summary>
+		LocalVariable = 9,
 	}
 
 	/// <summary>
@@ -156,6 +158,10 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
 			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart, isDirective);
+			// 指令中声明的是参数与字段，不属于局部变量
+			HashSet<string> localVariables = isDirective
+				? new HashSet<string>(StringComparer.Ordinal)
+				: CollectLocalVariables(script);
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
@@ -193,10 +199,73 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						kind = TemplateClassificationKind.Method;
 					}
+					else if (localVariables.Contains(word))
+					{
+						// 局部变量与 C# 一致，使用浅蓝色
+						kind = TemplateClassificationKind.LocalVariable;
+					}
 				}
 				Add(result, token.Start, token.Length, kind);
 			}
 		}
+
+		/// <summary>
+		/// <para>收集脚本中声明的局部变量名</para>
+		/// <para>包括 var、类型声明、foreach、for 中声明的变量，赋值语句中出现过的变量，</para>
+		/// <para>以及自定义方法的参数名（参数同样按局部变量着色）</para>
+		/// </summary>
+		private static HashSet<string> CollectLocalVariables(string script)
+		{
+			var result = new HashSet<string>(StringComparer.Ordinal);
+			if (string.IsNullOrEmpty(script)) return result;
+
+			foreach (ScriptVariable variable in ScriptVariableScanner.ScanLocals(script, script.Length))
+			{
+				if (variable.Category != ScriptVariableCategory.Local) continue;
+				if (AScriptSymbols.IsKeyword(variable.Name)) continue;
+				result.Add(variable.Name);
+			}
+
+			// 自定义方法的参数也是局部变量
+			foreach (string name in CollectParameterNames(script))
+			{
+				if (AScriptSymbols.IsKeyword(name)) continue;
+				result.Add(name);
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>收集脚本中自定义方法的参数名</para>
+		/// </summary>
+		private static HashSet<string> CollectParameterNames(string script)
+		{
+			var result = new HashSet<string>(StringComparer.Ordinal);
+			foreach (ScriptMethod method in ScriptMethodScanner.ScanText(script))
+			{
+				if (string.IsNullOrEmpty(method.Parameters)) continue;
+				foreach (string part in method.Parameters.Split(','))
+				{
+					string parameter = part.Trim();
+					if (parameter.Length == 0) continue;
+					// 去掉默认值
+					int equal = parameter.IndexOf('=');
+					if (equal >= 0) parameter = parameter.Substring(0, equal).Trim();
+					string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+					if (words.Length == 0) continue;
+					string name = words[words.Length - 1].Replace("[]", string.Empty);
+					if (!_parameterNameRegex.IsMatch(name)) continue;
+					result.Add(name);
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 合法的标识符名
+		/// </summary>
+		private static readonly Regex _parameterNameRegex = new Regex(
+			@"^[A-Za-z_]\w*$", RegexOptions.Compiled);
 
 		/// <summary>
 		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
