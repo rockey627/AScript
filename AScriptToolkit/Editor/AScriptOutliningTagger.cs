@@ -33,8 +33,28 @@ namespace AScriptToolkit.Editor
 	}
 
 	/// <summary>
+	/// <para>AScript 脚本文件（.as）的折叠标签器提供者</para>
+	/// <para>脚本文件中的注释与代码块同样可以折叠</para>
+	/// </summary>
+	[Export(typeof(ITaggerProvider))]
+	[ContentType(AScriptContentTypes.Script)]
+	[TagType(typeof(IOutliningRegionTag))]
+	[Name("AScriptScriptOutliningTaggerProvider")]
+	internal sealed class AScriptScriptOutliningTaggerProvider : ITaggerProvider
+	{
+		public ITagger<T> CreateTagger<T>(ITextBuffer buffer) where T : ITag
+		{
+			if (typeof(T) != typeof(IOutliningRegionTag)) return null;
+			if (buffer == null) return null;
+			var tagger = new AScriptOutliningTagger(buffer);
+			return (ITagger<T>)(object)tagger;
+		}
+	}
+
+	/// <summary>
 	/// <para>折叠区域的标签器</para>
-	/// <para>模板中的多行脚本块（@{ ... }、@( ... )）与表达式（${ ... }）可以折叠</para>
+	/// <para>模板中的多行脚本块（@{ ... }、@( ... )）与表达式（${ ... }）可以折叠，</para>
+	/// <para>脚本内容中的多行注释与代码块也可以折叠</para>
 	/// </summary>
 	internal sealed class AScriptOutliningTagger : ITagger<IOutliningRegionTag>
 	{
@@ -126,7 +146,7 @@ namespace AScriptToolkit.Editor
 				string text = snapshot.GetText();
 				if (!string.IsNullOrEmpty(text))
 				{
-					document = TemplateDocument.Parse(text);
+					document = AScriptDocumentParser.Parse(this._buffer, text);
 				}
 			}
 			catch (Exception)

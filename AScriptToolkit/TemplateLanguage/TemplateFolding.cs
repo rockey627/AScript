@@ -73,7 +73,114 @@ namespace AScriptToolkit.TemplateLanguage
 				string hintForm = GetHintForm(region, lineCount);
 				result.Add(new TemplateFoldingRegion(region.Start, region.Length, collapsedForm, hintForm));
 			}
+
+			// 脚本区域内部的注释与代码块也可以折叠
+			foreach (var region in document.Regions)
+			{
+				if (!IsCodeRegion(region)) continue;
+				AddScriptFoldingRegions(result, text, region);
+			}
 			return result;
+		}
+
+		/// <summary>
+		/// <para>是否是代码区域（脚本块、脚本行、脚本文件）</para>
+		/// <para>模板普通文本中的括号不是代码，不产生折叠区域</para>
+		/// </summary>
+		private static bool IsCodeRegion(TemplateRegion region)
+		{
+			return region.Type == TemplateRegionType.ScriptBlock
+				|| region.Type == TemplateRegionType.ScriptLine;
+		}
+
+		/// <summary>
+		/// <para>添加脚本区域内部的折叠区域</para>
+		/// <para>跨多行的 /* ... */ 注释与 { ... } 代码块可以折叠</para>
+		/// </summary>
+		private static void AddScriptFoldingRegions(List<TemplateFoldingRegion> result, string text, TemplateRegion region)
+		{
+			int start = region.ContentStart;
+			int end = region.ContentEnd;
+			if (end > text.Length) end = text.Length;
+			if (end <= start) return;
+
+			var braces = new Stack<int>();
+			int i = start;
+			while (i < end)
+			{
+				char c = text[i];
+				if (c == '"' || c == '\'')
+				{
+					// 字符串中的括号与注释标记没有意义
+					i = SkipString(text, i, end);
+					continue;
+				}
+				if (c == '/' && i + 1 < end && text[i + 1] == '/')
+				{
+					// 单行注释
+					while (i < end && text[i] != '\r' && text[i] != '\n') i++;
+					continue;
+				}
+				if (c == '/' && i + 1 < end && text[i + 1] == '*')
+				{
+					// 块注释：跨多行时可以折叠
+					int commentStart = i;
+					i += 2;
+					while (i + 1 < end && !(text[i] == '*' && text[i + 1] == '/')) i++;
+					i = Math.Min(end, i + 2);
+					int commentEnd = i;
+					int commentLines = CountLines(text, commentStart, commentEnd);
+					if (commentLines >= 2)
+					{
+						result.Add(new TemplateFoldingRegion(commentStart, commentEnd - commentStart,
+							"/* ... */", "注释（" + commentLines + " 行）"));
+					}
+					continue;
+				}
+				if (c == '{')
+				{
+					braces.Push(i);
+					i++;
+					continue;
+				}
+				if (c == '}')
+				{
+					if (braces.Count > 0)
+					{
+						int open = braces.Pop();
+						int blockLines = CountLines(text, open, i + 1);
+						if (blockLines >= 2)
+						{
+							result.Add(new TemplateFoldingRegion(open, i + 1 - open,
+								"{ ... }", "代码块（" + blockLines + " 行）"));
+						}
+					}
+					i++;
+					continue;
+				}
+				i++;
+			}
+		}
+
+		/// <summary>
+		/// <para>跳过字符串字面量，返回字符串结束后的位置</para>
+		/// </summary>
+		private static int SkipString(string text, int start, int end)
+		{
+			char quote = text[start];
+			int i = start + 1;
+			while (i < end)
+			{
+				char c = text[i];
+				if (c == '\\')
+				{
+					i += 2;
+					continue;
+				}
+				if (c == quote) return i + 1;
+				i++;
+			}
+			return end;
 		}
 
 		/// <summary>
