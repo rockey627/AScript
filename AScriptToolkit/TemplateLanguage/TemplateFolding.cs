@@ -35,7 +35,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 	/// <summary>
 	/// <para>模板的折叠区域</para>
-	/// <para>脚本块（@{ ... }、@( ... )）与表达式（${ ... }）跨多行时可以折叠，</para>
+	/// <para>脚本块（@{ ... }、@( ... )）、表达式（${ ... }）与注释块（@* ... *@）跨多行时可以折叠，</para>
 	/// <para>单行的脚本块不折叠，未闭合的脚本块也不折叠</para>
 	/// </summary>
 	public static class TemplateFolding
@@ -56,7 +56,8 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var region in document.Regions)
 			{
 				if (region.Type != TemplateRegionType.ScriptBlock
-					&& region.Type != TemplateRegionType.Expression)
+					&& region.Type != TemplateRegionType.Expression
+					&& region.Type != TemplateRegionType.Comment)
 				{
 					continue;
 				}
@@ -82,6 +83,7 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetCollapsedForm(string text, TemplateRegion region)
 		{
 			if (region.Type == TemplateRegionType.Expression) return "${ ... }";
+			if (region.Type == TemplateRegionType.Comment) return "@* ... *@";
 			// 脚本块：@{ ... } 或 @( ... )
 			if (region.Start + 1 < text.Length)
 			{
@@ -97,7 +99,13 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string GetHintForm(TemplateRegion region, int lineCount)
 		{
-			string name = region.Type == TemplateRegionType.Expression ? "表达式" : "脚本块";
+			string name;
+			switch (region.Type)
+			{
+				case TemplateRegionType.Expression: name = "表达式"; break;
+				case TemplateRegionType.Comment: name = "注释块"; break;
+				default: name = "脚本块"; break;
+			}
 			return name + "（" + lineCount + " 行）";
 		}
 

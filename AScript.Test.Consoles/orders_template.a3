@@ -1,4 +1,6 @@
-﻿@* 使用AScript.Template模板引擎 *@
+﻿@* 使用A3模板引擎 
+ss
+*@
 @parameter model Order;
 @context orders List<Order>;
 @context title string;
@@ -9,8 +11,8 @@
 		return order.ProductCount > 2 && order.Amount > 100;
 	}
 	
-	var now = DateTime.Now
-
+	var now = DateTime.Now;
+	
 	// 按创建时间降序
 	orders = orders.OrderByDescending(a => a.Created).ToList();
 

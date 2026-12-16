@@ -286,6 +286,16 @@ namespace AScriptToolkit.Editor
 			if (change.OldLength != 0) return;
 			string newText = change.NewText;
 			if (newText.Length != 1) return;
+
+			// 类型后面一般是定义变量，此时不显示补全列表
+			// （输入的内容变化时补全源不一定会被重新计算，这里主动关闭列表）
+			// 点号除外：点号之后要重新计算成员补全
+			if (newText[0] != '.' && IsTypeDeclarationPosition(change.NewEnd))
+			{
+				DismissCompletion();
+				return;
+			}
+
 			if (!TemplateCompletionEngine.IsCommitCharacter(newText[0])) return;
 
 			// 输入空格、点号、运算符等字符时，把当前选中的补全项上屏
@@ -300,6 +310,31 @@ namespace AScriptToolkit.Editor
 			{
 				// 关闭正在显示的补全列表
 				DismissCompletion();
+			}
+		}
+
+		/// <summary>
+		/// <para>指定位置是否处于变量声明中（类型名之后）</para>
+		/// <para>类型后面一般是定义变量，此时不显示补全列表</para>
+		/// </summary>
+		private bool IsTypeDeclarationPosition(int caret)
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return false;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return false;
+				if (caret < 0 || caret > snapshot.Length) return false;
+
+				string text = snapshot.GetText();
+				var document = TemplateDocument.Parse(text);
+				return TemplateCompletionEngine.IsInTypeDeclaration(document, caret);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于变量声明中失败：" + ex.Message);
+				return false;
 			}
 		}
 

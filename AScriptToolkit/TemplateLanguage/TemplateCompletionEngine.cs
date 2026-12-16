@@ -117,7 +117,147 @@ namespace AScriptToolkit.TemplateLanguage
 				return TemplateCompletionResult.Empty;
 			}
 
+			// 类型后面一般是定义变量，不需要弹出智能补全列表
+			if (IsInTypeDeclaration(document, effectiveCaret))
+			{
+				return TemplateCompletionResult.Empty;
+			}
+
 			return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+		}
+
+		/// <summary>
+		/// <para>类型后面一般是定义变量，不需要弹出智能补全列表</para>
+		/// <para>判断光标位置是否处于变量声明中：</para>
+		/// <para>语句中出现了类型名（int、List、Order 等），并且还没有出现赋值号时，</para>
+		/// <para>说明用户正在定义变量，此时不弹出补全列表</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsInTypeDeclaration(TemplateDocument document, int caret)
+		{
+			if (document == null) return false;
+			if (caret < 0 || caret > document.Text.Length) return false;
+
+			var region = document.FindRegion(caret);
+			if (!CanComplete(region)) return false;
+			// 指令（@parameter、@context 等）中需要补全类型，不做抑制
+			if (region.Type == TemplateRegionType.Directive) return false;
+			if (TemplateScript.IsInComment(document, region, caret)) return false;
+
+			string text = document.Text;
+			int limit = region.ContentStart;
+
+			// 语句的起点：上一个分号或大括号之后
+			int stmtStart = limit;
+			for (int s = caret - 1; s >= limit; s--)
+			{
+				char c = text[s];
+				if (c == ';' || c == '{' || c == '}') { stmtStart = s + 1; break; }
+			}
+
+			bool seenType = false;
+			bool seenAssign = false;
+			int depth = 0;
+			int pos = stmtStart;
+			while (pos < caret)
+			{
+				char c = text[pos];
+				if (char.IsWhiteSpace(c)) { pos++; continue; }
+				if (c == '(' || c == '[') { depth++; pos++; continue; }
+				if (c == ')' || c == ']') { depth--; pos++; continue; }
+				if (c == '=')
+				{
+					char prev = pos > stmtStart ? text[pos - 1] : '\0';
+					char next = pos + 1 < caret ? text[pos + 1] : '\0';
+					// ==、!=、<=、>= 是比较运算符，不是赋值
+					bool isOperator = prev == '=' || prev == '!' || prev == '<' || prev == '>' || next == '=';
+					if (!isOperator && depth <= 0) seenAssign = true;
+					pos++;
+					continue;
+				}
+				if (IsIdentifierChar(c))
+				{
+					int start = pos;
+					while (pos < caret && IsIdentifierChar(text[pos])) pos++;
+					string word = text.Substring(start, pos - start);
+					if (!seenType && IsDeclarationType(text, start, pos, caret, stmtStart, word))
+					{
+						// 脚本中定义的变量或方法与类型同名时，按变量、方法处理
+						if (!IsDeclaredName(document, region, word)) seenType = true;
+					}
+					continue;
+				}
+				pos++;
+			}
+
+			// 出现了类型名并且还没有赋值，说明正在定义变量
+			return seenType && !seenAssign;
+		}
+
+		/// <summary>
+		/// <para>判断一个标识符是否处于类型的声明位置</para>
+		/// <para>已知类型（int、List 等），以及后面跟着变量名的类型（例如 Order order）都算</para>
+		/// </summary>
+		private static bool IsDeclarationType(string text, int start, int end, int caret, int stmtStart, string word)
+		{
+			// 标识符还没有输入完（例如正在输入 intValue），不是完整的类型名
+			if (end == caret && caret < text.Length && IsIdentifierChar(text[caret])) return false;
+
+			// 前面是点号时是成员访问（例如 orders.Count），不是类型
+			int p = start - 1;
+			while (p >= stmtStart && char.IsWhiteSpace(text[p])) p--;
+			if (p >= stmtStart && text[p] == '.') return false;
+
+			// 后面是左括号时是方法调用（例如 Add(x)），不是类型
+			int n = end;
+			while (n < caret && char.IsWhiteSpace(text[n])) n++;
+			if (n < caret && text[n] == '(') return false;
+
+			// 后面是标识符、泛型或数组时，是类型后面跟着变量名
+			bool followedByName = n < caret
+				&& (IsIdentifierStart(text[n]) || text[n] == '<' || text[n] == '[');
+
+			if (IsTypeName(word))
+			{
+				// 已知类型：光标紧跟在类型名后面（变量名还没有输入），或者后面跟着变量名
+				return n >= caret || followedByName;
+			}
+
+			// 首字母大写的名称：只有后面跟着变量名时才当作类型
+			if (!char.IsUpper(word[0])) return false;
+			return followedByName;
+		}
+
+		/// <summary>
+		/// 是否为类型名（内置类型、已知类型或当前项目中的类型）
+		/// </summary>
+		private static bool IsTypeName(string word)
+		{
+			if (string.IsNullOrEmpty(word)) return false;
+			if (AScriptSymbols.IsPredefinedType(word)) return true;
+			if (AScriptSymbols.IsType(word)) return true;
+			// var 也是类型声明的开始，后面同样是定义变量
+			if (string.Equals(word, "var", StringComparison.Ordinal)) return true;
+			return !string.IsNullOrEmpty(TemplateProjectInfo.GetTypeFullName(word));
+		}
+
+		/// <summary>
+		/// <para>脚本中是否声明了同名的变量或方法</para>
+		/// <para>类型名与脚本中定义的变量、方法同名时，按变量与方法处理</para>
+		/// </summary>
+		private static bool IsDeclaredName(TemplateDocument document, TemplateRegion region, string word)
+		{
+			if (document == null || region == null) return false;
+			foreach (var variable in ScriptVariableScanner.ScanDocument(document, region, region.ContentLength))
+			{
+				if (string.Equals(variable.Name, word, StringComparison.Ordinal)) return true;
+			}
+			foreach (var method in ScriptMethodScanner.ScanDocument(document, region))
+			{
+				if (string.Equals(method.Name, word, StringComparison.Ordinal)) return true;
+			}
+			return false;
 		}
 
 		/// <summary>
@@ -810,6 +950,11 @@ namespace AScriptToolkit.TemplateLanguage
 		private static bool IsIdentifierChar(char c)
 		{
 			return char.IsLetterOrDigit(c) || c == '_';
+		}
+
+		private static bool IsIdentifierStart(char c)
+		{
+			return char.IsLetter(c) || c == '_';
 		}
 
 		#endregion
