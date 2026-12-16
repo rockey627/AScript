@@ -280,6 +280,40 @@ namespace AScriptToolkit.TemplateLanguage
 			return false;
 		}
 
+		/// <summary>
+		/// <para>是否是结束补全的字符</para>
+		/// <para>输入这些字符时，把补全列表中第一个匹配的补全项上屏并关闭列表；</para>
+		/// <para>没有匹配的补全项时直接关闭列表</para>
+		/// <para>变量名中可能出现的字符（字母、数字、下划线）不属于这一类</para>
+		/// </summary>
+		public static bool IsCommitCharacter(char c)
+		{
+			// 变量名中可以出现的字符不结束补全
+			if (char.IsLetterOrDigit(c)) return false;
+			if (c == '_') return false;
+			// 引号、反斜杠是字符串的一部分，不结束补全
+			if (c == '"' || c == '\'' || c == '`') return false;
+			if (c == '\\') return false;
+			// 控制字符不结束补全
+			if (c == '\r' || c == '\n' || c == '\t') return false;
+			return true;
+		}
+
+		/// <summary>
+		/// <para>可能结束补全的字符</para>
+		/// <para>用于编辑器的「可能提交补全项的字符」</para>
+		/// </summary>
+		public static IEnumerable<char> CommitCharacters
+		{
+			get
+			{
+				for (char c = ' '; c < 127; c++)
+				{
+					if (IsCommitCharacter(c)) yield return c;
+				}
+			}
+		}
+
 		private static List<TemplateCompletionEntry> ToEntries(IEnumerable<TemplateSymbol> symbols)
 		{
 			var items = new List<TemplateCompletionEntry>();

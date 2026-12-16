@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Text;
 
 namespace AScriptToolkit.Editor
 {
@@ -11,24 +12,39 @@ namespace AScriptToolkit.Editor
 	internal static class AScriptLog
 	{
 		private static readonly object _sync = new object();
-		private static bool _enabled = true;
+		private static int _failureCount;
 
 		public static void Write(string message)
 		{
-			if (!_enabled) return;
 			try
 			{
 				lock (_sync)
 				{
 					string path = Path.Combine(Path.GetTempPath(), "AScriptToolkit.log");
-					File.AppendAllText(path,
-						DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
+					string line = DateTime.Now.ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)
+						+ " " + message + Environment.NewLine;
+					// 允许其他程序同时读取日志文件，避免因为文件被占用而写不进去
+					using (var stream = new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite))
+					using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+					{
+						writer.Write(line);
+					}
+					_failureCount = 0;
 				}
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
-				// 日志失败不影响功能
-				_enabled = false;
+				// 日志失败不影响功能，连续失败多次之后不再尝试
+				if (++_failureCount > 10) return;
+				try
+				{
+					string path = Path.Combine(Path.GetTempPath(), "AScriptToolkit.log");
+					File.AppendAllText(path, "日志写入失败：" + ex.Message + Environment.NewLine);
+				}
+				catch (Exception)
+				{
+					// 忽略
+				}
 			}
 		}
 	}

@@ -31,8 +31,9 @@ namespace AScriptToolkit.Editor
 
 	/// <summary>
 	/// <para>补全项的提交管理者</para>
-	/// <para>输入空格或者点号时，如果正在输入的内容有可以补全的项，</para>
-	/// <para>就把补全列表中当前选中的项上屏，否则直接关闭补全列表</para>
+	/// <para>输入空格、点号、运算符等不能作为变量名的字符时，</para>
+	/// <para>如果正在输入的内容有匹配的补全项，就把补全列表中选中的项上屏，</para>
+	/// <para>否则直接关闭补全列表</para>
 	/// </summary>
 	internal sealed class AScriptCompletionCommitManager : IAsyncCompletionCommitManager2
 	{
@@ -41,7 +42,7 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		public IEnumerable<char> PotentialCommitCharacters
 		{
-			get { return new[] { ' ', '.' }; }
+			get { return TemplateCompletionEngine.CommitCharacters; }
 		}
 
 		public void Initialize(IAsyncCompletionSession session)
@@ -50,18 +51,18 @@ namespace AScriptToolkit.Editor
 
 		/// <summary>
 		/// <para>处理用户输入的字符</para>
-		/// <para>输入空格或者点号，并且正在输入的内容有可以补全的项时，</para>
-		/// <para>提交补全列表中当前选中的项</para>
+		/// <para>输入空格、点号、运算符等字符时，</para>
+		/// <para>有匹配的补全项时提交补全列表中选中的项，没有则关闭补全列表</para>
 		/// </summary>
 		public CompletionContinuation HandleTypedChar(IAsyncCompletionSession session, SnapshotPoint location,
 			char typedChar, CancellationToken token)
 		{
 			if (session == null) return CompletionContinuation.Continue;
-			if (typedChar != ' ' && typedChar != '.') return CompletionContinuation.Continue;
-			// 有可以补全的项时把选中的项上屏，否则只关闭补全列表
-			return HasLongerMatch(location)
+			if (!TemplateCompletionEngine.IsCommitCharacter(typedChar)) return CompletionContinuation.Continue;
+			// 有匹配的补全项时把选中的项上屏，否则直接关闭补全列表
+			return HasMatch(location)
 				? CompletionContinuation.Commit
-				: CompletionContinuation.Continue;
+				: CompletionContinuation.Dismiss;
 		}
 
 		public bool ShouldCommitCompletion(IAsyncCompletionSession session, SnapshotPoint location, char typedChar,
@@ -81,11 +82,10 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
-		/// <para>正在输入的内容是否有可以补全的项</para>
-		/// <para>只有存在比已输入内容更完整的项时才需要上屏，</para>
-		/// <para>否则输入的字符只会关闭补全列表</para>
+		/// <para>正在输入的内容是否有匹配的补全项</para>
+		/// <para>没有匹配项时输入的字符只会关闭补全列表</para>
 		/// </summary>
-		private static bool HasLongerMatch(SnapshotPoint location)
+		private static bool HasMatch(SnapshotPoint location)
 		{
 			try
 			{
@@ -103,7 +103,7 @@ namespace AScriptToolkit.Editor
 
 				var document = TemplateDocument.Parse(text);
 				var result = TemplateCompletionEngine.GetCompletions(document, caret);
-				return TemplateCompletionEngine.HasLongerMatch(result, prefix);
+				return result.HasMatches;
 			}
 			catch (Exception ex)
 			{

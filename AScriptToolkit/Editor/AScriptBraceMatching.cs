@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.Composition;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
@@ -20,6 +21,13 @@ namespace AScriptToolkit.Editor
 		/// <para>分类类型与颜色格式用同一个名称，编辑器才能把它们对应起来</para>
 		/// </summary>
 		public const string ClassificationTypeName = "AScriptBraceMatch";
+
+		/// <summary>
+		/// <para>编辑器内置的「括号配对第一层」分类类型名称</para>
+		/// <para>使用内置的分类类型，配对括号的颜色与 C# 等语言中的效果一致，</para>
+		/// <para>用户可以在「工具 &gt; 选项 &gt; 文本编辑器」中统一调整</para>
+		/// </summary>
+		public const string BuiltInClassificationTypeName = "brace pair level one";
 	}
 
 	/// <summary>
@@ -63,8 +71,8 @@ namespace AScriptToolkit.Editor
 	internal sealed class AScriptBraceMatchState
 	{
 		private readonly ITextBuffer _buffer;
+		private readonly List<AScriptClassifier> _classifiers = new List<AScriptClassifier>();
 		private int _caretPosition = -1;
-		private AScriptClassifier _classifier;
 
 		public AScriptBraceMatchState(ITextBuffer buffer)
 		{
@@ -89,8 +97,7 @@ namespace AScriptToolkit.Editor
 				if (this._caretPosition == value) return;
 				this._caretPosition = value;
 
-				AScriptClassifier classifier = this._classifier;
-				if (classifier != null) classifier.RaiseClassificationChanged();
+				this.RaiseClassificationChanged();
 			}
 		}
 
@@ -102,8 +109,7 @@ namespace AScriptToolkit.Editor
 		{
 			this._caretPosition = caretPosition;
 
-			AScriptClassifier classifier = this._classifier;
-			if (classifier != null) classifier.RaiseClassificationChanged();
+			this.RaiseClassificationChanged();
 		}
 
 		/// <summary>
@@ -111,7 +117,36 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		public void Attach(AScriptClassifier classifier)
 		{
-			this._classifier = classifier;
+			if (classifier == null) return;
+			lock (this._classifiers)
+			{
+				if (!this._classifiers.Contains(classifier)) this._classifiers.Add(classifier);
+			}
+		}
+
+		/// <summary>
+		/// 通知所有登记的分类器重新着色
+		/// </summary>
+		private void RaiseClassificationChanged()
+		{
+			AScriptClassifier[] classifiers;
+			lock (this._classifiers)
+			{
+				if (this._classifiers.Count == 0) return;
+				classifiers = this._classifiers.ToArray();
+			}
+
+			foreach (AScriptClassifier classifier in classifiers)
+			{
+				try
+				{
+					classifier.RaiseClassificationChanged();
+				}
+				catch (Exception ex)
+				{
+					AScriptLog.Write("通知重新着色失败：" + ex.Message);
+				}
+			}
 		}
 	}
 
@@ -144,10 +179,13 @@ namespace AScriptToolkit.Editor
 
 			AScriptBraceMatchState state = AScriptBraceMatchStates.GetOrCreate(textView.TextBuffer);
 			state.Refresh(GetCaretPosition(textView));
+			AScriptLog.Write("配对括号：视图已创建，光标 " + GetCaretPosition(textView));
 
 			textView.Caret.PositionChanged += (sender, args) =>
 			{
-				state.Refresh(GetCaretPosition(textView));
+				int position = GetCaretPosition(textView);
+				state.Refresh(position);
+				AScriptLog.Write("配对括号：光标移动到 " + position);
 			};
 			// 文本变化后光标位置与配对的括号都可能改变
 			textView.TextBuffer.Changed += (sender, args) =>
@@ -158,8 +196,15 @@ namespace AScriptToolkit.Editor
 
 		private static int GetCaretPosition(IWpfTextView textView)
 		{
-			if (textView.Caret == null || textView.Caret.Position == null) return -1;
-			return textView.Caret.Position.BufferPosition.Position;
+			try
+			{
+				if (textView.Caret == null || textView.Caret.Position == null) return -1;
+				return textView.Caret.Position.BufferPosition.Position;
+			}
+			catch (Exception)
+			{
+				return -1;
+			}
 		}
 	}
 }

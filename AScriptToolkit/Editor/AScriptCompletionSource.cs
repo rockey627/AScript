@@ -277,8 +277,7 @@ namespace AScriptToolkit.Editor
 		/// <para>文本发生变化时的处理</para>
 		/// <para>输入点号后，已经显示的补全列表需要按新的上下文重新计算，</para>
 		/// <para>否则会一直停留在输入点号之前的补全内容上；</para>
-		/// <para>输入分号后语句结束，补全列表应当关闭；</para>
-		/// <para>输入空格或者点号时，把补全列表中当前选中的项上屏</para>
+		/// <para>输入空格、点号、运算符等字符时，把补全列表中当前选中的项上屏并关闭列表</para>
 		/// </summary>
 		private void OnTextBufferChanged(object sender, TextContentChangedEventArgs e)
 		{
@@ -286,26 +285,20 @@ namespace AScriptToolkit.Editor
 			ITextChange change = e.Changes[0];
 			if (change.OldLength != 0) return;
 			string newText = change.NewText;
-			if (newText == " " || newText == ".")
+			if (newText.Length != 1) return;
+			if (!TemplateCompletionEngine.IsCommitCharacter(newText[0])) return;
+
+			// 输入空格、点号、运算符等字符时，把当前选中的补全项上屏
+			CommitSelectedItem();
+			if (newText[0] == '.')
 			{
-				// 输入空格或者点号时，把当前选中的补全项上屏
-				CommitSelectedItem();
-				if (newText == ".")
-				{
-					// 文本变化时界面上的光标可能还没有移动到新位置，
-					// 因此把重新计算推迟到本次输入处理结束之后再做
-					ScheduleRecomputeCompletion();
-				}
-				else
-				{
-					// 空格之后关闭正在显示的补全列表
-					DismissCompletion();
-				}
-				return;
+				// 文本变化时界面上的光标可能还没有移动到新位置，
+				// 因此把重新计算推迟到本次输入处理结束之后再做
+				ScheduleRecomputeCompletion();
 			}
-			if (newText.IndexOf(';') >= 0)
+			else
 			{
-				// 语句结束，关闭正在显示的补全列表
+				// 关闭正在显示的补全列表
 				DismissCompletion();
 			}
 		}

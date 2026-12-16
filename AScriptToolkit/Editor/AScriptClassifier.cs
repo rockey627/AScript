@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.Composition;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.Language.StandardClassification;
 using Microsoft.VisualStudio.Text;
@@ -19,15 +21,23 @@ namespace AScriptToolkit.Editor
 	[Name("AScript 模板分类器")]
 	internal sealed class AScriptClassifierProvider : IClassifierProvider
 	{
+		/// <summary>
+		/// 同一个缓冲区只创建一个分类器，否则编辑器订阅的事件可能落在另一个实例上
+		/// </summary>
+		private readonly ConditionalWeakTable<ITextBuffer, AScriptClassifier> _classifiers =
+			new ConditionalWeakTable<ITextBuffer, AScriptClassifier>();
+
 		[Import]
 		public IClassificationTypeRegistryService ClassificationTypeRegistryService { get; set; }
 
 		public IClassifier GetClassifier(ITextBuffer buffer)
 		{
 			if (buffer == null) throw new ArgumentNullException("buffer");
-			AScriptLog.Write("创建分类器，分类类型注册表 = " +
+			AScriptClassifier classifier = this._classifiers.GetValue(buffer,
+				b => new AScriptClassifier(b, this.ClassificationTypeRegistryService));
+			AScriptLog.Write("取得分类器，分类类型注册表 = " +
 				(this.ClassificationTypeRegistryService == null ? "null" : "已加载"));
-			return new AScriptClassifier(buffer, this.ClassificationTypeRegistryService);
+			return classifier;
 		}
 	}
 
@@ -38,7 +48,7 @@ namespace AScriptToolkit.Editor
 	/// <para>控制流关键字（if、else、for、return 等）使用 C# 的 "keyword - control"，</para>
 	/// <para>方法名使用 C# 的 "method name"，颜色随用户在 C# 颜色设置中的改动同步变化</para>
 	/// </summary>
-	internal sealed class AScriptClassifier : IClassifier
+	internal sealed class AScriptClassifier : IAccurateClassifier
 	{
 		private readonly IClassificationTypeRegistryService _registry;
 		private readonly Dictionary<TemplateClassificationKind, IClassificationType> _types =
@@ -56,6 +66,7 @@ namespace AScriptToolkit.Editor
 		private bool _lastHasBrace;
 		private int _lastBraceOpen = -1;
 		private int _lastBraceClose = -1;
+		private int _lastCaret = -2;
 		private bool _braceTypeLogged;
 
 		public AScriptClassifier(ITextBuffer buffer, IClassificationTypeRegistryService registry)
@@ -91,9 +102,31 @@ namespace AScriptToolkit.Editor
 			ITextSnapshot snapshot = span.Snapshot;
 			if (snapshot == null) return result;
 
+			this.AddSpans(result, snapshot, span.Start.Position, span.End.Position, false);
+			return result;
+		}
+
+		/// <summary>
+		/// <para>返回整个文档的着色结果</para>
+		/// <para>编辑器使用这个接口获取全部着色结果，配对括号的位置不会被请求的范围限制</para>
+		/// </summary>
+		public IList<ClassificationSpan> GetAllClassificationSpans(SnapshotSpan span, CancellationToken cancellationToken)
+		{
+			var result = new List<ClassificationSpan>();
+			ITextSnapshot snapshot = span.Snapshot;
+			if (snapshot == null) return result;
+
+			this.AddSpans(result, snapshot, 0, snapshot.Length, true);
+			return result;
+		}
+
+		/// <summary>
+		/// <para>计算着色结果</para>
+		/// <para>配对括号的位置使用专门的分类类型着色</para>
+		/// </summary>
+		private void AddSpans(List<ClassificationSpan> result, ITextSnapshot snapshot, int start, int end, bool all)
+		{
 			List<TemplateClassificationSpan> spans = this.GetSpans(snapshot);
-			int start = span.Start.Position;
-			int end = span.End.Position;
 
 			// 光标所在括号的配对位置（两个位置都用专门的分类类型着色）
 			int braceOpen = -1;
@@ -111,8 +144,11 @@ namespace AScriptToolkit.Editor
 			{
 				foreach (TemplateClassificationSpan item in spans)
 				{
-					if (item.Start + item.Length <= start) continue;
-					if (item.Start >= end) continue;
+					if (!all)
+					{
+						if (item.Start + item.Length <= start) continue;
+						if (item.Start >= end) continue;
+					}
 					if (item.Start < 0 || item.Length <= 0 || item.Start + item.Length > snapshot.Length) continue;
 					// 配对括号的位置单独着色
 					if (hasBrace && (item.Start == braceOpen || item.Start == braceClose)) continue;
@@ -130,12 +166,10 @@ namespace AScriptToolkit.Editor
 				IClassificationType braceType = this.GetBraceMatchType();
 				if (braceType != null)
 				{
-					AddBraceMatch(result, snapshot, braceOpen, braceType, start, end);
-					AddBraceMatch(result, snapshot, braceClose, braceType, start, end);
+					AddBraceMatch(result, snapshot, braceOpen, braceType, all ? 0 : start, all ? snapshot.Length : end);
+					AddBraceMatch(result, snapshot, braceClose, braceType, all ? 0 : start, all ? snapshot.Length : end);
 				}
 			}
-
-			return result;
 		}
 
 		/// <summary>
@@ -143,13 +177,15 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		private void LogBraceMatch(bool hasBrace, int braceOpen, int braceClose)
 		{
-			if (this._lastHasBrace == hasBrace && this._lastBraceOpen == braceOpen
-				&& this._lastBraceClose == braceClose) return;
+			int caret = this._braceState == null ? -1 : this._braceState.CaretPosition;
+			if (this._lastCaret == caret && this._lastHasBrace == hasBrace
+				&& this._lastBraceOpen == braceOpen && this._lastBraceClose == braceClose) return;
+			this._lastCaret = caret;
 			this._lastHasBrace = hasBrace;
 			this._lastBraceOpen = braceOpen;
 			this._lastBraceClose = braceClose;
-			AScriptLog.Write("配对括号：" + (hasBrace ? braceOpen + " - " + braceClose : "无")
-				+ "（光标 " + (this._braceState == null ? -1 : this._braceState.CaretPosition) + "）");
+			AScriptLog.Write("配对括号（着色）：" + (hasBrace ? braceOpen + " - " + braceClose : "无")
+				+ "（光标 " + caret + "）");
 		}
 
 		/// <summary>
@@ -165,26 +201,45 @@ namespace AScriptToolkit.Editor
 
 		/// <summary>
 		/// <para>获取配对括号的分类类型</para>
+		/// <para>优先使用编辑器内置的「括号配对第一层」分类类型，</para>
+		/// <para>这样配对括号的颜色与 C# 等语言保持一致；</para>
+		/// <para>内置的分类类型不可用时，使用扩展自己的分类类型</para>
 		/// <para>分类类型由编辑器注册，注册时机可能晚于分类器的创建，因此按需解析</para>
 		/// </summary>
 		private IClassificationType GetBraceMatchType()
 		{
 			if (this._braceMatchType != null) return this._braceMatchType;
 			if (this._registry == null) return null;
-			try
+
+			string[] names = new[]
 			{
-				this._braceMatchType = this._registry.GetClassificationType(AScriptBraceMatching.ClassificationTypeName);
-			}
-			catch (Exception ex)
+				AScriptBraceMatching.BuiltInClassificationTypeName,
+				AScriptBraceMatching.ClassificationTypeName
+			};
+			foreach (string name in names)
 			{
-				AScriptLog.Write("获取配对括号分类类型失败：" + ex.Message);
+				try
+				{
+					IClassificationType type = this._registry.GetClassificationType(name);
+					if (type != null)
+					{
+						this._braceMatchType = type;
+						AScriptLog.Write("配对括号使用的分类类型：" + name);
+						return type;
+					}
+				}
+				catch (Exception ex)
+				{
+					AScriptLog.Write("获取分类类型 " + name + " 失败：" + ex.Message);
+				}
 			}
-			if (this._braceMatchType == null && !this._braceTypeLogged)
+
+			if (!this._braceTypeLogged)
 			{
 				this._braceTypeLogged = true;
-				AScriptLog.Write("配对括号分类类型 " + AScriptBraceMatching.ClassificationTypeName + " 尚未注册");
+				AScriptLog.Write("配对括号分类类型尚未注册");
 			}
-			return this._braceMatchType;
+			return null;
 		}
 
 		/// <summary>

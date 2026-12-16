@@ -51,7 +51,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>计算文档中所有配对的括号</para>
-		/// <para>模板的普通文本中的括号不参与配对，只有脚本中的括号才配对；</para>
+		/// <para>脚本中的括号与模板普通文本中的括号都参与配对；</para>
 		/// <para>模板标记本身（@{ }、${ }）也是一对括号</para>
 		/// </summary>
 		private static Dictionary<int, int> BuildPairs(TemplateDocument document)
@@ -92,6 +92,11 @@ namespace AScriptToolkit.TemplateLanguage
 					case TemplateRegionType.ScriptLine:
 					case TemplateRegionType.Directive:
 						Scan(text, region.ContentStart, region.ContentEnd, braces, parens, pairs);
+						break;
+
+					case TemplateRegionType.Text:
+						// 模板普通文本中的括号也配对，光标位于文本中的括号上时同样要高亮
+						ScanText(text, region.Start, region.End, pairs);
 						break;
 				}
 			}
@@ -152,6 +157,35 @@ namespace AScriptToolkit.TemplateLanguage
 			int open = stack.Pop();
 			pairs[open] = close;
 			pairs[close] = open;
+		}
+
+		/// <summary>
+		/// <para>扫描模板普通文本中的括号，记录其中配对的括号</para>
+		/// <para>普通文本不是代码，其中的引号等字符没有特殊含义，因此只做括号的配对</para>
+		/// </summary>
+		private static void ScanText(string text, int start, int end, Dictionary<int, int> pairs)
+		{
+			var braces = new Stack<int>();
+			var parens = new Stack<int>();
+
+			for (int i = start; i < end; i++)
+			{
+				switch (text[i])
+				{
+					case '{':
+						braces.Push(i);
+						break;
+					case '}':
+						if (braces.Count > 0) Pair(braces, i, pairs);
+						break;
+					case '(':
+						parens.Push(i);
+						break;
+					case ')':
+						if (parens.Count > 0) Pair(parens, i, pairs);
+						break;
+				}
+			}
 		}
 
 		/// <summary>
