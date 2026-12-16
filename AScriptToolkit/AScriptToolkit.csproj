@@ -59,6 +59,7 @@
     <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
     <Compile Include="TemplateLanguage\ScriptBraceMatcher.cs" />
     <Compile Include="TemplateLanguage\ScriptLexer.cs" />
+    <Compile Include="TemplateLanguage\ScriptMethodScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypePositionScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />

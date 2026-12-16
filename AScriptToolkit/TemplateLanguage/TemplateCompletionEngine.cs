@@ -81,6 +81,21 @@ namespace AScriptToolkit.TemplateLanguage
 			int dot;
 			bool qualified = TryFindQualifierChain(text, wordStart, effectiveCaret, region.ContentStart, out chain, out dot);
 
+			// 点号前面是什么，决定了点号之后能补全什么
+			if (dot >= 0)
+			{
+				switch (GetDotContext(text, dot, region.ContentStart))
+				{
+					case DotContext.None:
+					case DotContext.Invalid:
+						// 点号前面没有内容或者不是可以取成员的对象，不提供补全
+						return TemplateCompletionResult.Empty;
+					case DotContext.String:
+						// 字符串常量之后：补全 string 的实例属性与实例方法
+						return GetStringMemberItems(dot, wordStart, wordEnd, effectiveCaret, prefix, visibleNamespaces);
+				}
+			}
+
 			if (region.Type == TemplateRegionType.Directive
 				|| (region.Type == TemplateRegionType.ScriptLine && IsDirectiveNamePrefix(document, region, wordStart, prefix)))
 			{
@@ -97,12 +112,90 @@ namespace AScriptToolkit.TemplateLanguage
 					int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
 					return new TemplateCompletionResult(start, wordEnd - start, members, HasMatch(members, prefix));
 				}
-				// 限定符还没有对应数据时，退回到通用补全，避免补全列表整个消失；
-				// 但命名空间不能出现在点号之后，所以不提供命名空间补全项
-				return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, false);
+				// 限定符没有对应的成员时不再退回通用补全，
+				// 否则会显示出与点号无关的内容，这里直接隐藏补全列表
+				return TemplateCompletionResult.Empty;
 			}
 
 			return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+		}
+
+		/// <summary>
+		/// 点号前面的内容
+		/// </summary>
+		private enum DotContext
+		{
+			/// <summary>点号前面没有内容</summary>
+			None = 0,
+			/// <summary>点号前面是可以取成员的对象（变量、类型、命名空间）</summary>
+			Identifier = 1,
+			/// <summary>点号前面是字符串常量</summary>
+			String = 2,
+			/// <summary>点号前面是不能取成员的内容（数字等）</summary>
+			Invalid = 3,
+		}
+
+		/// <summary>
+		/// <para>判断点号前面是什么</para>
+		/// <para>数字等不能取成员的内容不提供补全，字符串常量提供 string 的成员补全</para>
+		/// </summary>
+		private static DotContext GetDotContext(string text, int dot, int limit)
+		{
+			int i = dot - 1;
+			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+			if (i < limit) return DotContext.None;
+
+			// 空传播运算符 ?. ：跳过问号继续向前看
+			if (text[i] == '?')
+			{
+				i--;
+				while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+				if (i < limit) return DotContext.None;
+			}
+
+			char c = text[i];
+			if (c == '"')
+			{
+				// 字符串常量
+				return IsStringLiteralEnd(text, i, limit) ? DotContext.String : DotContext.Invalid;
+			}
+			if (char.IsDigit(c)) return DotContext.Invalid;
+			if (c == '_' || char.IsLetter(c)) return DotContext.Identifier;
+			return DotContext.Invalid;
+		}
+
+		/// <summary>
+		/// 指定位置的引号是不是字符串常量的结束引号
+		/// </summary>
+		private static bool IsStringLiteralEnd(string text, int quotePosition, int limit)
+		{
+			int i = quotePosition - 1;
+			while (i >= limit)
+			{
+				if (text[i] == '\\')
+				{
+					i -= 2;
+					continue;
+				}
+				if (text[i] == '"') return true;
+				i--;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// <para>字符串常量之后的补全：string 的实例属性与实例方法</para>
+		/// <para>另外还有适用于 string 的扩展方法</para>
+		/// </summary>
+		private static TemplateCompletionResult GetStringMemberItems(int dot, int wordStart, int wordEnd,
+			int effectiveCaret, string prefix, List<string> visibleNamespaces)
+		{
+			var items = new List<TemplateCompletionEntry>();
+			items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(typeof(string))));
+			items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(typeof(string), visibleNamespaces)));
+
+			int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
+			return new TemplateCompletionResult(start, wordEnd - start, items, HasMatch(items, prefix));
 		}
 
 		/// <summary>
@@ -116,6 +209,7 @@ namespace AScriptToolkit.TemplateLanguage
 			items.AddRange(GetTypeItems(prefix, visibleNamespaces));
 			items.AddRange(ToEntries(AScriptSymbols.Builtins));
 			items.AddRange(GetVariableItems(document, region, caret));
+			items.AddRange(GetMethodItems(document, region));
 			if (includeNamespaces)
 			{
 				items.AddRange(Limit(GetNamespaceItems(), prefix, MaxItems));
@@ -587,6 +681,22 @@ namespace AScriptToolkit.TemplateLanguage
 			// 当前区域只扫描光标之前的声明，之前的脚本块中声明的变量同样可见
 			int caretInRegion = caret - region.ContentStart;
 			return ScriptVariableScanner.ScanDocument(document, region, caretInRegion);
+		}
+
+		/// <summary>
+		/// <para>脚本中定义的方法的补全项</para>
+		/// <para>当前脚本块中定义的方法，以及之前的脚本块中定义的方法都可以调用</para>
+		/// </summary>
+		private static List<TemplateCompletionEntry> GetMethodItems(TemplateDocument document, TemplateRegion region)
+		{
+			var items = new List<TemplateCompletionEntry>();
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var method in ScriptMethodScanner.ScanDocument(document, region))
+			{
+				if (!seen.Add(method.Name)) continue;
+				items.Add(new TemplateCompletionEntry(method.Name, method.Name, method.Description, TemplateCompletionKind.Method));
+			}
+			return items;
 		}
 
 		#endregion

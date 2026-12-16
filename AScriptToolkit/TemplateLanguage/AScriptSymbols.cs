@@ -58,7 +58,7 @@ namespace AScriptToolkit.TemplateLanguage
 		private static readonly List<TemplateSymbol> _types = new List<TemplateSymbol>
 		{
 			Symbol("string", "字符串", TemplateCompletionKind.Type),
-			Symbol("bool", "布尔值", TemplateCompletionKind.Type),
+			Symbol("bool", null, TemplateCompletionKind.Type),
 			Symbol("char", "字符", TemplateCompletionKind.Type),
 			Symbol("byte", "字节", TemplateCompletionKind.Type),
 			Symbol("short", "短整数", TemplateCompletionKind.Type),
@@ -68,7 +68,7 @@ namespace AScriptToolkit.TemplateLanguage
 			Symbol("ulong", "无符号长整数", TemplateCompletionKind.Type),
 			Symbol("float", "单精度浮点数", TemplateCompletionKind.Type),
 			Symbol("double", "双精度浮点数", TemplateCompletionKind.Type),
-			Symbol("decimal", "十进制数", TemplateCompletionKind.Type),
+			Symbol("decimal", null, TemplateCompletionKind.Type),
 			Symbol("List", "列表", TemplateCompletionKind.Type),
 			Symbol("HashSet", "哈希集合", TemplateCompletionKind.Type),
 			Symbol("Dictionary", "字典", TemplateCompletionKind.Type),
@@ -98,7 +98,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		private static readonly List<TemplateSymbol> _builtins = new List<TemplateSymbol>
 		{
-			Symbol("output", "输出流对象，写入模板的输出内容", TemplateCompletionKind.Variable),
+			Symbol("output", "输出流对象", TemplateCompletionKind.Variable),
 			Symbol("model", "模板的模型对象", TemplateCompletionKind.Variable),
 			Symbol("load", "加载模板文件并单独渲染：load(路径) 或 load(路径, 模型)", TemplateCompletionKind.Method),
 			Symbol("include", "包含模板文件的内容到当前模板中：include(路径)", TemplateCompletionKind.Method),
