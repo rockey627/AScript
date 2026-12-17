@@ -57,8 +57,12 @@ namespace AScriptToolkit.TemplateLanguage
 		private static Dictionary<int, int> BuildPairs(TemplateDocument document)
 		{
 			var pairs = new Dictionary<int, int>();
+			// 脚本代码中的括号（可以跨脚本区域配对）
 			var braces = new Stack<int>();
 			var parens = new Stack<int>();
+			// 模板普通文本中的括号（可以跨脚本区域配对）
+			var textBraces = new Stack<int>();
+			var textParens = new Stack<int>();
 			string text = document.Text;
 
 			foreach (var region in document.Regions)
@@ -92,8 +96,9 @@ namespace AScriptToolkit.TemplateLanguage
 						break;
 
 					case TemplateRegionType.Text:
-						// 模板普通文本中的括号也配对，光标位于文本中的括号上时同样要高亮
-						ScanText(text, region.Start, region.End, pairs);
+						// 模板普通文本中的括号也配对，光标位于文本中的括号上时同样要高亮；
+						// 文本中的括号与后面（中间可以隔多个脚本块）的文本括号配对
+						ScanText(text, region.Start, region.End, textBraces, textParens, pairs);
 						break;
 				}
 			}
@@ -158,13 +163,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>扫描模板普通文本中的括号，记录其中配对的括号</para>
-		/// <para>普通文本不是代码，其中的引号等字符没有特殊含义，因此只做括号的配对</para>
+		/// <para>普通文本不是代码，其中的引号等字符没有特殊含义，因此只做括号的配对；</para>
+		/// <para>文本中的括号可以跨脚本区域配对（中间隔多个脚本块也可以）</para>
 		/// </summary>
-		private static void ScanText(string text, int start, int end, Dictionary<int, int> pairs)
+		private static void ScanText(string text, int start, int end, Stack<int> braces, Stack<int> parens,
+			Dictionary<int, int> pairs)
 		{
-			var braces = new Stack<int>();
-			var parens = new Stack<int>();
-
 			for (int i = start; i < end; i++)
 			{
 				switch (text[i])
