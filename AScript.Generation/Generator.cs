@@ -1,4 +1,5 @@
-﻿using AScript.Nodes;
+﻿using AScript.Generation.TokenHandlers;
+using AScript.Nodes;
 using AScript.Readers;
 using AScript.TokenHandlers;
 using System;
@@ -17,9 +18,9 @@ namespace AScript.Generation
 		public string MethodName { get; set; }
 		public object MethodReturnType { get; set; }
 
-		private HashSet<string> _Using;
-		private Dictionary<string, GenerateVariable> _ContextVariables;
-		private Dictionary<string, object> _MethodParameters;
+		private readonly HashSet<string> _Using = new HashSet<string>();
+		private readonly Dictionary<string, object> _MethodParameters = new Dictionary<string, object>();
+		private readonly Dictionary<string, GenerateVariable> _ContextVariables = new Dictionary<string, GenerateVariable>();
 
 		public HashSet<string> Using => _Using;
 		public Dictionary<string, GenerateVariable> ContextVariables => _ContextVariables;
@@ -85,19 +86,16 @@ namespace AScript.Generation
 
 		public void AddUsing(string usingNamespace)
 		{
-			if (_Using == null) _Using = new HashSet<string>();
 			_Using.Add(usingNamespace);
 		}
 
 		public void AddContextVariable(string name, object type, string defaultValue = null)
 		{
-			if (_ContextVariables == null) _ContextVariables = new Dictionary<string, GenerateVariable>();
 			_ContextVariables[name] = new GenerateVariable(type, defaultValue);
 		}
 
 		public void AddMethodParameter(string name, object type)
 		{
-			if (_MethodParameters == null) _MethodParameters = new Dictionary<string, object>();
 			_MethodParameters[name] = type;
 		}
 
@@ -106,9 +104,9 @@ namespace AScript.Generation
 			if (_source is ITreeNode node) return node;
 			BuildOptions options = null;
 			var context = new ScriptContext(this.Context);
-			context.AddTokenHandler("using", new TemplateUsingTokenHandler(this));
-			context.AddTokenHandler("context", new TemplateContextTokenHandler(this));
-			context.AddTokenHandler("parameter", new TemplateParameterTokenHandler(this));
+			context.AddTokenHandler("using", new GenerateUsingTokenHandler(_Using));
+			context.AddTokenHandler("context", new GenerateContextTokenHandler(_ContextVariables));
+			context.AddTokenHandler("parameter", new GenerateParameterTokenHandler(_MethodParameters));
 			if (_isTemplate)
 			{
 				string baseDirectory = _source is FileInfo file2 ? file2.DirectoryName : null;
@@ -265,10 +263,10 @@ namespace AScript.Generation
 			writer.Write(GenerateTypes.GetTypeName(variable.Type));
 			writer.Write(" ");
 			writer.Write(name);
-			if (!string.IsNullOrEmpty(variable.DefaultValue))
+			if (!string.IsNullOrEmpty(variable.Value))
 			{
 				writer.Write(" = ");
-				writer.Write(variable.DefaultValue);
+				writer.Write(variable.Value);
 			}
 			writer.WriteLine(";");
 		}

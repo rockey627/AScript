@@ -1,17 +1,17 @@
-﻿using AScript.Generation;
-using AScript.Syntaxs;
+﻿using AScript.Syntaxs;
 using System;
+using System.Collections.Generic;
 using System.Text;
 
-namespace AScript.TokenHandlers
+namespace AScript.Generation.TokenHandlers
 {
-	public class TemplateContextTokenHandler : ITokenHandler
+	public class GenerateContextTokenHandler : ITokenHandler
 	{
-		private readonly Generator _generator;
+		private readonly Dictionary<string, GenerateVariable> _ContextVariables;
 
-		public TemplateContextTokenHandler(Generator generator)
+		public GenerateContextTokenHandler(Dictionary<string, GenerateVariable> contextVariables)
 		{
-			_generator = generator;
+			_ContextVariables = contextVariables;
 		}
 
 		public void Build(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
@@ -47,7 +47,14 @@ namespace AScript.TokenHandlers
 			e.IsHandled = true;
 			if (!e.Ignore)
 			{
-				_generator?.AddContextVariable(variableToken.Value.Value, type, defaultValue);
+				if (_ContextVariables != null)
+				{
+					_ContextVariables[variableToken.Value.Value] = new GenerateVariable(type, defaultValue);
+				}
+				else
+				{
+
+				}
 			}
 		}
 

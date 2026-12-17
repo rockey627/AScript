@@ -1,22 +1,22 @@
-﻿using AScript.Generation;
-using AScript.Syntaxs;
+﻿using AScript.Syntaxs;
 using System;
+using System.Collections.Generic;
 using System.Text;
 
-namespace AScript.TokenHandlers
+namespace AScript.Generation.TokenHandlers
 {
-	public class TemplateUsingTokenHandler : ITokenHandler
+	public class GenerateParameterTokenHandler : ITokenHandler
 	{
-		private readonly Generator _generator;
+		private readonly Dictionary<string, object> _Parameters;
 
-		public TemplateUsingTokenHandler(Generator generator)
+		public GenerateParameterTokenHandler(Dictionary<string, object> parameters)
 		{
-			_generator = generator;
+			_Parameters = parameters;
 		}
 
 		public void Build(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
 		{
-			// using Test.Models;
+			// parameter orders List<Order>;
 			var variableToken = e.TokenReader.Read();
 			if (!variableToken.HasValue) return;
 			if (variableToken.Value.Type != ETokenType.Word || variableToken.Value.Line != e.CurrentToken.Line)
@@ -25,7 +25,7 @@ namespace AScript.TokenHandlers
 				return;
 			}
 			// 读取类型
-			var sb = new StringBuilder(variableToken.Value.Value);
+			var sb = new StringBuilder();
 			while (true)
 			{
 				var c = e.TokenReader.CharReader.Read();
@@ -42,11 +42,16 @@ namespace AScript.TokenHandlers
 				}
 				sb.Append(c.Value);
 			}
-			// 
-			e.IsHandled = true;
-			if (!e.Ignore)
+			if (sb.Length == 0)
 			{
-				_generator?.AddUsing(sb.ToString().Trim());
+				e.TokenReader.Push(variableToken.Value);
+				return;
+			}
+			//
+			e.IsHandled = true;
+			if (!e.Ignore && _Parameters != null)
+			{
+				_Parameters[variableToken.Value.Value] = sb.ToString().Trim();
 			}
 		}
 	}
