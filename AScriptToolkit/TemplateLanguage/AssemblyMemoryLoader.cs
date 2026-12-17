@@ -11,9 +11,11 @@ namespace AScriptToolkit.TemplateLanguage
 	/// 导致编译输出无法覆盖、无法删除（例如生成器重新生成 dll 时会失败）。
 	/// 这里统一改成「先读入字节 → <see cref="Assembly.Load(byte[])"/>」，
 	/// 加载完成后不再对文件持有任何句柄。</para>
-	/// <para>从字节加载的程序集没有 Location，其依赖程序集需要自己解析：
-	/// 这里注册 <see cref="AppDomain.AssemblyResolve"/>，
-	/// 按「已加载程序集所在目录 → 程序目录」的顺序探测同名 dll，并同样从内存加载。</para>
+	/// <para><b>这里不注册全局的 <see cref="AppDomain.AssemblyResolve"/></b>：
+	/// 在 VS 这样的宿主进程里，程序集解析事件会在程序集加载锁内被触发，
+	/// 在事件处理中再次加载程序集极容易造成死锁，表现为 VS 界面卡死。
+	/// 依赖的解析改为：程序集加载之后按引用列表提前把依赖加载进来，
+	/// 运行时再需要依赖时就能在进程内找到已经加载好的同名程序集。</para>
 	/// </summary>
 	public static class AssemblyMemoryLoader
 	{
@@ -23,20 +25,21 @@ namespace AScriptToolkit.TemplateLanguage
 		private static readonly Dictionary<string, Assembly> _assemblies =
 			new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
 
+		/// <summary>正在加载中的程序集路径（防止互相引用时无限递归）</summary>
+		private static readonly HashSet<string> _loading = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
 		/// <summary>依赖探测目录（已加载程序集所在目录），解析依赖时按顺序查找</summary>
 		private static readonly List<string> _probeDirectories = new List<string>();
 
 		/// <summary>候选程序集：简单名 -> 程序集路径列表</summary>
 		/// <remarks>
-		/// 从内存加载的程序集没有上下文，运行时找不到依赖时只会抛出 AssemblyResolve 事件。
+		/// 从内存加载的程序集没有上下文，运行时找不到依赖时只能靠已经加载好的同名程序集。
 		/// NuGet 的每个包都放在各自的目录里（例如 Microsoft.VisualStudio.Text.Data 与
 		/// Microsoft.VisualStudio.Language 分属不同的包目录），因此需要把项目引用的
 		/// 全部程序集登记为候选，解析依赖时按简单名查找。
 		/// </remarks>
 		private static readonly Dictionary<string, List<string>> _candidates =
 			new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-
-		private static bool _resolverRegistered;
 
 		/// <summary>
 		/// 从内存中加载程序集
@@ -61,13 +64,29 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				Assembly cached;
 				if (_assemblies.TryGetValue(fullPath, out cached)) return cached;
+				// 正在加载中（互相引用），直接跳过，避免无限递归
+				if (_loading.Contains(fullPath)) return null;
+				_loading.Add(fullPath);
 			}
 
-			Assembly assembly = LoadCore(fullPath);
-
-			lock (_sync)
+			Assembly assembly = null;
+			try
 			{
-				_assemblies[fullPath] = assembly;
+				assembly = LoadCore(fullPath);
+				// 依赖提前加载：运行时需要依赖时才能在进程内找到
+				if (assembly != null) PreloadDependencies(assembly, 0);
+			}
+			catch (Exception)
+			{
+				assembly = null;
+			}
+			finally
+			{
+				lock (_sync)
+				{
+					_loading.Remove(fullPath);
+					_assemblies[fullPath] = assembly;
+				}
 			}
 			return assembly;
 		}
@@ -122,7 +141,6 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				Assembly assembly = Assembly.Load(bytes);
 				AddProbeDirectory(Path.GetDirectoryName(fullPath));
-				EnsureResolver();
 				return assembly;
 			}
 			catch (Exception)
@@ -133,13 +151,139 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>提前加载程序集引用的依赖</para>
+		/// <para>依赖加载好之后，运行时需要它们时就能在进程内找到同名的程序集</para>
+		/// </summary>
+		private static void PreloadDependencies(Assembly assembly, int depth)
+		{
+			if (assembly == null || depth > 3) return;
+
+			AssemblyName[] references;
+			try
+			{
+				// 只读元数据，不会触发依赖的加载
+				references = assembly.GetReferencedAssemblies();
+			}
+			catch (Exception)
+			{
+				return;
+			}
+			if (references == null) return;
+
+			foreach (AssemblyName reference in references)
+			{
+				string simpleName;
+				try
+				{
+					simpleName = reference.Name;
+				}
+				catch (Exception)
+				{
+					continue;
+				}
+				if (string.IsNullOrEmpty(simpleName)) continue;
+				if (IsLoaded(simpleName)) continue;
+
+				string path = FindCandidatePath(simpleName);
+				if (path == null) continue;
+				Load(path);
+			}
+		}
+
+		/// <summary>
+		/// 进程中是否已经加载了同名程序集
+		/// </summary>
+		public static bool IsLoaded(string simpleName)
+		{
+			try
+			{
+				foreach (Assembly loaded in AppDomain.CurrentDomain.GetAssemblies())
+				{
+					try
+					{
+						if (loaded.IsDynamic) continue;
+						if (string.Equals(loaded.GetName().Name, simpleName, StringComparison.OrdinalIgnoreCase)) return true;
+					}
+					catch (Exception)
+					{
+						// 忽略无法读取的程序集
+					}
+				}
+			}
+			catch (Exception)
+			{
+				// 忽略
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 是否登记过同名程序集（登记过的程序集可以用来解析依赖）
+		/// </summary>
+		public static bool HasCandidate(string simpleName)
+		{
+			if (string.IsNullOrEmpty(simpleName)) return false;
+			lock (_sync)
+			{
+				return _candidates.ContainsKey(simpleName);
+			}
+		}
+
+		/// <summary>
+		/// 查找同名程序集的候选路径
+		/// </summary>
+		private static string FindCandidatePath(string simpleName)
+		{
+			List<string> candidates;
+			lock (_sync)
+			{
+				_candidates.TryGetValue(simpleName, out candidates);
+			}
+			if (candidates != null)
+			{
+				foreach (string candidate in candidates)
+				{
+					try
+					{
+						if (File.Exists(candidate)) return candidate;
+					}
+					catch (Exception)
+					{
+						// 忽略
+					}
+				}
+			}
+
+			foreach (string directory in GetProbeDirectories(null))
+			{
+				string candidate;
+				try
+				{
+					candidate = Path.Combine(directory, simpleName + ".dll");
+				}
+				catch (Exception)
+				{
+					continue;
+				}
+				try
+				{
+					if (File.Exists(candidate)) return candidate;
+				}
+				catch (Exception)
+				{
+					// 忽略
+				}
+			}
+			return null;
+		}
+
+		/// <summary>
 		/// 登记候选程序集（项目引用的全部程序集），用于解析依赖
 		/// </summary>
 		/// <param name="assemblyPaths">程序集文件路径</param>
 		public static void RegisterCandidates(IEnumerable<string> assemblyPaths)
 		{
 			if (assemblyPaths == null) return;
-			EnsureResolver();
 			foreach (string path in assemblyPaths)
 			{
 				if (string.IsNullOrEmpty(path)) continue;
@@ -178,76 +322,6 @@ namespace AScriptToolkit.TemplateLanguage
 
 				AddProbeDirectory(Path.GetDirectoryName(fullPath));
 			}
-		}
-
-		/// <summary>
-		/// 注册依赖解析（只需要注册一次）
-		/// </summary>
-		private static void EnsureResolver()
-		{
-			if (_resolverRegistered) return;
-			try
-			{
-				AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
-				_resolverRegistered = true;
-			}
-			catch (Exception)
-			{
-				// 注册失败时依赖只能靠默认探测
-			}
-		}
-
-		/// <summary>
-		/// 解析依赖程序集：按探测目录依次找同名 dll，并从内存中加载
-		/// </summary>
-		private static Assembly OnAssemblyResolve(object sender, ResolveEventArgs args)
-		{
-			if (args == null || string.IsNullOrEmpty(args.Name)) return null;
-
-			string simpleName;
-			try
-			{
-				simpleName = new AssemblyName(args.Name).Name;
-			}
-			catch (Exception)
-			{
-				return null;
-			}
-			if (string.IsNullOrEmpty(simpleName)) return null;
-
-			// 1、项目登记的候选程序集（按简单名精确匹配，命中率最高）
-			List<string> candidates;
-			lock (_sync)
-			{
-				_candidates.TryGetValue(simpleName, out candidates);
-			}
-			if (candidates != null)
-			{
-				foreach (string candidate in candidates)
-				{
-					Assembly assembly = Load(candidate);
-					if (assembly != null) return assembly;
-				}
-			}
-
-			// 2、按目录探测同名 dll
-			foreach (string directory in GetProbeDirectories(args.RequestingAssembly))
-			{
-				string candidate;
-				try
-				{
-					candidate = Path.Combine(directory, simpleName + ".dll");
-				}
-				catch (Exception)
-				{
-					continue;
-				}
-				if (!File.Exists(candidate)) continue;
-
-				Assembly assembly = Load(candidate);
-				if (assembly != null) return assembly;
-			}
-			return null;
 		}
 
 		/// <summary>

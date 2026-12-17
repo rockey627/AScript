@@ -250,17 +250,16 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.Ordinal))
 				{
-					// 说明为空时不提供智能提示
-					if (string.IsNullOrEmpty(symbol.Description)) return null;
-					return "(类型) " + symbol.Description;
+					string description = GetTypeDescription(document, region, wordStart, word);
+					return description == null ? null : "(类型) " + description;
 				}
 			}
 
-			// 当前项目中的类型
-			string fullName = TemplateProjectInfo.GetTypeFullName(word);
-			if (!string.IsNullOrEmpty(fullName))
+			// 其他类型（当前项目中的类型、程序集中的类型等）
+			string typeDescription = GetTypeDescription(document, region, wordStart, word);
+			if (!string.IsNullOrEmpty(typeDescription))
 			{
-				return "(类型) " + fullName;
+				return "(类型) " + typeDescription;
 			}
 
 			// 命名空间
@@ -272,28 +271,363 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取类型的说明</para>
+		/// <para>优先使用内置符号表中的说明（例如 DateTime → System.DateTime），</para>
+		/// <para>没有说明时把类型解析成 CLR 类型，给出完整的类型名称（例如 List&lt;Order&gt;）</para>
+		/// </summary>
+		private static string GetTypeDescription(TemplateDocument document, TemplateRegion region, int wordStart, string word)
+		{
+			// 内置符号表中的说明
+			foreach (var symbol in AScriptSymbols.Types)
+			{
+				if (!string.Equals(symbol.Name, word, StringComparison.Ordinal)) continue;
+				if (!string.IsNullOrEmpty(symbol.Description)) return symbol.Description;
+			}
+
+			// 脚本中书写的类型表达式，例如 List<Order>、System.Text.StringBuilder
+			string expression = GetTypeExpression(document.Text, wordStart, region.ContentStart);
+			Type type = ScriptTypeResolver.Resolve(expression);
+			if (type == null && !string.Equals(expression, word, StringComparison.Ordinal))
+			{
+				// 带限定符或泛型参数时解析不出来，退回到只有类型名的写法
+				expression = word;
+				type = ScriptTypeResolver.Resolve(expression);
+			}
+			if (type != null)
+			{
+				string display = ScriptTypeResolver.GetTypeDisplayName(type, expression);
+				string summary = TemplateProjectInfo.GetTypeSummary(type);
+				if (!string.IsNullOrEmpty(summary)) return display + "\n" + summary;
+				return display;
+			}
+
+			// 当前项目中的类型（源文件中扫描到的）
+			string fullName = TemplateProjectInfo.GetTypeFullName(word);
+			if (!string.IsNullOrEmpty(fullName)) return fullName;
+			return null;
+		}
+
+		/// <summary>
+		/// <para>取位置处的类型表达式</para>
+		/// <para>包含类型名、限定符以及泛型参数，例如 System.Text.StringBuilder、List&lt;Order&gt;</para>
+		/// </summary>
+		private static string GetTypeExpression(string text, int wordStart, int limit)
+		{
+			if (text == null || wordStart < 0 || wordStart >= text.Length) return null;
+
+			int end = wordStart;
+			while (end < text.Length && IsIdentifierChar(text[end])) end++;
+			string name = text.Substring(wordStart, end - wordStart);
+			if (name.Length == 0) return null;
+
+			// 泛型参数
+			int i = end;
+			while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+			if (i < text.Length && text[i] == '<')
+			{
+				int depth = 0;
+				int genericEnd = i;
+				while (genericEnd < text.Length)
+				{
+					char c = text[genericEnd];
+					if (c == '<') depth++;
+					else if (c == '>')
+					{
+						depth--;
+						if (depth == 0)
+						{
+							genericEnd++;
+							break;
+						}
+					}
+					genericEnd++;
+				}
+				if (depth == 0) name = text.Substring(wordStart, genericEnd - wordStart);
+			}
+
+			// 限定符（例如 System.Text.）
+			string qualifier = GetQualifierChain(text, wordStart, limit);
+			if (string.IsNullOrEmpty(qualifier)) return name;
+			return qualifier + "." + name;
+		}
+
+		/// <summary>
 		/// <para>获取带限定符的成员（变量或类型的成员）的说明</para>
 		/// <para>例如 sb.Append 中的 Append、DateTime.Now 中的 Now</para>
 		/// </summary>
 		private static string GetMemberDescription(TemplateDocument document, TemplateRegion region, int wordStart, string word)
 		{
-			string chain = GetQualifierChain(document.Text, wordStart, region.ContentStart);
-			if (string.IsNullOrEmpty(chain)) return null;
+			string expression = GetQualifierExpression(document.Text, wordStart, region.ContentStart);
+			if (string.IsNullOrEmpty(expression)) return null;
 
-			// 变量：实例成员
-			foreach (var variable in ScriptVariableScanner.ScanDocument(document, region, region.ContentLength))
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+
+			// 简单的限定符：变量或类型
+			if (expression.IndexOf('(') < 0 && expression.IndexOf('.') < 0)
 			{
-				if (!string.Equals(variable.Name, chain, StringComparison.Ordinal)) continue;
-				Type type = ScriptTypeResolver.Resolve(variable.TypeName);
-				if (type == null) return null;
-				return FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(type), word);
+				// 变量：实例成员
+				foreach (var variable in variables)
+				{
+					if (!string.Equals(variable.Name, expression, StringComparison.Ordinal)) continue;
+
+					Type type = ScriptTypeResolver.Resolve(variable.TypeName);
+					if (type != null)
+					{
+						string description = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(type), word);
+						if (!string.IsNullOrEmpty(description)) return description;
+
+						// 扩展方法（例如 ToList、OrderByDescending）
+						description = FindExtensionMethodDescription(document, type, word, ScriptTypeResolver.GetElementTypeName(variable.TypeName));
+						if (!string.IsNullOrEmpty(description)) return description;
+					}
+
+					// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
+					return FindSourceMemberDescription(variable.TypeName, word);
+				}
+
+				// 类型：静态成员
+				Type qualifierType = ScriptTypeResolver.Resolve(expression);
+				if (qualifierType != null)
+				{
+					return FindMemberDescription(ScriptTypeResolver.GetStaticMembers(qualifierType), word);
+				}
+
+				// 项目自身的类型：静态成员
+				return FindSourceMemberDescription(expression, word);
 			}
 
-			// 类型：静态成员
-			Type qualifierType = ScriptTypeResolver.Resolve(chain);
-			if (qualifierType != null)
+			// 带调用的表达式：orders.OrderByDescending(...).ToList()
+			Type wholeType = ScriptTypeResolver.Resolve(expression);
+			if (wholeType != null)
 			{
-				return FindMemberDescription(ScriptTypeResolver.GetStaticMembers(qualifierType), word);
+				return FindMemberDescription(ScriptTypeResolver.GetStaticMembers(wholeType), word);
+			}
+
+			ChainType chainType = ResolveChainType(document, variables, expression);
+			if (chainType == null) return null;
+
+			if (chainType.ClrType != null)
+			{
+				string chainDescription = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(chainType.ClrType), word);
+				if (!string.IsNullOrEmpty(chainDescription)) return chainDescription;
+				chainDescription = FindExtensionMethodDescription(document, chainType.ClrType, word, chainType.ElementTypeName);
+				if (!string.IsNullOrEmpty(chainDescription)) return chainDescription;
+			}
+			if (!string.IsNullOrEmpty(chainType.TypeName))
+			{
+				return FindSourceMemberDescription(chainType.TypeName, word);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 表达式链的类型
+		/// </summary>
+		private sealed class ChainType
+		{
+			/// <summary>CLR 类型（程序集中的类型）</summary>
+			public Type ClrType { get; set; }
+			/// <summary>脚本中书写的类型名（项目自身的类型没有 CLR 类型）</summary>
+			public string TypeName { get; set; }
+			/// <summary>脚本中书写的元素类型名（例如 List&lt;Order&gt; 中的 Order）</summary>
+			public string ElementTypeName { get; set; }
+		}
+
+		/// <summary>
+		/// <para>取限定符表达式的类型</para>
+		/// <para>例如 orders.OrderByDescending(a =&gt; a.Created) 得到 OrderByDescending 的返回类型</para>
+		/// </summary>
+		private static ChainType ResolveChainType(TemplateDocument document, List<ScriptVariable> variables, string expression)
+		{
+			if (string.IsNullOrEmpty(expression)) return null;
+			int i = 0;
+			while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
+			int start = i;
+			while (i < expression.Length && IsIdentifierChar(expression[i])) i++;
+			string baseName = expression.Substring(start, i - start);
+			if (baseName.Length == 0) return null;
+
+			ChainType current = null;
+			bool staticAccess = false;
+			foreach (ScriptVariable variable in variables)
+			{
+				if (!string.Equals(variable.Name, baseName, StringComparison.Ordinal)) continue;
+				current = new ChainType
+				{
+					ClrType = ScriptTypeResolver.Resolve(variable.TypeName),
+					TypeName = variable.TypeName,
+					ElementTypeName = ScriptTypeResolver.GetElementTypeName(variable.TypeName),
+				};
+				break;
+			}
+			if (current == null)
+			{
+				// 起始是类型名（静态成员访问）
+				Type baseType = ScriptTypeResolver.Resolve(baseName);
+				if (baseType == null) return null;
+				current = new ChainType { ClrType = baseType, TypeName = baseType.Name };
+				staticAccess = true;
+			}
+
+			while (i < expression.Length)
+			{
+				while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
+				if (i >= expression.Length || expression[i] != '.') break;
+				i++;
+				while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
+				int memberStart = i;
+				while (i < expression.Length && IsIdentifierChar(expression[i])) i++;
+				string memberName = expression.Substring(memberStart, i - memberStart);
+				if (memberName.Length == 0) return null;
+
+				// 跳过调用参数
+				while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
+				bool isCall = i < expression.Length && expression[i] == '(';
+				if (isCall)
+				{
+					int depth = 0;
+					while (i < expression.Length)
+					{
+						if (expression[i] == '(') depth++;
+						else if (expression[i] == ')')
+						{
+							depth--;
+							if (depth == 0)
+							{
+								i++;
+								break;
+							}
+						}
+						i++;
+					}
+				}
+
+				current = ResolveMemberType(document, current, memberName, staticAccess);
+				if (current == null) return null;
+				staticAccess = false;
+			}
+			return current;
+		}
+
+		/// <summary>
+		/// 取成员的类型（方法的返回类型、属性的类型）
+		/// </summary>
+		private static ChainType ResolveMemberType(TemplateDocument document, ChainType owner, string memberName, bool staticAccess)
+		{
+			if (owner == null) return null;
+
+			if (owner.ClrType != null)
+			{
+				var members = staticAccess
+					? ScriptTypeResolver.GetStaticMembers(owner.ClrType)
+					: ScriptTypeResolver.GetInstanceMembers(owner.ClrType);
+				foreach (MemberInfoEntry member in members)
+				{
+					if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
+					return new ChainType { ClrType = member.Type, TypeName = member.Type == null ? null : member.Type.Name };
+				}
+
+				// 扩展方法的返回类型
+				var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+				foreach (MemberInfoEntry member in ScriptTypeResolver.GetExtensionMethods(owner.ClrType, namespaces, owner.ElementTypeName))
+				{
+					if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
+					return new ChainType
+					{
+						ClrType = member.Type,
+						TypeName = member.Type == null ? null : member.Type.Name,
+						ElementTypeName = owner.ElementTypeName,
+					};
+				}
+				return null;
+			}
+
+			// 项目自身的类型：成员信息来自源代码
+			var sourceMembers = TemplateProjectInfo.GetSourceMembers(owner.TypeName);
+			foreach (SourceMemberInfo member in sourceMembers)
+			{
+				if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
+				return new ChainType
+				{
+					ClrType = ScriptTypeResolver.Resolve(member.TypeName),
+					TypeName = member.TypeName,
+				};
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>取限定符的完整表达式</para>
+		/// <para>例如 order、System.Text.StringBuilder、orders.OrderByDescending(a =&gt; a.Created)</para>
+		/// </summary>
+		private static string GetQualifierExpression(string text, int wordStart, int limit)
+		{
+			if (text == null) return null;
+			int i = wordStart - 1;
+			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+			if (i < limit || text[i] != '.') return null;
+
+			int end = i;
+			int depth = 0;
+			while (i >= limit)
+			{
+				char c = text[i];
+				if (c == ')' || c == ']')
+				{
+					depth++;
+					i--;
+					continue;
+				}
+				if (c == '(' || c == '[')
+				{
+					if (depth == 0) break;
+					depth--;
+					i--;
+					continue;
+				}
+				// 括号之外的表达式只能由标识符、点号组成
+				if (depth == 0 && !IsIdentifierChar(c) && c != '.') break;
+				i--;
+			}
+			int start = i + 1;
+			string expression = text.Substring(start, end - start).Trim();
+			return expression.Length == 0 ? null : expression;
+		}
+
+		/// <summary>
+		/// <para>在扩展方法中查找指定名称的成员</para>
+		/// <para>扩展方法定义在模板可见的命名空间中（例如 System.Linq）</para>
+		/// </summary>
+		private static string FindExtensionMethodDescription(TemplateDocument document, Type targetType, string word, string elementTypeName)
+		{
+			var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+			if (namespaces.Count == 0) return null;
+			foreach (var member in ScriptTypeResolver.GetExtensionMethods(targetType, namespaces, elementTypeName))
+			{
+				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
+				return "(扩展方法) " + member.Description;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>在项目源代码中查找类型的成员</para>
+		/// <para>例如 order.ProductCount 中的 ProductCount</para>
+		/// </summary>
+		private static string FindSourceMemberDescription(string typeName, string word)
+		{
+			if (string.IsNullOrEmpty(typeName)) return null;
+			string bare = typeName.Trim();
+			int lt = bare.IndexOf('<');
+			if (lt > 0) bare = bare.Substring(0, lt).Trim();
+			int dot = bare.LastIndexOf('.');
+			if (dot > 0 && dot < bare.Length - 1) bare = bare.Substring(dot + 1);
+
+			var members = TemplateProjectInfo.GetSourceMembers(bare);
+			foreach (var member in members)
+			{
+				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
+				return "(" + member.Kind + ") " + member.DisplayText;
 			}
 			return null;
 		}

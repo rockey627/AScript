@@ -47,7 +47,6 @@
   <ItemGroup>
     <Compile Include="A3FileGenerator.cs" />
     <Compile Include="A3FilePreprocessor.cs" />
-    <Compile Include="A3TypeResolver.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="AScriptToolkitPackage.cs" />
     <Compile Include="Editor\AScriptBraceMatching.cs" />
@@ -67,6 +66,7 @@
     <Compile Include="TemplateLanguage\ScriptMethodScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypePositionScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
+    <Compile Include="TemplateLanguage\SourceMemberScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletion.cs" />
     <Compile Include="TemplateLanguage\MiniJson.cs" />

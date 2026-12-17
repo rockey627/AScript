@@ -35,8 +35,8 @@ namespace AScriptToolkit
 				template.Context.AddTokenHandler("parameter", new GenerateParameterTokenHandler(parameters));
 				template.Context.GetTypeFunc = typeName =>
 				{
-					// 从wszInputFilePath文件所在项目及其引用程序集检索typeName类型
-					return A3TypeResolver.Resolve(typeName, wszInputFilePath, usings);
+					// 从类型智能提示一样获取对应的类型
+					return null;
 				};
 				result = template.Render(null);
 			}

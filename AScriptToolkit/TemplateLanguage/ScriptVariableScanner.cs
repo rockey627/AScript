@@ -83,7 +83,7 @@ namespace AScriptToolkit.TemplateLanguage
 			RegexOptions.Multiline | RegexOptions.Compiled);
 
 		private static readonly Regex _foreachRegex = new Regex(
-			@"foreach\s*\(\s*(?:var\s+)?([A-Za-z_]\w*)\s+([A-Za-z_]\w*)",
+			@"foreach\s*\(\s*(?:var\s+)?([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s+in\s+([^)]*)\)",
 			RegexOptions.Compiled);
 
 		private static readonly Regex _forRegex = new Regex(
@@ -176,7 +176,153 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 
-			return Deduplicate(result);
+			result = Deduplicate(result);
+
+			// foreach 循环变量的类型来自集合的元素类型
+			// 例如 foreach(var item in orders) 中 orders 是 List<Order>，item 的类型就是 Order
+			foreach (var region in document.Regions)
+			{
+				if (region.Type != TemplateRegionType.ScriptBlock && region.Type != TemplateRegionType.ScriptLine)
+				{
+					continue;
+				}
+				InferForeachElementTypes(document.GetScriptText(region), result);
+				InferLambdaParameterTypes(document.GetScriptText(region), result);
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// <para>推断 lambda 参数的类型</para>
+		/// <para>例如 orders.OrderByDescending(a =&gt; a.Created) 中 a 的类型是集合的元素类型</para>
+		/// </summary>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="variables">可见的变量（会被就地更新）</param>
+		private static void InferLambdaParameterTypes(string scriptText, List<ScriptVariable> variables)
+		{
+			if (string.IsNullOrEmpty(scriptText) || variables == null || variables.Count == 0) return;
+			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+
+			foreach (Match lambda in _lambdaRegex.Matches(masked))
+			{
+				string collection = FindEnclosingCollection(masked, lambda.Index);
+				if (string.IsNullOrEmpty(collection)) continue;
+
+				string collectionType = FindVariableType(variables, collection);
+				if (string.IsNullOrEmpty(collectionType)) continue;
+
+				string elementType = ScriptTypeResolver.GetElementTypeName(collectionType);
+				if (string.IsNullOrEmpty(elementType)) continue;
+
+				if (lambda.Groups["single"].Success)
+				{
+					SetVariableType(variables, lambda.Groups["single"].Value, elementType);
+				}
+				else if (lambda.Groups["list"].Success)
+				{
+					foreach (string part in lambda.Groups["list"].Value.Split(','))
+					{
+						string parameter = part.Trim();
+						if (parameter.Length == 0) continue;
+						string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+						if (words.Length == 0) continue;
+						SetVariableType(variables, words[words.Length - 1].Replace("[]", string.Empty), elementType);
+					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>找出 lambda 所在的调用表达式中的集合</para>
+		/// <para>例如 orders.OrderByDescending(a =&gt; ...) 中的集合是 orders</para>
+		/// </summary>
+		private static string FindEnclosingCollection(string masked, int lambdaIndex)
+		{
+			int limit = Math.Max(0, lambdaIndex - 200);
+			for (int i = lambdaIndex - 1; i >= limit; i--)
+			{
+				if (masked[i] != '(') continue;
+
+				int j = i - 1;
+				while (j >= 0 && char.IsWhiteSpace(masked[j])) j--;
+				int methodEnd = j + 1;
+				while (j >= 0 && IsIdentifierChar(masked[j])) j--;
+				int methodStart = j + 1;
+				if (methodStart >= methodEnd) continue;
+
+				while (j >= 0 && char.IsWhiteSpace(masked[j])) j--;
+				if (j < 0 || masked[j] != '.') continue;
+				j--;
+				while (j >= 0 && char.IsWhiteSpace(masked[j])) j--;
+				int nameEnd = j + 1;
+				while (j >= 0 && IsIdentifierChar(masked[j])) j--;
+				int nameStart = j + 1;
+				if (nameStart >= nameEnd) continue;
+				return masked.Substring(nameStart, nameEnd - nameStart);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 查找变量的类型
+		/// </summary>
+		private static string FindVariableType(List<ScriptVariable> variables, string name)
+		{
+			foreach (ScriptVariable variable in variables)
+			{
+				if (!string.Equals(variable.Name, name, StringComparison.Ordinal)) continue;
+				return variable.TypeName;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 设置变量的类型（已经有类型的不覆盖）
+		/// </summary>
+		private static void SetVariableType(List<ScriptVariable> variables, string name, string typeName)
+		{
+			for (int i = 0; i < variables.Count; i++)
+			{
+				ScriptVariable variable = variables[i];
+				if (!string.Equals(variable.Name, name, StringComparison.Ordinal)) continue;
+				if (variable.TypeName != null) return;
+				variables[i] = new ScriptVariable(variable.Name, typeName, variable.Description,
+					variable.IsDirective, variable.Category);
+				return;
+			}
+		}
+
+		private static bool IsIdentifierChar(char c)
+		{
+			return char.IsLetterOrDigit(c) || c == '_';
+		}
+
+		/// <summary>
+		/// <para>推断 foreach 循环变量的类型</para>
+		/// <para>集合变量的类型是泛型容器时，取它的元素类型作为循环变量的类型</para>
+		/// </summary>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="variables">可见的变量（会被就地更新）</param>
+		private static void InferForeachElementTypes(string scriptText, List<ScriptVariable> variables)
+		{
+			if (string.IsNullOrEmpty(scriptText) || variables == null || variables.Count == 0) return;
+			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+
+			foreach (Match match in _foreachRegex.Matches(masked))
+			{
+				string name = match.Groups[2].Value;
+				string collection = match.Groups[3].Value.Trim();
+				if (collection.Length == 0) continue;
+
+				string collectionType = FindVariableType(variables, collection);
+				if (string.IsNullOrEmpty(collectionType)) continue;
+
+				string elementType = ScriptTypeResolver.GetElementTypeName(collectionType);
+				if (string.IsNullOrEmpty(elementType)) continue;
+
+				SetVariableType(variables, name, elementType);
+			}
 		}
 
 		/// <summary>
@@ -396,7 +542,37 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				return value.IndexOf('.') >= 0 ? "double" : "int";
 			}
+
+			// 静态成员：var now = DateTime.Now; 推断为 DateTime
+			string staticMember = GetStaticMemberType(value);
+			if (staticMember != null) return staticMember;
 			return null;
+		}
+
+		/// <summary>
+		/// <para>取静态成员所属的类型</para>
+		/// <para>例如 DateTime.Now 得到 DateTime（前提是 DateTime 是一个已知的类型名）</para>
+		/// </summary>
+		private static string GetStaticMemberType(string value)
+		{
+			int dot = value.IndexOf('.');
+			if (dot <= 0 || dot >= value.Length - 1) return null;
+			string typeName = value.Substring(0, dot);
+			// 只认类型名（首字母大写），避免把 a.b 这样的成员访问当成类型
+			if (!char.IsUpper(typeName[0])) return null;
+			if (!IsTypeName(typeName)) return null;
+			return typeName;
+		}
+
+		/// <summary>
+		/// 是否是已知的类型名
+		/// </summary>
+		private static bool IsTypeName(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return false;
+			if (AScriptSymbols.IsType(name)) return true;
+			if (TemplateProjectInfo.GetTypeFullName(name) != null) return true;
+			return ScriptTypeResolver.IsKnownTypeName(name);
 		}
 
 		private static List<ScriptVariable> Deduplicate(List<ScriptVariable> items)

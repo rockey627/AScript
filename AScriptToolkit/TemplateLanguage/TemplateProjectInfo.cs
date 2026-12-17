@@ -29,6 +29,13 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>最多扫描的源文件数量</summary>
 		private const int MaxFileCount = 4000;
 
+		/// <summary>一次扫描最多加载的程序集数量</summary>
+		/// <remarks>
+		/// 程序集是加载到 VS 进程中的，加载得越多越容易拖慢 VS（程序集加载锁会影响界面响应），
+		/// 因此限制一次扫描加载的数量
+		/// </remarks>
+		private const int MaxAssemblyScanCount = 60;
+
 		private static readonly Regex _namespaceRegex = new Regex(
 			@"^\s*namespace\s+([A-Za-z_][A-Za-z0-9_\.]*)",
 			RegexOptions.Multiline | RegexOptions.Compiled);
@@ -151,6 +158,14 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>成员的注释（XML 文档）</summary>
 		private static readonly Dictionary<string, string> _memberSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
 
+		/// <summary>项目源文件中扫描到的成员（按「命名空间.类型名」保存）</summary>
+		private static Dictionary<string, List<SourceMemberInfo>> _sourceMembersByFullName =
+			new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+
+		/// <summary>项目源文件中扫描到的成员（按类型名保存）</summary>
+		private static Dictionary<string, List<SourceMemberInfo>> _sourceMembersBySimpleName =
+			new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+
 		#endregion
 
 		/// <summary>
@@ -186,6 +201,16 @@ namespace AScriptToolkit.TemplateLanguage
 		public static void WarmUp()
 		{
 			EnsureScanned();
+		}
+
+		/// <summary>
+		/// <para>只扫描项目的源文件，不碰磁盘上的程序集</para>
+		/// <para>悬停提示只需要源文件中的类型与成员，</para>
+		/// <para>不触发程序集扫描可以避免在 VS 进程里加载外部 dll（容易引起界面卡顿）</para>
+		/// </summary>
+		public static void WarmUpSource()
+		{
+			EnsureSourceScanned();
 		}
 
 		#region 查询
@@ -357,13 +382,34 @@ namespace AScriptToolkit.TemplateLanguage
 		public static string GetTypeFullName(string simpleName)
 		{
 			if (string.IsNullOrEmpty(simpleName)) return null;
-			EnsureScanned();
+			EnsureSourceScanned();
 			lock (_sync)
 			{
 				string full;
 				if (_typeFullNameBySimpleName.TryGetValue(simpleName, out full)) return full;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取项目源文件中某个类型的成员</para>
+		/// <para>项目程序集在 VS 中无法加载时，用它来给出成员的说明</para>
+		/// </summary>
+		/// <param name="typeName">类型名，可以是简单名（Order）或完整名（AScript.Test.Consoles.Order）</param>
+		public static IReadOnlyList<SourceMemberInfo> GetSourceMembers(string typeName)
+		{
+			if (string.IsNullOrEmpty(typeName)) return new SourceMemberInfo[0];
+			EnsureSourceScanned();
+			lock (_sync)
+			{
+				List<SourceMemberInfo> list;
+				if (_sourceMembersByFullName.TryGetValue(typeName, out list)) return list;
+				string simpleName = typeName;
+				int dot = simpleName.LastIndexOf('.');
+				if (dot > 0 && dot < simpleName.Length - 1) simpleName = simpleName.Substring(dot + 1);
+				if (_sourceMembersBySimpleName.TryGetValue(simpleName, out list)) return list;
+			}
+			return new SourceMemberInfo[0];
 		}
 
 		/// <summary>
@@ -376,7 +422,8 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(name)) return null;
 			string key = name.Trim();
 			if (key.Length == 0) return null;
-			EnsureScanned();
+			// 只保证源文件已经扫描完：查找类型本身不需要加载磁盘上的程序集
+			EnsureSourceScanned();
 			lock (_sync)
 			{
 				Type type;
@@ -387,35 +434,9 @@ namespace AScriptToolkit.TemplateLanguage
 				if (_coreTypesByFullName.TryGetValue(key, out type)) return type;
 				if (_coreTypesBySimpleName.TryGetValue(key, out type)) return type;
 			}
-			// 进程内已加载的程序集里直接查找，扫描尚未完成时也能立即得到结果
-			return FindLoadedType(key);
-		}
-
-		/// <summary>
-		/// 在进程内已加载的程序集中查找类型
-		/// </summary>
-		private static Type FindLoadedType(string fullName)
-		{
-			try
-			{
-				foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
-				{
-					Type type;
-					try
-					{
-						type = assembly.GetType(fullName, false);
-					}
-					catch (Exception)
-					{
-						continue;
-					}
-					if (type != null) return type;
-				}
-			}
-			catch (Exception)
-			{
-				// 忽略查找过程中的异常
-			}
+			// 不再逐个程序集地查找类型：Assembly.GetType 会触发依赖程序的加载，
+			// 在 VS 中会占用程序集加载锁，界面容易卡住。
+			// 进程内已加载的程序集由后台的运行时扫描统一登记。
 			return null;
 		}
 
@@ -485,13 +506,21 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static void EnsureScanned()
 		{
+			EnsureSourceScanned();
+			EnsureAssembliesScanned();
+		}
+
+		/// <summary>
+		/// <para>只扫描项目的源文件</para>
+		/// <para>源文件扫描很快，直接执行；不会加载磁盘上的程序集</para>
+		/// </summary>
+		private static void EnsureSourceScanned()
+		{
 			// 核心程序集扫描很快，先同步完成，保证点号补全立即可用
 			ScanCoreFramework();
 
 			string documentPath;
 			bool needSource = false;
-			bool needAssembly = false;
-			bool needRuntime = false;
 			lock (_sync)
 			{
 				documentPath = _documentPath;
@@ -501,18 +530,6 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					_sourceScanning = true;
 					needSource = true;
-				}
-				if (!_assemblyScanning
-					&& (_assemblyScanTime == DateTime.MinValue || (DateTime.Now - _assemblyScanTime).TotalSeconds >= AssemblyCacheSeconds))
-				{
-					_assemblyScanning = true;
-					needAssembly = true;
-				}
-				if (!_runtimeScanning
-					&& (_runtimeScanTime == DateTime.MinValue || (DateTime.Now - _runtimeScanTime).TotalSeconds >= AssemblyCacheSeconds))
-				{
-					_runtimeScanning = true;
-					needRuntime = true;
 				}
 			}
 
@@ -530,6 +547,34 @@ namespace AScriptToolkit.TemplateLanguage
 						_sourceScanning = false;
 						MergeResults();
 					}
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>扫描磁盘上的程序集与进程中已加载的程序集</para>
+		/// <para>耗时较长，放到后台线程，避免卡住调用方（补全、悬停提示）</para>
+		/// </summary>
+		private static void EnsureAssembliesScanned()
+		{
+			string documentPath;
+			bool needAssembly = false;
+			bool needRuntime = false;
+			lock (_sync)
+			{
+				documentPath = _documentPath;
+				if (documentPath == null) return;
+				if (!_assemblyScanning
+					&& (_assemblyScanTime == DateTime.MinValue || (DateTime.Now - _assemblyScanTime).TotalSeconds >= AssemblyCacheSeconds))
+				{
+					_assemblyScanning = true;
+					needAssembly = true;
+				}
+				if (!_runtimeScanning
+					&& (_runtimeScanTime == DateTime.MinValue || (DateTime.Now - _runtimeScanTime).TotalSeconds >= AssemblyCacheSeconds))
+				{
+					_runtimeScanning = true;
+					needRuntime = true;
 				}
 			}
 
@@ -621,6 +666,8 @@ namespace AScriptToolkit.TemplateLanguage
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
 			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 			var typeSet = new HashSet<string>(StringComparer.Ordinal);
+			var membersByFullName = new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+			var membersBySimpleName = new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
 
 			// 当前项目（文档所在的项目）单独记录，用于确定「当前命名空间」
 			string currentProject = FindNearestProject(documentPath);
@@ -631,7 +678,8 @@ namespace AScriptToolkit.TemplateLanguage
 				List<string> own = string.Equals(project, currentProject, StringComparison.OrdinalIgnoreCase)
 					? currentProjectNamespaces
 					: null;
-				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet, own);
+				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet, own,
+					membersByFullName, membersBySimpleName);
 			}
 
 			string currentNamespace = ResolveCurrentNamespace(currentProject, currentProjectNamespaces);
@@ -640,6 +688,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				_sourceNamespaces = namespaces;
 				_sourceTypesByNamespace = typesByNamespace;
+				_sourceMembersByFullName = membersByFullName;
+				_sourceMembersBySimpleName = membersBySimpleName;
 				_currentNamespace = currentNamespace;
 			}
 		}
@@ -741,15 +791,21 @@ namespace AScriptToolkit.TemplateLanguage
 				// 项目自己编译出来的程序集：其中的类型可以补全成员
 				paths.AddRange(ResolveProjectOutputs(project));
 				paths.AddRange(ResolveAssemblies(project));
-				paths.AddRange(ResolveFrameworkAssemblies(project));
+				// 框架引用程序集不再加载：框架中的类型在进程内本来就已加载，
+				// 全部读进来既慢又会影响 VS 自身的程序集加载
 			}
 
 			// 登记候选程序集：从内存加载的程序集没有上下文，
 			// 运行时解析依赖时需要按简单名找到对应 dll（NuGet 的包各自在独立目录中）
 			AssemblyMemoryLoader.RegisterCandidates(paths);
 
+			int count = 0;
 			foreach (string path in paths)
 			{
+				// 加载到 VS 进程中的程序集越多越容易拖慢 VS，限制一次扫描的数量
+				if (count >= MaxAssemblyScanCount) break;
+				if (!CanLoadInHost(path)) continue;
+				count++;
 				ScanAssembly(path, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
 			}
 
@@ -974,7 +1030,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static void ScanProjectSource(string projectFile, List<string> namespaces, HashSet<string> namespaceSet,
 			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet,
-			List<string> projectNamespaces)
+			List<string> projectNamespaces,
+			Dictionary<string, List<SourceMemberInfo>> membersByFullName,
+			Dictionary<string, List<SourceMemberInfo>> membersBySimpleName)
 		{
 			string directory = Path.GetDirectoryName(projectFile);
 			if (string.IsNullOrEmpty(directory)) return;
@@ -1013,6 +1071,9 @@ namespace AScriptToolkit.TemplateLanguage
 						AddType(typesByNamespace, FindNamespaceAt(namespacePositions, match.Index), name);
 					}
 				}
+
+				// 类型中的成员：项目程序集无法在 VS 中加载时，成员信息只能来自源代码
+				SourceMemberScanner.Scan(code, namespacePositions, membersByFullName, membersBySimpleName);
 			}
 		}
 
@@ -1031,6 +1092,29 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>判断程序集是否可以安全地加载到宿主（VS）进程中</para>
+		/// <para>面向 .NET Core 及更高版本编译的程序集在 .NET Framework 的宿主进程中无法正常使用，</para>
+		/// <para>加载它们既没有意义，还会拖慢 VS（这类程序集的类型信息由源码扫描提供）</para>
+		/// </summary>
+		private static bool CanLoadInHost(string path)
+		{
+			try
+			{
+				if (!File.Exists(path)) return false;
+				byte[] bytes = File.ReadAllBytes(path);
+				if (bytes == null || bytes.Length == 0) return false;
+				string text = Encoding.ASCII.GetString(bytes);
+				// 目标框架标记（例如 .NETCoreApp,Version=v8.0）会出现在程序集的元数据里
+				return text.IndexOf(".NETCoreApp", StringComparison.Ordinal) < 0
+					&& text.IndexOf(".NETPortable", StringComparison.Ordinal) < 0;
+			}
+			catch (Exception)
+			{
+				return false;
+			}
+		}
+
+		/// <summary>
 		/// <para>扫描程序集中的命名空间与导出类型</para>
 		/// <para>与 C# 智能提示一致：项目引用了哪些程序集，就能看到哪些命名空间与类型</para>
 		/// </summary>
@@ -1042,7 +1126,48 @@ namespace AScriptToolkit.TemplateLanguage
 			Assembly assembly = AssemblyMemoryLoader.Load(path);
 			if (assembly == null) return;
 
+			// 依赖不全时不枚举类型：枚举会触发程序集解析，
+			// 在 VS 中会占用程序集加载锁，界面容易卡住
+			if (!CanResolveDependencies(assembly)) return;
+
 			CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+		}
+
+		/// <summary>
+		/// <para>判断程序集的依赖是否都能找到</para>
+		/// <para>找不到依赖时枚举类型会触发运行时的程序集解析事件，</para>
+		/// <para>在 VS 这样的宿主进程中这会拖慢甚至卡住界面</para>
+		/// </summary>
+		private static bool CanResolveDependencies(Assembly assembly)
+		{
+			AssemblyName[] references;
+			try
+			{
+				references = assembly.GetReferencedAssemblies();
+			}
+			catch (Exception)
+			{
+				return false;
+			}
+			if (references == null) return true;
+
+			foreach (AssemblyName reference in references)
+			{
+				string simpleName;
+				try
+				{
+					simpleName = reference.Name;
+				}
+				catch (Exception)
+				{
+					continue;
+				}
+				if (string.IsNullOrEmpty(simpleName)) continue;
+				if (AssemblyMemoryLoader.IsLoaded(simpleName)) continue;
+				if (AssemblyMemoryLoader.HasCandidate(simpleName)) continue;
+				return false;
+			}
+			return true;
 		}
 
 		/// <summary>

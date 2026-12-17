@@ -18,10 +18,16 @@ namespace AScriptToolkit.Editor
 	[ContentType(AScriptContentTypes.Template)]
 	internal sealed class AScriptQuickInfoSourceProvider : IAsyncQuickInfoSourceProvider
 	{
+		/// <summary>
+		/// 文档工厂服务，用于取得当前文档的路径
+		/// </summary>
+		[Import]
+		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
+
 		public IAsyncQuickInfoSource TryCreateQuickInfoSource(ITextBuffer buffer)
 		{
 			if (buffer == null) return null;
-			return new AScriptQuickInfoSource(buffer);
+			return new AScriptQuickInfoSource(buffer, this.TextDocumentFactoryService);
 		}
 	}
 
@@ -34,10 +40,16 @@ namespace AScriptToolkit.Editor
 	[ContentType(AScriptContentTypes.Script)]
 	internal sealed class AScriptScriptQuickInfoSourceProvider : IAsyncQuickInfoSourceProvider
 	{
+		/// <summary>
+		/// 文档工厂服务，用于取得当前文档的路径
+		/// </summary>
+		[Import]
+		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
+
 		public IAsyncQuickInfoSource TryCreateQuickInfoSource(ITextBuffer buffer)
 		{
 			if (buffer == null) return null;
-			return new AScriptQuickInfoSource(buffer);
+			return new AScriptQuickInfoSource(buffer, this.TextDocumentFactoryService);
 		}
 	}
 
@@ -48,10 +60,13 @@ namespace AScriptToolkit.Editor
 	internal sealed class AScriptQuickInfoSource : IAsyncQuickInfoSource
 	{
 		private readonly ITextBuffer _buffer;
+		private readonly ITextDocumentFactoryService _documentFactoryService;
+		private string _documentPath;
 
-		public AScriptQuickInfoSource(ITextBuffer buffer)
+		public AScriptQuickInfoSource(ITextBuffer buffer, ITextDocumentFactoryService documentFactoryService)
 		{
 			this._buffer = buffer;
+			this._documentFactoryService = documentFactoryService;
 		}
 
 		public void Dispose()
@@ -68,24 +83,80 @@ namespace AScriptToolkit.Editor
 
 			SnapshotPoint snapshotPoint = point.Value;
 			ITextSnapshot snapshot = snapshotPoint.Snapshot;
-			string text = snapshot.GetText();
 
-			var document = AScriptDocumentParser.Parse(this._buffer, text);
-			if (document == null) return Task.FromResult<QuickInfoItem>(null);
-			var hover = TemplateHover.GetHover(document, snapshotPoint.Position);
-			if (hover == null || string.IsNullOrEmpty(hover.Description)) return Task.FromResult<QuickInfoItem>(null);
+			// 解析文档与扫描项目都要花时间，放到后台线程执行，
+			// 否则会占用 VS 的界面线程，表现为界面卡住
+			return Task.Run(() => CreateQuickInfo(snapshot, snapshotPoint.Position, token));
+		}
 
-			int start = hover.Start;
-			int length = hover.Length;
-			if (start < 0 || length <= 0 || start + length > snapshot.Length)
+		/// <summary>
+		/// <para>生成悬停提示</para>
+		/// <para>整个过程都在后台线程中完成，任何异常都不会影响 VS</para>
+		/// </summary>
+		private QuickInfoItem CreateQuickInfo(ITextSnapshot snapshot, int position, CancellationToken token)
+		{
+			try
 			{
-				start = snapshotPoint.Position;
-				length = 1;
-			}
+				if (token.IsCancellationRequested) return null;
+				string text = snapshot.GetText();
+				if (string.IsNullOrEmpty(text)) return null;
 
-			ITrackingSpan span = snapshot.CreateTrackingSpan(start, length, SpanTrackingMode.EdgeInclusive);
-			object content = new ContainerElement(ContainerElementStyle.Wrapped, ClassifiedTextElement.CreatePlainText(hover.Description));
-			return Task.FromResult(new QuickInfoItem(span, content));
+				// 记录当前文档所属的项目：当前项目中的类型只有知道项目之后才能找到
+				UpdateProjectInfo();
+
+				var document = AScriptDocumentParser.Parse(this._buffer, text);
+				if (document == null) return null;
+
+				var hover = TemplateHover.GetHover(document, position);
+				if (hover == null || string.IsNullOrEmpty(hover.Description)) return null;
+
+				int start = hover.Start;
+				int length = hover.Length;
+				if (start < 0 || length <= 0 || start + length > snapshot.Length)
+				{
+					start = position;
+					length = 1;
+				}
+
+				ITrackingSpan span = snapshot.CreateTrackingSpan(start, length, SpanTrackingMode.EdgeInclusive);
+				object content = new ContainerElement(ContainerElementStyle.Wrapped,
+					ClassifiedTextElement.CreatePlainText(hover.Description));
+				return new QuickInfoItem(span, content);
+			}
+			catch (Exception ex)
+			{
+				// 悬停提示出错时不能影响 VS 的正常使用
+				AScriptLog.Write("获取悬停提示失败：" + ex.Message);
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// <para>根据当前文档的路径确定所属项目</para>
+		/// <para>悬停提示中当前项目的类型（例如 Order）需要用到项目中的源文件</para>
+		/// </summary>
+		private void UpdateProjectInfo()
+		{
+			try
+			{
+				if (this._buffer == null) return;
+				if (this._documentFactoryService == null) return;
+				ITextDocument document;
+				if (!this._documentFactoryService.TryGetTextDocument(this._buffer, out document)) return;
+				string path = document.FilePath;
+				if (string.IsNullOrEmpty(path)) return;
+				if (string.Equals(path, this._documentPath, StringComparison.OrdinalIgnoreCase)) return;
+				this._documentPath = path;
+				TemplateProjectInfo.SetDocumentPath(path);
+				// 只扫描源文件：悬停提示不需要磁盘上的程序集，
+				// 加载程序集会占用 VS 进程的程序集加载锁，容易让界面卡住
+				TemplateProjectInfo.WarmUpSource();
+				AScriptLog.Write("悬停提示 - 当前文档：" + path);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取当前项目信息失败：" + ex.Message);
+			}
 		}
 	}
 }
