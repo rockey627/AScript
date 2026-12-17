@@ -71,6 +71,12 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>扫描过的程序集路径（用于索引 XML 文档注释）</summary>
 		private static List<string> _assemblyPaths = new List<string>();
 
+		/// <summary>扫描过的程序集的文件特征（用于判断项目是否重新编译过）</summary>
+		private static string _assemblySignature;
+
+		/// <summary>各项目自身的编译产物路径（重新编译后这些文件会变化）</summary>
+		private static List<string> _assemblyOutputPaths = new List<string>();
+
 		/// <summary>进程内已加载程序集扫描得到的命名空间</summary>
 		private static List<string> _runtimeNamespaces = new List<string>();
 
@@ -351,7 +357,9 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 获取类型的完整名称（命名空间.类型名）
+		/// <para>获取类型的完整名称（命名空间.类型名）</para>
+		/// <para>只查已经扫描好的结果，不做同步的磁盘与反射操作，</para>
+		/// <para>避免悬停提示时卡住界面</para>
 		/// </summary>
 		/// <param name="simpleName">类型名</param>
 		public static string GetTypeFullName(string simpleName)
@@ -369,14 +377,50 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>按名称查找类型</para>
 		/// <para>支持简单名（List、StringBuilder）与完整名（System.Text.StringBuilder）</para>
+		/// <para>检索顺序与单文件生成器完全一致：当前项目优先</para>
 		/// </summary>
 		/// <param name="name">类型名</param>
 		public static Type ResolveType(string name)
+		{
+			return ResolveType(name, null);
+		}
+
+		/// <summary>
+		/// <para>按名称查找类型（智能提示入口）</para>
+		/// <para>与单文件生成器共用同一套检索规则（当前项目优先），</para>
+		/// <para>但只查「当前项目自己的产物 + 已有的扫描结果」，</para>
+		/// <para>不会同步遍历整个项目范围，避免界面卡住</para>
+		/// </summary>
+		/// <param name="name">类型名</param>
+		/// <param name="preferredNamespaces">优先匹配的命名空间（为空时按当前文档统一计算）</param>
+		public static Type ResolveType(string name, ICollection<string> preferredNamespaces)
 		{
 			if (string.IsNullOrEmpty(name)) return null;
 			string key = name.Trim();
 			if (key.Length == 0) return null;
 			EnsureScanned();
+
+			string documentPath;
+			lock (_sync)
+			{
+				documentPath = _documentPath;
+			}
+
+			string fullName = null;
+			string simpleName = key;
+			int dot = key.LastIndexOf('.');
+			if (dot > 0 && dot < key.Length - 1)
+			{
+				fullName = key;
+				simpleName = key.Substring(dot + 1);
+			}
+			ICollection<string> preferred = GetPreferredNamespaces(documentPath, preferredNamespaces);
+
+			// 1、当前项目自己的编译产物（与单文件生成器同样的优先级）
+			Type found = ResolveTypeInCurrentProject(fullName, simpleName, documentPath, preferred);
+			if (found != null) return found;
+
+			// 2、后台扫描的结果
 			lock (_sync)
 			{
 				Type type;
@@ -387,8 +431,57 @@ namespace AScriptToolkit.TemplateLanguage
 				if (_coreTypesByFullName.TryGetValue(key, out type)) return type;
 				if (_coreTypesBySimpleName.TryGetValue(key, out type)) return type;
 			}
-			// 进程内已加载的程序集里直接查找，扫描尚未完成时也能立即得到结果
+
+			// 3、进程内已加载的程序集里直接查找，扫描尚未完成时也能立即得到结果
 			return FindLoadedType(key);
+		}
+
+		/// <summary>
+		/// <para>在当前项目自己的编译产物中查找类型</para>
+		/// <para>范围最小（只有当前项目的产物），在界面线程上执行也不会卡住，</para>
+		/// <para>查找结果与单文件生成器一致（当前项目优先）</para>
+		/// </summary>
+		private static Type ResolveTypeInCurrentProject(string fullName, string simpleName, string documentPath,
+			ICollection<string> preferredNamespaces)
+		{
+			if (string.IsNullOrEmpty(documentPath)) return null;
+			string project = FindNearestProject(documentPath);
+			if (string.IsNullOrEmpty(project)) return null;
+
+			List<string> outputs;
+			try
+			{
+				outputs = new List<string>(ResolveProjectOutputs(project));
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			if (outputs.Count == 0) return null;
+
+			// 同一个项目的多个产物内容相同，只看兼容度最高的那一批，
+			// 避免把 net45、netstandard2.0、net10.0 的产物全部加载一遍
+			int best = int.MinValue;
+			foreach (string path in outputs)
+			{
+				int score = GetFrameworkScore(path);
+				if (score > best) best = score;
+			}
+
+			foreach (string path in outputs)
+			{
+				if (GetFrameworkScore(path) != best) continue;
+				// 先按「命名空间可见、非嵌套」找，找不到再放宽条件
+				Type type = FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, true, false);
+				if (type != null) return type;
+			}
+			foreach (string path in outputs)
+			{
+				if (GetFrameworkScore(path) != best) continue;
+				Type type = FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, false, true);
+				if (type != null) return type;
+			}
+			return null;
 		}
 
 		/// <summary>
@@ -477,6 +570,777 @@ namespace AScriptToolkit.TemplateLanguage
 
 		#endregion
 
+		#region 项目范围与类型解析（智能提示与单文件生成器共用）
+
+		/// <summary>项目范围内程序集路径的缓存有效期（秒）</summary>
+		private const int ScopeCacheSeconds = 60;
+
+		/// <summary>文档路径 -> 项目范围内的程序集路径（按优先级排序）</summary>
+		private static readonly Dictionary<string, ScopePathCache> _scopePaths =
+			new Dictionary<string, ScopePathCache>(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>程序集路径 -> 类型简单名索引</summary>
+		private static readonly Dictionary<string, ScopeNameIndex> _scopeNameIndexes =
+			new Dictionary<string, ScopeNameIndex>(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>进程内已加载程序集的类型简单名索引</summary>
+		private static readonly Dictionary<string, Dictionary<string, List<Type>>> _loadedNameIndexes =
+			new Dictionary<string, Dictionary<string, List<Type>>>(StringComparer.Ordinal);
+
+		/// <summary>文档路径 -> 当前文档中可见的命名空间</summary>
+		private static readonly Dictionary<string, NamespaceCache> _preferredNamespaces =
+			new Dictionary<string, NamespaceCache>(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>
+		/// <para>按「当前项目优先」的顺序解析类型</para>
+		/// <para>智能提示与单文件生成器共用这一套逻辑，保证两边得到的类型一致</para>
+		/// </summary>
+		/// <param name="name">类型名，支持简单名与命名空间全名</param>
+		/// <param name="documentPath">模板文件路径，用于确定所在项目</param>
+		/// <param name="preferredNamespaces">优先匹配的命名空间（为空时按当前文档统一计算）</param>
+		internal static Type ResolveTypeByName(string name, string documentPath, ICollection<string> preferredNamespaces)
+		{
+			if (string.IsNullOrEmpty(name)) return null;
+			string key = name.Trim();
+			if (key.Length == 0) return null;
+
+			string fullName = null;
+			string simpleName = key;
+			int dot = key.LastIndexOf('.');
+			if (dot > 0 && dot < key.Length - 1)
+			{
+				fullName = key;
+				simpleName = key.Substring(dot + 1);
+			}
+
+			// 优先匹配的命名空间：两边按同一份规则计算（见 GetSharedPreferredNamespaces），
+			// 调用方额外给出的命名空间再追加进来
+			ICollection<string> preferred = GetPreferredNamespaces(documentPath, preferredNamespaces);
+
+			// 1、当前项目及其引用的项目、程序集
+			Type type = ResolveTypeInScope(fullName, simpleName, documentPath, preferred);
+			if (type != null) return type;
+
+			// 2、进程内已经加载的程序集
+			type = FindTypeInLoadedAssemblies(fullName, simpleName, preferred);
+			if (type != null) return type;
+
+			// 3、目标框架的引用程序集
+			return ResolveTypeInFramework(fullName, simpleName, documentPath, preferred);
+		}
+
+		/// <summary>
+		/// <para>取得优先匹配的命名空间</para>
+		/// <para>默认按「当前文档的可见命名空间」计算，智能提示与单文件生成器得到同一份，</para>
+		/// <para>因此遇到同名类型时两边挑中的是同一个</para>
+		/// </summary>
+		/// <param name="documentPath">模板文件路径</param>
+		/// <param name="extraNamespaces">调用方额外给出的命名空间</param>
+		private static ICollection<string> GetPreferredNamespaces(string documentPath,
+			ICollection<string> extraNamespaces)
+		{
+			List<string> result = GetSharedPreferredNamespaces(documentPath);
+			if (extraNamespaces != null)
+			{
+				var seen = new HashSet<string>(result, StringComparer.Ordinal);
+				foreach (string ns in extraNamespaces)
+				{
+					if (string.IsNullOrEmpty(ns)) continue;
+					if (seen.Add(ns)) result.Add(ns);
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>当前文档中可见的命名空间（类型同名时的挑选依据）</para>
+		/// <para>与 C# 的规则一致：默认引入的命名空间 + 当前项目的命名空间 + 模板中 @using 声明的命名空间</para>
+		/// <para>智能提示与单文件生成器都用这一份，保证两边选出同一个类型</para>
+		/// </summary>
+		/// <param name="documentPath">模板文件路径</param>
+		internal static List<string> GetSharedPreferredNamespaces(string documentPath)
+		{
+			if (string.IsNullOrEmpty(documentPath)) return new List<string>();
+
+			// 模板文件改动后要重新计算（每次解析类型都会用到，不能每次都读文件）
+			DateTime writeTime = GetFileWriteTime(documentPath);
+			lock (_sync)
+			{
+				NamespaceCache cached;
+				if (_preferredNamespaces.TryGetValue(documentPath, out cached)
+					&& cached.WriteTime == writeTime
+					&& (DateTime.Now - cached.Time).TotalSeconds < ScopeCacheSeconds)
+				{
+					return cached.Namespaces;
+				}
+			}
+
+			var result = new List<string>();
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+
+			// 1、默认引入的命名空间
+			foreach (string ns in TemplateUsingResolver.DefaultNamespaces)
+			{
+				AddNamespace(result, seen, ns);
+			}
+
+			// 2、当前项目的命名空间及其上级命名空间
+			string project = FindNearestProject(documentPath);
+			if (!string.IsNullOrEmpty(project))
+			{
+				XDocument document = LoadProject(project);
+				if (document != null)
+				{
+					string ns = GetProjectProperty(document, "RootNamespace");
+					if (string.IsNullOrEmpty(ns)) ns = GetProjectProperty(document, "AssemblyName");
+					foreach (string item in TemplateUsingResolver.GetNamespaceWithAncestors(ns))
+					{
+						AddNamespace(result, seen, item);
+					}
+				}
+			}
+
+			// 3、模板中 @using 声明的命名空间
+			foreach (string ns in GetTemplateDeclaredNamespaces(documentPath))
+			{
+				AddNamespace(result, seen, ns);
+			}
+
+			lock (_sync)
+			{
+				_preferredNamespaces[documentPath] = new NamespaceCache
+				{
+					Time = DateTime.Now,
+					WriteTime = writeTime,
+					Namespaces = result,
+				};
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 读取模板文件中 @using 声明的命名空间
+		/// </summary>
+		private static List<string> GetTemplateDeclaredNamespaces(string documentPath)
+		{
+			var result = new List<string>();
+			if (string.IsNullOrEmpty(documentPath)) return result;
+
+			string text;
+			try
+			{
+				text = File.ReadAllText(documentPath);
+			}
+			catch (Exception)
+			{
+				// 模板文件不存在或不可读时按没有 using 处理
+				return result;
+			}
+
+			try
+			{
+				TemplateDocument document = TemplateDocument.Parse(text);
+				result.AddRange(TemplateUsingResolver.GetDeclaredNamespaces(document));
+			}
+			catch (Exception)
+			{
+				// 模板解析失败时忽略
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 追加命名空间（去重）
+		/// </summary>
+		private static void AddNamespace(List<string> result, HashSet<string> seen, string ns)
+		{
+			if (string.IsNullOrEmpty(ns)) return;
+			if (!seen.Add(ns)) return;
+			result.Add(ns);
+		}
+
+		/// <summary>
+		/// 在「当前项目及其引用的项目、程序集」中查找类型
+		/// </summary>
+		private static Type ResolveTypeInScope(string fullName, string simpleName, string documentPath,
+			ICollection<string> preferredNamespaces)
+		{
+			List<string> paths = BuildScopeAssemblyPaths(documentPath);
+
+			// 第一轮：命名空间可见、非嵌套的类型。
+			// 与 C# 一致，简单名只能访问 using 过的命名空间中的类型，
+			// 否则第三方程序集里的同名类型（例如 Razor 的嵌套 List<T>）会遮蔽框架类型
+			foreach (string path in paths)
+			{
+				Type type = FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, true, false);
+				if (type != null) return type;
+			}
+
+			// 第二轮：命名空间可见的嵌套类型
+			foreach (string path in paths)
+			{
+				Type type = FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, true, true);
+				if (type != null) return type;
+			}
+
+			// 第三轮：当前项目自己的产物放宽条件（用户自己的代码优先）
+			foreach (string path in GetCurrentProjectOutputs(documentPath))
+			{
+				Type type = FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, false, true);
+				if (type != null) return type;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 当前项目自己的编译产物路径
+		/// </summary>
+		private static List<string> GetCurrentProjectOutputs(string documentPath)
+		{
+			var result = new List<string>();
+			if (string.IsNullOrEmpty(documentPath)) return result;
+			string project = FindNearestProject(documentPath);
+			if (string.IsNullOrEmpty(project)) return result;
+			try
+			{
+				result.AddRange(ResolveProjectOutputs(project));
+			}
+			catch (Exception)
+			{
+				// 项目文件解析失败时按没有产物处理
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 在指定的程序集文件中查找类型
+		/// </summary>
+		internal static Type FindTypeInAssembly(string path, string fullName, string simpleName,
+			ICollection<string> preferredNamespaces)
+		{
+			return FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, false, true);
+		}
+
+		/// <summary>
+		/// 在指定的程序集文件中查找类型
+		/// </summary>
+		/// <param name="requireVisible">
+		/// 是否要求类型的命名空间在当前文档中可见（与 C# 的 using 规则一致）
+		/// </param>
+		/// <param name="allowNested">是否接受嵌套类型</param>
+		internal static Type FindTypeInAssembly(string path, string fullName, string simpleName,
+			ICollection<string> preferredNamespaces, bool requireVisible, bool allowNested)
+		{
+			// 从内存中加载：不占用 dll 文件（否则编译输出无法覆盖）
+			Assembly assembly = AssemblyMemoryLoader.Load(path);
+			if (assembly == null)
+			{
+				// net5.0 以上的程序集无法在 .NET Framework 中加载，
+				// 改用元数据（反射加载）合成一个同名的类型，
+				// 这样当前项目自己的类型在两边都能检索到
+				if (!IsFrameworkCompatible(path))
+				{
+					return MetadataTypeFactory.ResolveType(path, fullName, simpleName, preferredNamespaces,
+						requireVisible, allowNested);
+				}
+				return null;
+			}
+
+			if (!string.IsNullOrEmpty(fullName))
+			{
+				try
+				{
+					Type type = assembly.GetType(fullName, false);
+					if (type != null) return type;
+				}
+				catch (Exception)
+				{
+					// 忽略无法读取的程序集
+				}
+			}
+			return SelectType(GetScopeNameIndex(path, assembly), simpleName, preferredNamespaces,
+				requireVisible, allowNested);
+		}
+
+		/// <summary>
+		/// 在进程内已经加载的程序集中查找类型
+		/// </summary>
+		private static Type FindTypeInLoadedAssemblies(string fullName, string simpleName,
+			ICollection<string> preferredNamespaces)
+		{
+			Assembly[] assemblies;
+			try
+			{
+				assemblies = AppDomain.CurrentDomain.GetAssemblies();
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+
+			foreach (Assembly assembly in assemblies)
+			{
+				if (assembly == null || assembly.IsDynamic) continue;
+				if (string.IsNullOrEmpty(fullName)) continue;
+				try
+				{
+					Type type = assembly.GetType(fullName, false);
+					if (type != null) return type;
+				}
+				catch (Exception)
+				{
+					// 忽略无法读取的程序集
+				}
+			}
+
+			// 先找命名空间可见、非嵌套的类型（与 C# 的 using 规则一致）
+			foreach (Assembly assembly in assemblies)
+			{
+				if (assembly == null || assembly.IsDynamic) continue;
+				Type type = SelectType(GetLoadedNameIndex(assembly), simpleName, preferredNamespaces, true, false);
+				if (type != null) return type;
+			}
+			foreach (Assembly assembly in assemblies)
+			{
+				if (assembly == null || assembly.IsDynamic) continue;
+				Type type = SelectType(GetLoadedNameIndex(assembly), simpleName, preferredNamespaces, true, true);
+				if (type != null) return type;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 在目标框架的引用程序集中查找类型
+		/// </summary>
+		private static Type ResolveTypeInFramework(string fullName, string simpleName, string documentPath,
+			ICollection<string> preferredNamespaces)
+		{
+			foreach (string project in GetProjectScope(documentPath))
+			{
+				foreach (string path in ResolveFrameworkAssemblies(project))
+				{
+					Type type = FindTypeInAssembly(path, fullName, simpleName, preferredNamespaces, true, false);
+					if (type != null) return type;
+				}
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>取得「当前项目及其引用的项目、程序集」的程序集路径</para>
+		/// <para>顺序即优先级：</para>
+		/// <para>1、当前项目自身的编译产物；</para>
+		/// <para>2、它引用的其他项目的编译产物（直接引用的排在前面）；</para>
+		/// <para>3、当前项目直接引用的程序集；</para>
+		/// <para>4、被引用项目引用的程序集；</para>
+		/// <para>5、目标框架的引用程序集。</para>
+		/// </summary>
+		internal static List<string> BuildScopeAssemblyPaths(string documentPath)
+		{
+			if (string.IsNullOrEmpty(documentPath)) return new List<string>();
+
+			lock (_sync)
+			{
+				ScopePathCache cache;
+				if (_scopePaths.TryGetValue(documentPath, out cache)
+					&& (DateTime.Now - cache.Time).TotalSeconds < ScopeCacheSeconds)
+				{
+					return cache.Paths;
+				}
+			}
+
+			List<string> paths = BuildScopeAssemblyPathsCore(documentPath);
+
+			lock (_sync)
+			{
+				_scopePaths[documentPath] = new ScopePathCache { Time = DateTime.Now, Paths = paths };
+			}
+			return paths;
+		}
+
+		/// <summary>
+		/// 组装项目范围内的程序集路径
+		/// </summary>
+		private static List<string> BuildScopeAssemblyPathsCore(string documentPath)
+		{
+			var paths = new List<string>();
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+			List<string> projects = GetProjectScope(documentPath);
+			if (projects.Count == 0) return paths;
+
+			// 模板所在目录下的项目是「当前项目」
+			string currentDirectory = GetDirectoryName(projects[0]);
+			var currentProjects = new List<string>();
+			foreach (string project in projects)
+			{
+				if (string.Equals(GetDirectoryName(project), currentDirectory, StringComparison.OrdinalIgnoreCase))
+				{
+					currentProjects.Add(project);
+				}
+			}
+			// 被引用的项目：直接引用的排在前面，再往下一层（间接引用）
+			List<string> referencedProjects = GetReferencedProjects(currentProjects);
+
+			AppendScopePaths(paths, seen, GetProjectOutputs(currentProjects));
+			AppendScopePaths(paths, seen, GetProjectOutputs(referencedProjects));
+			AppendScopePaths(paths, seen, GetProjectReferences(currentProjects));
+			AppendScopePaths(paths, seen, GetProjectReferences(referencedProjects));
+			AppendScopePaths(paths, seen, GetFrameworkReferences(projects));
+
+			// 登记候选程序集：从内存加载的程序集没有上下文，
+			// 运行时解析依赖时需要按简单名找到对应 dll
+			AssemblyMemoryLoader.RegisterCandidates(paths);
+			// 反射加载（net5.0 以上的程序集）同样需要按简单名找到依赖
+			MetadataTypeFactory.RegisterCandidates(paths);
+			return paths;
+		}
+
+		/// <summary>
+		/// 追加一批程序集路径，同一批内部按目标框架兼容度排序
+		/// </summary>
+		private static void AppendScopePaths(List<string> paths, HashSet<string> seen, List<string> tier)
+		{
+			foreach (string path in SortByFramework(tier))
+			{
+				if (seen.Add(path)) paths.Add(path);
+			}
+		}
+
+		/// <summary>
+		/// 按引用深度收集被引用的项目（直接引用的排在前面）
+		/// </summary>
+		private static List<string> GetReferencedProjects(List<string> currentProjects)
+		{
+			var result = new List<string>();
+			var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var level = new List<string>(currentProjects);
+			while (level.Count > 0)
+			{
+				var next = new List<string>();
+				foreach (string project in level)
+				{
+					foreach (string reference in GetDirectProjectReferences(project))
+					{
+						if (!visited.Add(reference)) continue;
+						result.Add(reference);
+						next.Add(reference);
+					}
+				}
+				level = next;
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 项目自身编译出来的程序集
+		/// </summary>
+		private static List<string> GetProjectOutputs(List<string> projects)
+		{
+			var result = new List<string>();
+			foreach (string project in projects)
+			{
+				try
+				{
+					result.AddRange(ResolveProjectOutputs(project));
+				}
+				catch (Exception)
+				{
+					// 单个项目的解析失败不影响其它项目
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 项目引用的程序集（不含目标框架的引用程序集）
+		/// </summary>
+		private static List<string> GetProjectReferences(List<string> projects)
+		{
+			var result = new List<string>();
+			foreach (string project in projects)
+			{
+				try
+				{
+					result.AddRange(ResolveAssemblies(project));
+				}
+				catch (Exception)
+				{
+					// 单个项目的解析失败不影响其它项目
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 目标框架的引用程序集
+		/// </summary>
+		private static List<string> GetFrameworkReferences(List<string> projects)
+		{
+			var result = new List<string>();
+			foreach (string project in projects)
+			{
+				try
+				{
+					result.AddRange(ResolveFrameworkAssemblies(project));
+				}
+				catch (Exception)
+				{
+					// 单个项目的解析失败不影响其它项目
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 程序集的类型简单名索引
+		/// </summary>
+		private static Dictionary<string, List<Type>> GetScopeNameIndex(string path, Assembly assembly)
+		{
+			lock (_sync)
+			{
+				ScopeNameIndex cached;
+				// 程序集重新加载后（项目重新编译）索引要一起重建
+				if (_scopeNameIndexes.TryGetValue(path, out cached) && ReferenceEquals(cached.Assembly, assembly))
+				{
+					return cached.Index;
+				}
+			}
+
+			Dictionary<string, List<Type>> index = BuildNameIndex(assembly);
+
+			lock (_sync)
+			{
+				_scopeNameIndexes[path] = new ScopeNameIndex { Assembly = assembly, Index = index };
+			}
+			return index;
+		}
+
+		/// <summary>
+		/// 进程内已加载程序集的类型简单名索引
+		/// </summary>
+		private static Dictionary<string, List<Type>> GetLoadedNameIndex(Assembly assembly)
+		{
+			string key = assembly.FullName ?? assembly.GetName().Name;
+			lock (_sync)
+			{
+				Dictionary<string, List<Type>> cached;
+				if (_loadedNameIndexes.TryGetValue(key, out cached)) return cached;
+			}
+
+			Dictionary<string, List<Type>> index = BuildNameIndex(assembly);
+
+			lock (_sync)
+			{
+				_loadedNameIndexes[key] = index;
+			}
+			return index;
+		}
+
+		/// <summary>
+		/// 建立「类型简单名 -> 类型列表」的索引，公开类型排在前面
+		/// </summary>
+		private static Dictionary<string, List<Type>> BuildNameIndex(Assembly assembly)
+		{
+			var index = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+
+			Type[] types;
+			try
+			{
+				types = assembly.GetTypes();
+			}
+			catch (ReflectionTypeLoadException ex)
+			{
+				types = ex.Types;
+			}
+			catch (Exception)
+			{
+				types = null;
+			}
+			if (types == null)
+			{
+				// 缺少依赖时 GetTypes 会整体失败，退回到只取导出类型
+				try
+				{
+					types = assembly.GetExportedTypes();
+				}
+				catch (Exception)
+				{
+					types = null;
+				}
+			}
+			if (types == null) return index;
+
+			// 公开类型优先
+			for (int pass = 0; pass < 2; pass++)
+			{
+				foreach (Type type in types)
+				{
+					if (type == null) continue;
+					bool isPublic = type.IsPublic || type.IsNestedPublic;
+					if ((pass == 0) != isPublic) continue;
+					// 泛型类型的名字带 `1 之类的后缀，不作为简单名
+					int tick = type.Name.IndexOf('`');
+					string name = tick > 0 ? type.Name.Substring(0, tick) : type.Name;
+					if (name.Length == 0) continue;
+
+					List<Type> list;
+					if (!index.TryGetValue(name, out list))
+					{
+						list = new List<Type>();
+						index[name] = list;
+					}
+					list.Add(type);
+				}
+			}
+			return index;
+		}
+
+		/// <summary>
+		/// 从简单名索引中挑选类型，优先选择模板 using 过的命名空间中的类型
+		/// </summary>
+		/// <param name="requireVisible">
+		/// 是否要求类型的命名空间在当前文档中可见（与 C# 的 using 规则一致）
+		/// </param>
+		/// <param name="allowNested">
+		/// 是否接受嵌套类型。嵌套类型（例如 Razor 的 SpecializedCollections+Empty+List&lt;T&gt;）
+		/// 很容易遮蔽同名的常规类型，默认不接受
+		/// </param>
+		private static Type SelectType(Dictionary<string, List<Type>> index, string simpleName,
+			ICollection<string> preferredNamespaces, bool requireVisible, bool allowNested)
+		{
+			if (index == null) return null;
+
+			List<Type> candidates;
+			if (!index.TryGetValue(simpleName, out candidates) || candidates.Count == 0) return null;
+
+			if (requireVisible)
+			{
+				List<Type> visible = new List<Type>();
+				foreach (Type type in candidates)
+				{
+					if (!IsNamespaceVisible(type, preferredNamespaces)) continue;
+					visible.Add(type);
+				}
+				if (visible.Count == 0) return null;
+				candidates = visible;
+			}
+
+			if (!allowNested)
+			{
+				List<Type> topLevel = new List<Type>();
+				foreach (Type type in candidates)
+				{
+					if (IsNestedType(type)) continue;
+					topLevel.Add(type);
+				}
+				if (topLevel.Count == 0) return null;
+				candidates = topLevel;
+			}
+
+			if (candidates.Count == 1) return candidates[0];
+
+			if (preferredNamespaces != null)
+			{
+				foreach (string ns in preferredNamespaces)
+				{
+					if (string.IsNullOrEmpty(ns)) continue;
+					foreach (Type type in candidates)
+					{
+						string typeNamespace = type.Namespace;
+						if (typeNamespace == null) continue;
+						if (string.Equals(typeNamespace, ns, StringComparison.Ordinal)
+							|| typeNamespace.StartsWith(ns + ".", StringComparison.Ordinal))
+						{
+							return type;
+						}
+					}
+				}
+			}
+			return candidates[0];
+		}
+
+		/// <summary>
+		/// 是否是嵌套类型（FullName 里带 '+'）
+		/// </summary>
+		private static bool IsNestedType(Type type)
+		{
+			string full = type?.FullName;
+			return full != null && full.IndexOf('+') >= 0;
+		}
+
+		/// <summary>
+		/// <para>类型的命名空间在当前文档中是否可见</para>
+		/// <para>与 C# 的规则一致：只有 using 过的命名空间中的类型才能用简单名访问</para>
+		/// </summary>
+		private static bool IsNamespaceVisible(Type type, ICollection<string> preferredNamespaces)
+		{
+			if (type == null) return false;
+			if (preferredNamespaces == null || preferredNamespaces.Count == 0) return true;
+			string ns = type.Namespace;
+			if (string.IsNullOrEmpty(ns)) return true;
+			foreach (string preferred in preferredNamespaces)
+			{
+				if (string.IsNullOrEmpty(preferred)) continue;
+				if (string.Equals(ns, preferred, StringComparison.Ordinal)) return true;
+				if (ns.StartsWith(preferred + ".", StringComparison.Ordinal)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 目录名（出错时返回空串）
+		/// </summary>
+		private static string GetDirectoryName(string path)
+		{
+			try
+			{
+				return Path.GetDirectoryName(path) ?? string.Empty;
+			}
+			catch (Exception)
+			{
+				return string.Empty;
+			}
+		}
+
+		/// <summary>
+		/// 项目范围内程序集路径的缓存
+		/// </summary>
+		private sealed class ScopePathCache
+		{
+			public DateTime Time { get; set; }
+			public List<string> Paths { get; set; }
+		}
+
+		/// <summary>
+		/// 类型简单名索引的缓存
+		/// </summary>
+		private sealed class ScopeNameIndex
+		{
+			/// <summary>索引对应的程序集（重新加载后索引要重建）</summary>
+			public Assembly Assembly { get; set; }
+
+			/// <summary>类型简单名 -> 类型列表</summary>
+			public Dictionary<string, List<Type>> Index { get; set; }
+		}
+
+		/// <summary>
+		/// 当前文档中可见的命名空间的缓存
+		/// </summary>
+		private sealed class NamespaceCache
+		{
+			/// <summary>计算时间</summary>
+			public DateTime Time { get; set; }
+
+			/// <summary>模板文件的修改时间（改动后要重新计算）</summary>
+			public DateTime WriteTime { get; set; }
+
+			/// <summary>可见的命名空间</summary>
+			public List<string> Namespaces { get; set; }
+		}
+
+		#endregion
+
 		#region 扫描
 
 		/// <summary>
@@ -503,7 +1367,9 @@ namespace AScriptToolkit.TemplateLanguage
 					needSource = true;
 				}
 				if (!_assemblyScanning
-					&& (_assemblyScanTime == DateTime.MinValue || (DateTime.Now - _assemblyScanTime).TotalSeconds >= AssemblyCacheSeconds))
+					&& (_assemblyScanTime == DateTime.MinValue
+						|| (DateTime.Now - _assemblyScanTime).TotalSeconds >= AssemblyCacheSeconds
+						|| IsAssemblyChanged()))
 				{
 					_assemblyScanning = true;
 					needAssembly = true;
@@ -735,22 +1601,35 @@ namespace AScriptToolkit.TemplateLanguage
 			var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
 			var typesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
 			var paths = new List<string>();
+			var outputs = new List<string>();
+
+			// 与单文件生成器共用同一套「项目范围」：当前项目的产物排在最前面
+			paths.AddRange(BuildScopeAssemblyPaths(documentPath));
 
 			foreach (string project in GetProjectScope(documentPath))
 			{
-				// 项目自己编译出来的程序集：其中的类型可以补全成员
-				paths.AddRange(ResolveProjectOutputs(project));
-				paths.AddRange(ResolveAssemblies(project));
-				paths.AddRange(ResolveFrameworkAssemblies(project));
+				try
+				{
+					// 项目自己编译出来的程序集：其中的类型可以补全成员
+					outputs.AddRange(ResolveProjectOutputs(project));
+				}
+				catch (Exception)
+				{
+					// 单个项目的引用解析失败不影响其它项目
+				}
 			}
-
-			// 登记候选程序集：从内存加载的程序集没有上下文，
-			// 运行时解析依赖时需要按简单名找到对应 dll（NuGet 的包各自在独立目录中）
-			AssemblyMemoryLoader.RegisterCandidates(paths);
 
 			foreach (string path in paths)
 			{
-				ScanAssembly(path, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+				try
+				{
+					ScanAssembly(path, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+				}
+				catch (Exception)
+				{
+					// 单个程序集加载失败（例如缺少依赖）不能影响其它程序集，
+					// 否则当前项目自己的类型也会一起丢失
+				}
 			}
 
 			lock (_sync)
@@ -760,7 +1639,42 @@ namespace AScriptToolkit.TemplateLanguage
 				_assemblyTypesByFullName = typesByFullName;
 				_assemblyTypesBySimpleName = typesBySimpleName;
 				_assemblyPaths = paths;
+				_assemblyOutputPaths = new List<string>(outputs);
+				_assemblySignature = ComputeAssemblySignature(_assemblyOutputPaths);
 			}
+		}
+
+		/// <summary>
+		/// 计算程序集文件的特征（路径 + 修改时间 + 大小）
+		/// </summary>
+		private static string ComputeAssemblySignature(List<string> paths)
+		{
+			if (paths == null || paths.Count == 0) return string.Empty;
+			var builder = new StringBuilder();
+			foreach (string path in paths)
+			{
+				builder.Append(path);
+				try
+				{
+					var info = new FileInfo(path);
+					builder.Append('|').Append(info.LastWriteTimeUtc.Ticks).Append('|').Append(info.Length);
+				}
+				catch (Exception)
+				{
+					builder.Append("|missing");
+				}
+				builder.Append(';');
+			}
+			return builder.ToString();
+		}
+
+		/// <summary>
+		/// 扫描过的程序集是否已经变化（项目重新编译过）
+		/// </summary>
+		/// <remarks>调用方需要持有 _sync 锁</remarks>
+		private static bool IsAssemblyChanged()
+		{
+			return !string.Equals(ComputeAssemblySignature(_assemblyOutputPaths), _assemblySignature, StringComparison.Ordinal);
 		}
 
 		/// <summary>
@@ -875,7 +1789,10 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			catch (Exception)
 			{
-				return;
+				// 缺少依赖时 GetExportedTypes 会整体失败，
+				// 退回到 GetTypes()，至少把还能加载的类型收集起来
+				exported = GetPartialTypes(assembly);
+				if (exported.Length == 0) return;
 			}
 
 			foreach (Type type in exported)
@@ -1075,6 +1992,25 @@ namespace AScriptToolkit.TemplateLanguage
 			if (assembly == null) return;
 
 			CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+		}
+
+		/// <summary>
+		/// 取得程序集中能成功加载的类型（部分加载失败时取已加载的部分）
+		/// </summary>
+		private static Type[] GetPartialTypes(Assembly assembly)
+		{
+			try
+			{
+				return assembly.GetTypes();
+			}
+			catch (ReflectionTypeLoadException ex)
+			{
+				return new List<Type>(ex.Types ?? new Type[0]).FindAll(t => t != null).ToArray();
+			}
+			catch (Exception)
+			{
+				return new Type[0];
+			}
 		}
 
 		/// <summary>
@@ -1354,11 +2290,108 @@ namespace AScriptToolkit.TemplateLanguage
 
 		#endregion
 
+		#region 目标框架兼容性
+
+		/// <summary>
+		/// <para>取程序集所在的目标框架目录名</para>
+		/// <para>例如 bin\Debug\net45\X.dll -> net45，packages\X\lib\netstandard2.0\X.dll -> netstandard2.0</para>
+		/// <para>不是目标框架目录时返回 null（传统的 .NET Framework 项目）</para>
+		/// </summary>
+		internal static string GetTargetFramework(string path)
+		{
+			string directory = null;
+			try
+			{
+				directory = Path.GetFileName(Path.GetDirectoryName(path));
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			if (string.IsNullOrEmpty(directory)) return null;
+			string name = directory.ToLowerInvariant();
+			if (!name.StartsWith("net", StringComparison.Ordinal)) return null;
+			return name;
+		}
+
+		/// <summary>
+		/// <para>该程序集能否在当前进程（.NET Framework）中加载</para>
+		/// <para>net5.0 以上、netcoreapp、netstandard2.1 以上都无法在 .NET Framework 中加载</para>
+		/// <para>关键点：同一个程序集标识（名称+版本）在进程内只能加载一份，</para>
+		/// <para>先加载了 net8.0 的那份之后，net45 的那份就再也加载不进来了，</para>
+		/// <para>因此这类程序集必须提前排除掉</para>
+		/// </summary>
+		internal static bool IsFrameworkCompatible(string path)
+		{
+			string tfm = GetTargetFramework(path);
+			if (string.IsNullOrEmpty(tfm)) return true;   // 传统的 .NET Framework 项目
+
+			if (tfm.StartsWith("netstandard", StringComparison.Ordinal))
+			{
+				// .NET Framework 4.7.2 只兼容到 netstandard2.0
+				return string.CompareOrdinal(tfm, "netstandard2.0") <= 0;
+			}
+			if (tfm.StartsWith("netcoreapp", StringComparison.Ordinal)) return false;
+
+			string version = tfm.Substring(3);
+			if (version.IndexOf('.') < 0)
+			{
+				// net45 / net472 / net48：.NET Framework
+				return true;
+			}
+			int major;
+			int dot = version.IndexOf('.');
+			if (!int.TryParse(version.Substring(0, dot), out major)) return true;
+			return major < 5;
+		}
+
+		/// <summary>
+		/// 程序集的兼容度评分：越高越适合当前进程
+		/// </summary>
+		internal static int GetFrameworkScore(string path)
+		{
+			string tfm = GetTargetFramework(path);
+			if (string.IsNullOrEmpty(tfm)) return 4;   // 传统的 .NET Framework 项目
+			if (tfm.StartsWith("netstandard", StringComparison.Ordinal))
+			{
+				return string.CompareOrdinal(tfm, "netstandard2.0") <= 0 ? 3 : 1;
+			}
+			if (tfm.StartsWith("netcoreapp", StringComparison.Ordinal)) return 0;
+
+			string version = tfm.Substring(3);
+			if (version.IndexOf('.') < 0) return 4;   // net45 / net472 / net48
+			int major;
+			int dot = version.IndexOf('.');
+			if (!int.TryParse(version.Substring(0, dot), out major)) return 4;
+			return major < 5 ? 4 : 0;
+		}
+
+		/// <summary>
+		/// 按兼容度对程序集路径排序（稳定的插入排序，兼容度高的在前）
+		/// </summary>
+		internal static List<string> SortByFramework(IEnumerable<string> paths)
+		{
+			var sorted = new List<string>();
+			if (paths == null) return sorted;
+			foreach (string path in paths)
+			{
+				int score = GetFrameworkScore(path);
+				int index = sorted.Count;
+				while (index > 0 && GetFrameworkScore(sorted[index - 1]) < score) index--;
+				sorted.Insert(index, path);
+			}
+			return sorted;
+		}
+
+		#endregion
+
 		#region 引用解析
 
 		/// <summary>
 		/// <para>解析项目自身编译出来的程序集</para>
-		/// <para>项目中的类型只有拿到编译结果才能反射出成员，因此在 bin 目录下查找</para>
+		/// <para>项目中的类型只有拿到编译结果才能反射出成员，因此在 bin、obj 目录下查找</para>
+		/// <para>排序：先按目标框架的兼容度（net45、netstandard2.0 优先），</para>
+		/// <para>再按修改时间（新的在前），这样当前正在编译的那份排在最前面</para>
 		/// </summary>
 		internal static IEnumerable<string> ResolveProjectOutputs(string projectFile)
 		{
@@ -1373,18 +2406,47 @@ namespace AScriptToolkit.TemplateLanguage
 				assemblyName = Path.GetFileNameWithoutExtension(projectFile);
 			}
 
-			string binDirectory = Path.Combine(directory, "bin");
-			if (!Directory.Exists(binDirectory)) yield break;
-
+			var candidates = new List<string>();
 			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			string binDirectory = Path.Combine(directory, "bin");
+			string objDirectory = Path.Combine(directory, "obj");
+
 			foreach (string config in new[] { "Debug", "Release" })
 			{
+				// obj\<配置>\[<目标框架>\]<程序集名>.dll
+				// 编译中间产物：单文件生成器是在编译过程中运行的，
+				// 这时 bin 下的可能还是上一次的版本，中间产物才是最新的
+				string objConfigDirectory = Path.Combine(objDirectory, config);
+				if (Directory.Exists(objConfigDirectory))
+				{
+					string objDirect = Path.Combine(objConfigDirectory, assemblyName + ".dll");
+					if (File.Exists(objDirect) && seen.Add(objDirect)) candidates.Add(objDirect);
+
+					string[] objTargets;
+					try
+					{
+						objTargets = Directory.GetDirectories(objConfigDirectory);
+					}
+					catch (Exception)
+					{
+						objTargets = new string[0];
+					}
+					foreach (string target in objTargets)
+					{
+						string candidate = Path.Combine(target, assemblyName + ".dll");
+						if (!File.Exists(candidate)) continue;
+						// net5.0 以上的产物虽然无法在 .NET Framework 中加载，
+						// 但仍然是当前项目自己的类型，排在兼容产物的后面
+						if (seen.Add(candidate)) candidates.Add(candidate);
+					}
+				}
+
 				string configDirectory = Path.Combine(binDirectory, config);
 				if (!Directory.Exists(configDirectory)) continue;
 
 				// bin\<配置>\<程序集名>.dll
 				string direct = Path.Combine(configDirectory, assemblyName + ".dll");
-				if (File.Exists(direct) && seen.Add(direct)) yield return direct;
+				if (File.Exists(direct) && seen.Add(direct)) candidates.Add(direct);
 
 				// bin\<配置>\<目标框架>\<程序集名>.dll
 				string[] targets;
@@ -1399,8 +2461,60 @@ namespace AScriptToolkit.TemplateLanguage
 				foreach (string target in targets)
 				{
 					string candidate = Path.Combine(target, assemblyName + ".dll");
-					if (File.Exists(candidate) && seen.Add(candidate)) yield return candidate;
+					if (!File.Exists(candidate)) continue;
+					// net5.0 以上的产物无法在 .NET Framework 中加载，
+					// 但它们仍然是当前项目自己的类型（用元数据合成），
+					// 排在兼容产物的后面
+					if (seen.Add(candidate)) candidates.Add(candidate);
 				}
+			}
+
+			foreach (string candidate in SortByFrameworkAndTime(candidates))
+			{
+				yield return candidate;
+			}
+		}
+
+		/// <summary>
+		/// <para>按「目标框架兼容度、修改时间」排序</para>
+		/// <para>兼容度高的排前面（net45 优先于 netstandard2.0），</para>
+		/// <para>兼容度相同时修改时间新的排前面（当前正在编译的那份）</para>
+		/// </summary>
+		private static List<string> SortByFrameworkAndTime(IEnumerable<string> paths)
+		{
+			var result = new List<string>();
+			if (paths == null) return result;
+
+			foreach (string path in paths)
+			{
+				int score = GetFrameworkScore(path);
+				DateTime time = GetFileWriteTime(path);
+				int index = result.Count;
+				while (index > 0)
+				{
+					string previous = result[index - 1];
+					int previousScore = GetFrameworkScore(previous);
+					if (previousScore > score) break;
+					if (previousScore == score && GetFileWriteTime(previous) >= time) break;
+					index--;
+				}
+				result.Insert(index, path);
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 文件的修改时间（取不到时返回最小值）
+		/// </summary>
+		private static DateTime GetFileWriteTime(string path)
+		{
+			try
+			{
+				return File.GetLastWriteTimeUtc(path);
+			}
+			catch (Exception)
+			{
+				return DateTime.MinValue;
 			}
 		}
 
@@ -1444,7 +2558,10 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				if (string.IsNullOrEmpty(hint)) continue;
 				string path = CombinePath(directory, hint);
-				if (path != null && File.Exists(path)) yield return path;
+				if (path == null || !File.Exists(path)) continue;
+				// 排除无法在当前进程加载的目标框架
+				if (!IsFrameworkCompatible(path)) continue;
+				yield return path;
 			}
 
 			// NuGet 包
@@ -1528,12 +2645,15 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						string full = CombinePath(folder, Path.Combine(libraryPath, relative.Replace('/', Path.DirectorySeparatorChar)));
 						if (full == null || !File.Exists(full)) continue;
+						// 排除 net5.0 以上的程序集：无法在 .NET Framework 中加载，
+						// 而且会占用程序集标识，导致兼容的那份再也加载不进来
+						if (!IsFrameworkCompatible(full)) continue;
 						if (!result.Contains(full)) result.Add(full);
 						break;
 					}
 				}
 			}
-			return result;
+			return SortByFramework(result);
 		}
 
 		/// <summary>
@@ -1549,6 +2669,8 @@ namespace AScriptToolkit.TemplateLanguage
 				foreach (string path in entries.Keys)
 				{
 					if (!path.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) continue;
+					// 跳过无法在当前进程加载的目标框架
+					if (!IsFrameworkCompatible(path.Replace('/', Path.DirectorySeparatorChar))) continue;
 					if (best == null) best = path;
 					// 优先 net4x / netstandard 之类的通用程序集
 					if (path.IndexOf("net4", StringComparison.OrdinalIgnoreCase) >= 0

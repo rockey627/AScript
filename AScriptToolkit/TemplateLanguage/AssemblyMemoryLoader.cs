@@ -20,11 +20,22 @@ namespace AScriptToolkit.TemplateLanguage
 		private static readonly object _sync = new object();
 
 		/// <summary>程序集路径 -> 已加载的程序集（加载失败时为 null）</summary>
-		private static readonly Dictionary<string, Assembly> _assemblies =
-			new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
+		private static readonly Dictionary<string, CacheEntry> _assemblies =
+			new Dictionary<string, CacheEntry>(StringComparer.OrdinalIgnoreCase);
 
 		/// <summary>依赖探测目录（已加载程序集所在目录），解析依赖时按顺序查找</summary>
 		private static readonly List<string> _probeDirectories = new List<string>();
+
+		/// <summary>
+		/// 程序集标识 -> 当前有效的程序集
+		/// </summary>
+		/// <remarks>
+		/// 项目重新编译后，同一个标识会加载出新的实例。
+		/// 这里记录每个标识当前有效的实例，保证「同一个程序集」在进程里始终是同一份，
+		/// 智能提示与单文件生成器拿到的类型才是同一个。
+		/// </remarks>
+		private static readonly Dictionary<string, Assembly> _assembliesByIdentity =
+			new Dictionary<string, Assembly>(StringComparer.Ordinal);
 
 		/// <summary>候选程序集：简单名 -> 程序集路径列表</summary>
 		/// <remarks>
@@ -47,6 +58,11 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			if (string.IsNullOrEmpty(path)) return null;
 
+			// 目标框架与当前进程（.NET Framework）不兼容的程序集不能加载：
+			// 它们的类型在 .NET Framework 里根本无法解析，
+			// 加载了也只会让程序集标识被无效的副本占用
+			if (!TemplateProjectInfo.IsFrameworkCompatible(path)) return null;
+
 			string fullPath;
 			try
 			{
@@ -57,17 +73,42 @@ namespace AScriptToolkit.TemplateLanguage
 				fullPath = path;
 			}
 
-			lock (_sync)
+			// 记录文件的修改时间与大小：项目重新编译之后要能拿到新的程序集
+			DateTime writeTime = DateTime.MinValue;
+			long length = 0;
+			try
 			{
-				Assembly cached;
-				if (_assemblies.TryGetValue(fullPath, out cached)) return cached;
+				var info = new FileInfo(fullPath);
+				writeTime = info.LastWriteTimeUtc;
+				length = info.Length;
+			}
+			catch (Exception)
+			{
+				// 文件不存在或不可读
 			}
 
-			Assembly assembly = LoadCore(fullPath);
+			bool changed = false;
+			lock (_sync)
+			{
+				CacheEntry cached;
+				if (_assemblies.TryGetValue(fullPath, out cached))
+				{
+					if (cached.WriteTime == writeTime && cached.Length == length) return cached.Assembly;
+					// 文件已经更新（重新编译），需要重新加载
+					changed = true;
+				}
+			}
+
+			Assembly assembly = LoadCore(fullPath, changed);
 
 			lock (_sync)
 			{
-				_assemblies[fullPath] = assembly;
+				_assemblies[fullPath] = new CacheEntry
+				{
+					Assembly = assembly,
+					WriteTime = writeTime,
+					Length = length,
+				};
 			}
 			return assembly;
 		}
@@ -75,7 +116,11 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 读取文件内容并从内存中加载程序集
 		/// </summary>
-		private static Assembly LoadCore(string fullPath)
+		/// <param name="fullPath">程序集文件的完整路径</param>
+		/// <param name="reload">
+		/// 文件是否已经更新。更新后必须重新加载，否则拿到的还是上一次编译的旧程序集
+	/// </param>
+		private static Assembly LoadCore(string fullPath, bool reload)
 		{
 			// 先取程序集标识（只短暂打开文件，随即关闭），用于复用进程里已有的同标识程序集
 			AssemblyName name = null;
@@ -90,8 +135,17 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// 进程里已经有同标识的程序集时直接复用，
 			// 避免同一程序集被加载成多份（不同实例的类型无法互相赋值）
-			if (name != null)
+			// 但文件更新后必须重新加载，此时不复用旧实例
+			if (name != null && !reload)
 			{
+				lock (_sync)
+				{
+					Assembly current;
+					if (_assembliesByIdentity.TryGetValue(name.FullName, out current) && current != null)
+					{
+						return current;
+					}
+				}
 				foreach (Assembly loaded in AppDomain.CurrentDomain.GetAssemblies())
 				{
 					try
@@ -123,6 +177,14 @@ namespace AScriptToolkit.TemplateLanguage
 				Assembly assembly = Assembly.Load(bytes);
 				AddProbeDirectory(Path.GetDirectoryName(fullPath));
 				EnsureResolver();
+				// 记录该标识当前有效的实例：重新编译后拿到的是新实例
+				if (name != null)
+				{
+					lock (_sync)
+					{
+						_assembliesByIdentity[name.FullName] = assembly;
+					}
+				}
 				return assembly;
 			}
 			catch (Exception)
@@ -302,6 +364,21 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				_probeDirectories.Add(directory);
 			}
+		}
+
+		/// <summary>
+		/// 已加载程序集的缓存项
+		/// </summary>
+		private sealed class CacheEntry
+		{
+			/// <summary>已加载的程序集（加载失败时为 null）</summary>
+			public Assembly Assembly { get; set; }
+
+			/// <summary>加载时的文件修改时间</summary>
+			public DateTime WriteTime { get; set; }
+
+			/// <summary>加载时的文件大小</summary>
+			public long Length { get; set; }
 		}
 	}
 }

@@ -38,6 +38,8 @@ namespace AScriptToolkit
 					// 从wszInputFilePath文件所在项目及其引用程序集检索typeName类型
 					return A3TypeResolver.Resolve(typeName, wszInputFilePath, usings);
 				};
+				// @context 只写了类型没有默认值时，先按类型补一个默认实例
+				A3ContextDefaults.Apply(template.Context, bstrInputFileContents, wszInputFilePath, usings);
 				result = template.Render(null);
 			}
 			catch (Exception ex)

@@ -18,10 +18,16 @@ namespace AScriptToolkit.Editor
 	[ContentType(AScriptContentTypes.Template)]
 	internal sealed class AScriptQuickInfoSourceProvider : IAsyncQuickInfoSourceProvider
 	{
+		/// <summary>
+		/// 文档工厂服务，用于取得当前文档的路径
+		/// </summary>
+		[Import]
+		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
+
 		public IAsyncQuickInfoSource TryCreateQuickInfoSource(ITextBuffer buffer)
 		{
 			if (buffer == null) return null;
-			return new AScriptQuickInfoSource(buffer);
+			return new AScriptQuickInfoSource(buffer, this.TextDocumentFactoryService);
 		}
 	}
 
@@ -34,10 +40,16 @@ namespace AScriptToolkit.Editor
 	[ContentType(AScriptContentTypes.Script)]
 	internal sealed class AScriptScriptQuickInfoSourceProvider : IAsyncQuickInfoSourceProvider
 	{
+		/// <summary>
+		/// 文档工厂服务，用于取得当前文档的路径
+		/// </summary>
+		[Import]
+		internal ITextDocumentFactoryService TextDocumentFactoryService { get; set; }
+
 		public IAsyncQuickInfoSource TryCreateQuickInfoSource(ITextBuffer buffer)
 		{
 			if (buffer == null) return null;
-			return new AScriptQuickInfoSource(buffer);
+			return new AScriptQuickInfoSource(buffer, this.TextDocumentFactoryService);
 		}
 	}
 
@@ -48,10 +60,12 @@ namespace AScriptToolkit.Editor
 	internal sealed class AScriptQuickInfoSource : IAsyncQuickInfoSource
 	{
 		private readonly ITextBuffer _buffer;
+		private readonly ITextDocumentFactoryService _documentFactoryService;
 
-		public AScriptQuickInfoSource(ITextBuffer buffer)
+		public AScriptQuickInfoSource(ITextBuffer buffer, ITextDocumentFactoryService documentFactoryService)
 		{
 			this._buffer = buffer;
+			this._documentFactoryService = documentFactoryService;
 		}
 
 		public void Dispose()
@@ -70,6 +84,9 @@ namespace AScriptToolkit.Editor
 			ITextSnapshot snapshot = snapshotPoint.Snapshot;
 			string text = snapshot.GetText();
 
+			// 先确定当前文档所属的项目：悬停提示与单文件生成器据此检索同一个项目中的类型
+			UpdateProjectInfo();
+
 			var document = AScriptDocumentParser.Parse(this._buffer, text);
 			if (document == null) return Task.FromResult<QuickInfoItem>(null);
 			var hover = TemplateHover.GetHover(document, snapshotPoint.Position);
@@ -86,6 +103,28 @@ namespace AScriptToolkit.Editor
 			ITrackingSpan span = snapshot.CreateTrackingSpan(start, length, SpanTrackingMode.EdgeInclusive);
 			object content = new ContainerElement(ContainerElementStyle.Wrapped, ClassifiedTextElement.CreatePlainText(hover.Description));
 			return Task.FromResult(new QuickInfoItem(span, content));
+		}
+
+		/// <summary>
+		/// <para>根据当前文档的路径确定所属项目</para>
+		/// <para>悬停提示检索类型时与单文件生成器使用同一个项目范围</para>
+		/// </summary>
+		private void UpdateProjectInfo()
+		{
+			try
+			{
+				if (this._documentFactoryService == null || this._buffer == null) return;
+				ITextDocument document;
+				if (!this._documentFactoryService.TryGetTextDocument(this._buffer, out document)) return;
+				if (document == null) return;
+				string path = document.FilePath;
+				if (string.IsNullOrEmpty(path)) return;
+				TemplateProjectInfo.SetDocumentPath(path);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取当前项目信息失败：" + ex.Message);
+			}
 		}
 	}
 }
