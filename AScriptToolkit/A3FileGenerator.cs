@@ -24,10 +24,10 @@ namespace AScriptToolkit
 		public int Generate(string wszInputFilePath, string bstrInputFileContents, string wszDefaultNamespace, IntPtr[] rgbOutputFileContents, out uint pcbOutput, IVsGeneratorProgress pGenerateProgress)
 		{
 			string result;
+			var parameters = new Dictionary<string, object>();
 			try
 			{
 				var usings = new HashSet<string>();
-				var parameters = new Dictionary<string, object>();
 				var template = new Template(bstrInputFileContents);
 				template.Options.BaseDirectory = Path.GetDirectoryName(wszInputFilePath);
 				template.Context.AddTokenHandler("using", new GenerateUsingTokenHandler(usings));
@@ -35,22 +35,18 @@ namespace AScriptToolkit
 				template.Context.AddTokenHandler("parameter", new GenerateParameterTokenHandler(parameters));
 				template.Context.GetTypeFunc = typeName =>
 				{
-					if (typeName.Contains("."))
-					{
-						return Type.GetType(typeName);
-					}
-					// 从wszInputFilePath文件所在项目检索类型
-					return null;
+					// 从wszInputFilePath文件所在项目及其引用程序集检索typeName类型
+					return A3TypeResolver.Resolve(typeName, wszInputFilePath, usings);
 				};
 				result = template.Render(null);
-				if (parameters.TryGetValue("extension", out var extObj))
-				{
-					_extension = ((string)extObj)?.Trim().Trim('"', '\'');
-				}
 			}
 			catch (Exception ex)
 			{
 				result = ex.ToString();
+			}
+			if (parameters.TryGetValue("extension", out var extObj))
+			{
+				_extension = ((string)extObj)?.Trim().Trim('"', '\'');
 			}
 			var codeBuffer = Encoding.UTF8.GetBytes(result);
 			rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(codeBuffer.Length);

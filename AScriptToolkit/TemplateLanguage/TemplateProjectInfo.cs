@@ -589,7 +589,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 找到当前项目的所有项目文件（当前项目 + 它引用的项目）
 		/// </summary>
-		private static List<string> GetProjectScope(string documentPath)
+		internal static List<string> GetProjectScope(string documentPath)
 		{
 			string directory;
 			try
@@ -745,6 +745,11 @@ namespace AScriptToolkit.TemplateLanguage
 					ScanAssembly(output, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
 				}
 				foreach (string assembly in ResolveAssemblies(project))
+				{
+					paths.Add(assembly);
+					ScanAssembly(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
+				}
+				foreach (string assembly in ResolveFrameworkAssemblies(project))
 				{
 					paths.Add(assembly);
 					ScanAssembly(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
@@ -1331,7 +1336,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>解析项目自身编译出来的程序集</para>
 		/// <para>项目中的类型只有拿到编译结果才能反射出成员，因此在 bin 目录下查找</para>
 		/// </summary>
-		private static IEnumerable<string> ResolveProjectOutputs(string projectFile)
+		internal static IEnumerable<string> ResolveProjectOutputs(string projectFile)
 		{
 			XDocument document = LoadProject(projectFile);
 			if (document == null) yield break;
@@ -1392,9 +1397,9 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 解析项目引用的程序集
+		/// 解析项目引用的程序集（不含目标框架的引用程序集）
 		/// </summary>
-		private static IEnumerable<string> ResolveAssemblies(string projectFile)
+		internal static IEnumerable<string> ResolveAssemblies(string projectFile)
 		{
 			XDocument document = LoadProject(projectFile);
 			if (document == null) yield break;
@@ -1420,9 +1425,6 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// NuGet 包
 			foreach (string path in ResolveNuGetAssemblies(directory)) yield return path;
-
-			// 目标框架的引用程序集
-			foreach (string path in ResolveFrameworkAssemblies(document)) yield return path;
 		}
 
 		/// <summary>
@@ -1539,8 +1541,11 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 目标框架（.NET Framework）的引用程序集目录
 		/// </summary>
-		private static IEnumerable<string> ResolveFrameworkAssemblies(XDocument document)
+		internal static IEnumerable<string> ResolveFrameworkAssemblies(string projectFile)
 		{
+			XDocument document = LoadProject(projectFile);
+			if (document == null) yield break;
+
 			string version = null;
 			foreach (XElement element in document.Descendants())
 			{
