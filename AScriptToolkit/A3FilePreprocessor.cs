@@ -43,7 +43,7 @@ namespace AScriptToolkit
 			writer.WriteLine("// </auto-generated>");
 			writer.WriteLine("// ----------------------------------------------------");
 			generator.Generate(writer);
-			var codeBuffer = Encoding.UTF8.GetBytes( writer.ToString());
+			var codeBuffer = Encoding.UTF8.GetBytes(writer.ToString());
 			rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(codeBuffer.Length);
 			Marshal.Copy(codeBuffer, 0, rgbOutputFileContents[0], codeBuffer.Length);
 			pcbOutput = (uint)codeBuffer.Length;
