@@ -247,7 +247,7 @@ namespace AScript
 				OutputVar = _options?.OutputVar ?? DefaultOptions.OutputVar,
 				OutputMethod = Method_Output_Write,
 				IncludeMethod = _options?.IncludeMethod ?? DefaultOptions.IncludeMethod,
-				BaseDirectory = _template is FileInfo fi ? fi.DirectoryName : null,
+				BaseDirectory = _template is FileInfo fi ? fi.DirectoryName : (_options?.BaseDirectory ?? DefaultOptions.BaseDirectory),
 			};
 			script.Options.Standalone = standalone;
 			// 兼容模板中的异步调用
@@ -464,7 +464,7 @@ namespace AScript
 				OutputMethod = Method_Output_Write,
 				OutputMethodAsync = Method_Output_WriteAsync,
 				IncludeMethod = _options?.IncludeMethod ?? DefaultOptions.IncludeMethod,
-				BaseDirectory = _template is FileInfo fi ? fi.DirectoryName : null,
+				BaseDirectory = _template is FileInfo fi ? fi.DirectoryName : (_options?.BaseDirectory ?? DefaultOptions.BaseDirectory),
 			};
 			script.Context.SetVar(_options?.OutputVar ?? DefaultOptions.OutputVar, output);
 			script.Context.SetVar(_options?.ModelVar ?? DefaultOptions.ModelVar, model);

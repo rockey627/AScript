@@ -32,6 +32,10 @@ namespace AScript
 		/// 动态计算模板版本号，参数为<c>(template, cacheKey)</c>
 		/// </summary>
 		public Func<object, string, string> CacheVersion { get; set; }
+		/// <summary>
+		/// 目录
+		/// </summary>
+		public string BaseDirectory { get; set; }
 
 		public TemplateOptions() { }
 	}
