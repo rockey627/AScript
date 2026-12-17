@@ -929,6 +929,38 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// 项目直接引用的项目（ProjectReference）
+		/// </summary>
+		internal static List<string> GetDirectProjectReferences(string projectFile)
+		{
+			var result = new List<string>();
+			XDocument document = LoadProject(projectFile);
+			if (document == null) return result;
+			string directory = Path.GetDirectoryName(projectFile);
+			if (string.IsNullOrEmpty(directory)) return result;
+
+			foreach (XElement element in document.Descendants())
+			{
+				if (element.Name.LocalName != "ProjectReference") continue;
+				string include = GetAttribute(element, "Include");
+				if (string.IsNullOrEmpty(include) || include.Contains("$(")) continue;
+				string path;
+				try
+				{
+					path = Path.GetFullPath(Path.Combine(directory, include.Replace('\\', Path.DirectorySeparatorChar)));
+				}
+				catch (Exception)
+				{
+					continue;
+				}
+				if (!path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)) continue;
+				if (!File.Exists(path)) continue;
+				if (!result.Contains(path)) result.Add(path);
+			}
+			return result;
+		}
+
+		/// <summary>
 		/// 收集项目本身以及它通过 ProjectReference 引用的项目
 		/// </summary>
 		private static void ExpandProject(string projectFile, List<string> result, HashSet<string> visited)

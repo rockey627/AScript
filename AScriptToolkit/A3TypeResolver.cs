@@ -123,7 +123,12 @@ namespace AScriptToolkit
 		}
 
 		/// <summary>
-		/// 获取「所在项目 + 它引用的项目 + 它们引用的程序集」的程序集路径
+		/// <para>获取「所在项目 + 它引用的项目 + 它们引用的程序集」的程序集路径</para>
+		/// <para>顺序（严格按优先级，前面的优先级更高）：</para>
+		/// <para>1、模板所在项目自身的编译产物；</para>
+		/// <para>2、它引用的其他项目（解决方案内）的编译产物；</para>
+		/// <para>3、模板所在项目直接引用的程序集；</para>
+		/// <para>4、被引用项目引用的程序集。</para>
 		/// </summary>
 		private static List<string> GetScopeAssemblyPaths(string filePath)
 		{
@@ -140,29 +145,31 @@ namespace AScriptToolkit
 			List<string> projects = GetProjectScope(filePath);
 			if (projects.Count == 0) return new List<string>();
 
+			// 模板所在目录下的项目是「当前项目」，其余都是被当前项目引用的项目
+			string currentDirectory = GetDirectory(projects[0]);
+			var currentProjects = new List<string>();
+			foreach (string project in projects)
+			{
+				if (string.Equals(GetDirectory(project), currentDirectory, StringComparison.OrdinalIgnoreCase))
+				{
+					currentProjects.Add(project);
+				}
+			}
+
+			// 被引用的项目：直接引用的排在前面，再往下一层（间接引用）
+			List<string> referencedProjects = GetReferencedProjects(currentProjects);
+
 			var paths = new List<string>();
 			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-			// 项目自身编译出来的程序集（其中的类型才是最新的）
-			foreach (string project in projects)
-			{
-				foreach (string output in TemplateProjectInfo.ResolveProjectOutputs(project))
-				{
-					if (seen.Add(output)) paths.Add(output);
-				}
-			}
-			
-			// 项目引用的程序集
-			foreach (string project in projects)
-			{
-				foreach (string reference in TemplateProjectInfo.ResolveAssemblies(project))
-				{
-					if (seen.Add(reference)) paths.Add(reference);
-				}
-			}
-
-			// 同一个程序集可能有多个目标框架的输出，只保留与当前运行时兼容的那一个优先使用
-			paths = SortByFramework(paths);
+			// 1、当前项目自身的编译产物（其中的类型才是最新的）
+			AppendPaths(paths, seen, GetOutputs(currentProjects));
+			// 2、当前项目引用的其他项目的编译产物
+			AppendPaths(paths, seen, GetOutputs(referencedProjects));
+			// 3、当前项目直接引用的程序集
+			AppendPaths(paths, seen, GetReferences(currentProjects));
+			// 4、被引用项目引用的程序集
+			AppendPaths(paths, seen, GetReferences(referencedProjects));
 
 			// 登记候选程序集，便于从内存加载的程序集解析依赖
 			AssemblyMemoryLoader.RegisterCandidates(paths);
@@ -172,6 +179,90 @@ namespace AScriptToolkit
 				_scopes[filePath] = new ScopeCache { Time = DateTime.Now, Paths = paths };
 			}
 			return paths;
+		}
+
+		/// <summary>
+		/// <para>按引用深度收集被引用的项目</para>
+		/// <para>直接引用的项目排在前面，间接引用的排在其后</para>
+		/// </summary>
+		private static List<string> GetReferencedProjects(List<string> currentProjects)
+		{
+			var result = new List<string>();
+			var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var level = new List<string>(currentProjects);
+			while (level.Count > 0)
+			{
+				var next = new List<string>();
+				foreach (string project in level)
+				{
+					foreach (string reference in TemplateProjectInfo.GetDirectProjectReferences(project))
+					{
+						if (!visited.Add(reference)) continue;
+						result.Add(reference);
+						next.Add(reference);
+					}
+				}
+				level = next;
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 项目自身编译出来的程序集
+		/// </summary>
+		private static List<string> GetOutputs(List<string> projects)
+		{
+			var result = new List<string>();
+			foreach (string project in projects)
+			{
+				foreach (string output in TemplateProjectInfo.ResolveProjectOutputs(project))
+				{
+					result.Add(output);
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 项目引用的程序集（不含目标框架的引用程序集）
+		/// </summary>
+		private static List<string> GetReferences(List<string> projects)
+		{
+			var result = new List<string>();
+			foreach (string project in projects)
+			{
+				foreach (string reference in TemplateProjectInfo.ResolveAssemblies(project))
+				{
+					result.Add(reference);
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 追加一批程序集路径，同一批内部按目标框架兼容度排序
+		/// </summary>
+		private static void AppendPaths(List<string> paths, HashSet<string> seen, List<string> tier)
+		{
+			foreach (string path in SortByFramework(tier))
+			{
+				if (seen.Add(path)) paths.Add(path);
+			}
+		}
+
+		/// <summary>
+		/// 目录名（出错时返回空串）
+		/// </summary>
+		private static string GetDirectory(string path)
+		{
+			try
+			{
+				return Path.GetDirectoryName(path) ?? string.Empty;
+			}
+			catch (Exception)
+			{
+				return string.Empty;
+			}
 		}
 
 		/// <summary>
