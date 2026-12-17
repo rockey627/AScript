@@ -1,4 +1,5 @@
-﻿using AScript.Syntaxs;
+﻿using AScript.Nodes;
+using AScript.Syntaxs;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -17,7 +18,6 @@ namespace AScript.Generation.TokenHandlers
 		public void Build(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
 		{
 			// context orders List<Order> [=] [defaultValue];
-			// 类型与默认值之间使用空格分隔，默认值为类型之后的全部内容（不允许换行）
 			var variableToken = e.TokenReader.Read();
 			if (!variableToken.HasValue) return;
 			if (variableToken.Value.Type != ETokenType.Word || variableToken.Value.Line != e.CurrentToken.Line)
@@ -25,22 +25,34 @@ namespace AScript.Generation.TokenHandlers
 				e.TokenReader.Push(variableToken.Value);
 				return;
 			}
+			e.IsHandled = true;
 			// 读取类型
 			string type = ReadType(analyzer, e, out var end);
+			// 读取默认值
+			if (_ContextVariables == null)
+			{
+				analyzer.TrySkipNextToken(e.TokenReader, "=");
+				var options = (e.Options.CompileMode ?? ECompileMode.None) == ECompileMode.None && !(e.Options.CreateFullTreeNode ?? false) && !(e.Options.CreateFullStatement ?? false) ? 
+					e.Options : new BuildOptions(e.Options) { CompileMode = ECompileMode.None, CreateFullStatement = false, CreateFullTreeNode = false };
+				var node = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, options, e.TokenReader, e.Control, e.Ignore);
+				if (node != null && !e.Ignore)
+				{
+					var v = e.ScriptContext.GetVar(variableToken.Value.Value);
+					if (v == null)
+					{
+						var obj = node.Eval(e.ScriptContext, options, e.Control, out var t);
+						e.ScriptContext.SetVar(variableToken.Value.Value, obj, t);
+					}
+				}
+				return;
+			}
+			// 读取默认值
 			string defaultValue = null;
 			if (!end) defaultValue = ReadValue(analyzer, e);
 			//
-			e.IsHandled = true;
 			if (!e.Ignore)
 			{
-				if (_ContextVariables != null)
-				{
-					_ContextVariables[variableToken.Value.Value] = new GenerateVariable(type, defaultValue);
-				}
-				else
-				{
-
-				}
+				_ContextVariables[variableToken.Value.Value] = new GenerateVariable(type, defaultValue);
 			}
 		}
 
