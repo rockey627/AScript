@@ -1,6 +1,10 @@
-﻿using System;
-using AScript.Generation;
+﻿using AScript.Generation;
+using AScript.Generation.TokenHandlers;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 
 namespace AScript.Test.MSTests.Generation
 {
@@ -207,6 +211,26 @@ namespace Test
 			StringAssert.Contains(code, "private int count = 0;");
 			// 类型中包含泛型参数时，空格不会提前结束类型
 			StringAssert.Contains(code, "private Dictionary<string, int> map = null;");
+		}
+
+		[TestMethod]
+		public void Test04()
+		{
+			var parameters = new Dictionary<string, object>();
+			var template = new Template(File.ReadAllText("./Generation/test.a3"));
+			//template.Context.AddTokenHandler("using", new GenerateUsingTokenHandler(null));
+			template.Context.AddTokenHandler("context", new GenerateContextTokenHandler(null));
+			template.Context.AddTokenHandler("parameter", new GenerateParameterTokenHandler(parameters));
+			template.Context.GetTypeFunc = typeName =>
+			{
+				//var type = Type.GetType(typeName);
+				var type = typeof(TemplateTest).Assembly.GetTypes().FirstOrDefault(a => a.Name == typeName);
+				return type;
+			};
+			var result = template.Render(null);
+			Assert.IsTrue(parameters.TryGetValue("extension", out var extObj));
+			Assert.AreEqual(".html", extObj);
+			Assert.AreEqual(File.ReadAllText("./Generation/test.html"), result);
 		}
 	}
 }

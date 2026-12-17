@@ -35,6 +35,12 @@
     <None Update="DefaultLexicalAnalyzerTest_Test12.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Update="Generation\test.a3">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="Generation\test.html">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Go\modules\Person.go">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

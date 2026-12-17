@@ -35,6 +35,8 @@ namespace AScript
 		/// </summary>
 		public ScriptContext Parent { get; set; }
 
+		public Func<string, Type> GetTypeFunc { get; set; }
+
 		///// <summary>
 		///// 表达式中的临时变量
 		///// </summary>
@@ -1319,7 +1321,18 @@ namespace AScript
 				context = context.Parent;
 			} while (context != null);
 			// 
-			return EvalTypeFromLangs(name);
+			var typeFromLang = EvalTypeFromLangs(name);
+			if (typeFromLang != null) return typeFromLang;
+			// 
+			context = this;
+			do
+			{
+				var type = context.GetTypeFunc?.Invoke(name);
+				if (type != null) return type;
+				context = context.Parent;
+			} while (context != null);
+			// 
+			return null;
 		}
 
 		private Type EvalTypeFromLangs(string name)
