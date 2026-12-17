@@ -77,9 +77,10 @@ namespace AScriptToolkit.TemplateLanguage
 			List<string> visibleNamespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
 
 			// 限定符（例如 System.Text. 中的 System.Text）
+			string expression;
 			string chain;
 			int dot;
-			bool qualified = TryFindQualifierChain(text, wordStart, effectiveCaret, region.ContentStart, out chain, out dot);
+			bool qualified = TryFindQualifier(text, wordStart, effectiveCaret, region.ContentStart, out expression, out chain, out dot);
 
 			// 点号前面是什么，决定了点号之后能补全什么
 			if (dot >= 0)
@@ -106,7 +107,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (qualified)
 			{
 				List<TemplateCompletionEntry> members;
-				if (TryGetQualifiedItems(document, region, caret, chain, visibleNamespaces, out members))
+				if (TryGetQualifiedItems(document, region, caret, expression, visibleNamespaces, out members))
 				{
 					// 点号正好在光标位置时，成员名插入到点号之后，不替换点号之前的名称
 					int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
@@ -355,6 +356,8 @@ namespace AScriptToolkit.TemplateLanguage
 				return IsStringLiteralEnd(text, i, limit) ? DotContext.String : DotContext.Invalid;
 			}
 			if (char.IsDigit(c)) return DotContext.Invalid;
+			// 方法调用或下标的结果：orders.ToList(). 、orders[0].
+			if (c == ')' || c == ']') return DotContext.Identifier;
 			if (c == '_' || char.IsLetter(c)) return DotContext.Identifier;
 			return DotContext.Invalid;
 		}
@@ -789,54 +792,113 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>有限定符时的补全：命名空间、类型或变量的成员</para>
 		/// <para>命名空间 → 子命名空间 + 命名空间中的类型；类型 → 静态属性、静态方法、内部类型；</para>
-		/// <para>变量 → 实例属性、实例方法 + 已 using 命名空间中的扩展方法</para>
+		/// <para>变量 → 实例属性、实例方法 + 已 using 命名空间中的扩展方法；</para>
+		/// <para>方法链（orders.OrderByDescending(...).ToList()）→ 链结果的成员</para>
 		/// </summary>
 		/// <returns>限定符是否被识别（识别后即使没有成员也不再退回通用补全）</returns>
 		private static bool TryGetQualifiedItems(TemplateDocument document, TemplateRegion region, int caret,
-			string chain, List<string> visibleNamespaces, out List<TemplateCompletionEntry> items)
+			string expression, List<string> visibleNamespaces, out List<TemplateCompletionEntry> items)
 		{
 			items = new List<TemplateCompletionEntry>();
-			if (string.IsNullOrEmpty(chain)) return false;
+			if (string.IsNullOrEmpty(expression)) return false;
 
-			if (string.Equals(chain, "output", StringComparison.OrdinalIgnoreCase))
+			if (string.Equals(expression, "output", StringComparison.OrdinalIgnoreCase))
 			{
 				items.AddRange(ToEntries(AScriptSymbols.OutputMembers));
 				return true;
 			}
 
-			// 局部变量：补全实例成员与扩展方法
-			foreach (var variable in GetVariables(document, region, caret))
+			// 简单限定符：变量或类型
+			if (expression.IndexOf('.') < 0 && expression.IndexOf('(') < 0)
 			{
-				if (!string.Equals(variable.Name, chain, StringComparison.Ordinal)) continue;
-				Type type = ScriptTypeResolver.Resolve(variable.TypeName);
-				if (type == null)
+				// 局部变量（含 lambda 参数、foreach 循环变量）：补全实例成员与扩展方法
+				foreach (var variable in GetVariables(document, region, caret))
 				{
-					// 变量的类型暂时解析不出来时，不再退回通用补全（否则会出现与点号无关的补全项）
+					if (!string.Equals(variable.Name, expression, StringComparison.Ordinal)) continue;
+					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(variable.TypeName), visibleNamespaces);
 					return true;
 				}
-				items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(type)));
-				items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(type, visibleNamespaces)));
-				return true;
+
+				// 类型：补全静态成员与内部类型
+				Type qualifierType = ScriptTypeResolver.Resolve(expression);
+				if (qualifierType != null)
+				{
+					items.AddRange(ToEntries(ScriptTypeResolver.GetStaticMembers(qualifierType)));
+					items.AddRange(ToEntries(ScriptTypeResolver.GetNestedTypes(qualifierType)));
+					return true;
+				}
+
+				// 命名空间：补全子命名空间与命名空间中的类型
+				if (TemplateProjectInfo.IsNamespacePrefix(expression))
+				{
+					items.AddRange(GetNamespaceChildItems(expression));
+					items.AddRange(GetNamespaceTypeItems(expression));
+					return true;
+				}
+				return false;
 			}
 
-			// 类型：补全静态成员与内部类型
-			Type qualifierType = ScriptTypeResolver.Resolve(chain);
-			if (qualifierType != null)
+			// 方法链：orders.OrderByDescending(a => a.Created).ToList()
+			var variables = GetVariables(document, region, caret);
+			var reference = ScriptExpressionResolver.Resolve(document, variables, expression, visibleNamespaces);
+			if (reference != null && reference.HasMembers)
 			{
-				items.AddRange(ToEntries(ScriptTypeResolver.GetStaticMembers(qualifierType)));
-				items.AddRange(ToEntries(ScriptTypeResolver.GetNestedTypes(qualifierType)));
+				if (reference.IsStatic)
+				{
+					// 类型本身：补全静态成员与内部类型
+					items.AddRange(ToEntries(ScriptTypeResolver.GetStaticMembers(reference.ClrType)));
+					items.AddRange(ToEntries(ScriptTypeResolver.GetNestedTypes(reference.ClrType)));
+				}
+				else
+				{
+					AddInstanceMembers(items, reference, visibleNamespaces);
+				}
 				return true;
 			}
 
 			// 命名空间：补全子命名空间与命名空间中的类型
-			if (TemplateProjectInfo.IsNamespacePrefix(chain))
+			if (TemplateProjectInfo.IsNamespacePrefix(expression))
 			{
-				items.AddRange(GetNamespaceChildItems(chain));
-				items.AddRange(GetNamespaceTypeItems(chain));
+				items.AddRange(GetNamespaceChildItems(expression));
+				items.AddRange(GetNamespaceTypeItems(expression));
 				return true;
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		/// <para>补全类型的实例成员</para>
+		/// <para>程序集中的类型给出实例成员与扩展方法；</para>
+		/// <para>项目自身的类型（VS 中无法加载程序集）给出源代码中扫描到的属性、方法与字段</para>
+		/// </summary>
+		/// <param name="items">补全项</param>
+		/// <param name="reference">类型</param>
+		/// <param name="visibleNamespaces">可见的命名空间（用于查找扩展方法）</param>
+		private static void AddInstanceMembers(List<TemplateCompletionEntry> items, ScriptTypeReference reference,
+			List<string> visibleNamespaces)
+		{
+			if (items == null || reference == null) return;
+
+			if (reference.ClrType != null)
+			{
+				items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(reference.ClrType)));
+				items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(reference.ClrType, visibleNamespaces,
+					reference.ElementTypeName)));
+				return;
+			}
+
+			if (string.IsNullOrEmpty(reference.TypeName)) return;
+
+			// 项目自身的类型：成员信息来自源代码
+			foreach (var member in TemplateProjectInfo.GetSourceMembers(reference.TypeName))
+			{
+				TemplateCompletionKind kind = member.Kind == "方法"
+					? TemplateCompletionKind.Method
+					: TemplateCompletionKind.Property;
+				items.Add(new TemplateCompletionEntry(member.Name, member.Name,
+					member.Kind + " " + member.DisplayText, kind));
+			}
 		}
 
 		private static List<TemplateCompletionEntry> ToEntries(Type type)
@@ -959,12 +1021,15 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>查找补全的限定符（点号之前的名称链）</para>
-		/// <para>例如 System.Text. 中的 System.Text，变量名. 中的变量名</para>
+		/// <para>查找补全的限定符（点号之前的表达式）</para>
+		/// <para>expression 是完整的表达式（可能包含方法调用，例如 orders.OrderByDescending(a =&gt; a.Created).ToList），</para>
+		/// <para>chain 是其中由标识符与点号组成的名称链（用于判断限定符是不是命名空间）</para>
 		/// <para>点号可能位于光标之前，也可能正好在光标位置（编辑器给出的触发点可能在插入字符之前），两种情况都要处理</para>
 		/// </summary>
-		private static bool TryFindQualifierChain(string text, int wordStart, int caret, int limit, out string chain, out int dot)
+		private static bool TryFindQualifier(string text, int wordStart, int caret, int limit,
+			out string expression, out string chain, out int dot)
 		{
+			expression = null;
 			chain = null;
 			dot = -1;
 
@@ -989,17 +1054,10 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			if (dot < 0) return false;
 
-			int j = dot - 1;
-			// 空传播运算符 ?.
-			if (j >= limit && text[j] == '?') j--;
-			while (j >= limit && char.IsWhiteSpace(text[j])) j--;
-			int end = j + 1;
-			// 向前扫描名称链（System.Text 这样的多段名称）
-			while (j >= limit && (IsIdentifierChar(text[j]) || text[j] == '.')) j--;
-			int start = j + 1;
-			if (end <= start) return false;
-			chain = text.Substring(start, end - start).Trim('.');
-			return chain.Length > 0;
+			expression = ScriptExpressionResolver.GetQualifierExpression(text, dot, limit);
+			if (string.IsNullOrEmpty(expression)) return false;
+			chain = ScriptExpressionResolver.GetNameChain(expression);
+			return true;
 		}
 
 		private static bool IsIdentifierChar(char c)

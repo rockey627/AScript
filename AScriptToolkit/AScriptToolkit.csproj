@@ -66,6 +66,7 @@
     <Compile Include="TemplateLanguage\ScriptMethodScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypePositionScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
+    <Compile Include="TemplateLanguage\ScriptExpressionResolver.cs" />
     <Compile Include="TemplateLanguage\SourceMemberScanner.cs" />
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletion.cs" />

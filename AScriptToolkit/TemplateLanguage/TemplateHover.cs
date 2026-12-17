@@ -397,161 +397,24 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			// 带调用的表达式：orders.OrderByDescending(...).ToList()
-			Type wholeType = ScriptTypeResolver.Resolve(expression);
-			if (wholeType != null)
+			var reference = ScriptExpressionResolver.Resolve(document, variables, expression, null);
+			if (reference == null) return null;
+
+			if (reference.IsStatic && reference.ClrType != null)
 			{
-				return FindMemberDescription(ScriptTypeResolver.GetStaticMembers(wholeType), word);
+				return FindMemberDescription(ScriptTypeResolver.GetStaticMembers(reference.ClrType), word);
 			}
 
-			ChainType chainType = ResolveChainType(document, variables, expression);
-			if (chainType == null) return null;
-
-			if (chainType.ClrType != null)
+			if (reference.ClrType != null)
 			{
-				string chainDescription = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(chainType.ClrType), word);
+				string chainDescription = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(reference.ClrType), word);
 				if (!string.IsNullOrEmpty(chainDescription)) return chainDescription;
-				chainDescription = FindExtensionMethodDescription(document, chainType.ClrType, word, chainType.ElementTypeName);
+				chainDescription = FindExtensionMethodDescription(document, reference.ClrType, word, reference.ElementTypeName);
 				if (!string.IsNullOrEmpty(chainDescription)) return chainDescription;
 			}
-			if (!string.IsNullOrEmpty(chainType.TypeName))
+			if (!string.IsNullOrEmpty(reference.TypeName))
 			{
-				return FindSourceMemberDescription(chainType.TypeName, word);
-			}
-			return null;
-		}
-
-		/// <summary>
-		/// 表达式链的类型
-		/// </summary>
-		private sealed class ChainType
-		{
-			/// <summary>CLR 类型（程序集中的类型）</summary>
-			public Type ClrType { get; set; }
-			/// <summary>脚本中书写的类型名（项目自身的类型没有 CLR 类型）</summary>
-			public string TypeName { get; set; }
-			/// <summary>脚本中书写的元素类型名（例如 List&lt;Order&gt; 中的 Order）</summary>
-			public string ElementTypeName { get; set; }
-		}
-
-		/// <summary>
-		/// <para>取限定符表达式的类型</para>
-		/// <para>例如 orders.OrderByDescending(a =&gt; a.Created) 得到 OrderByDescending 的返回类型</para>
-		/// </summary>
-		private static ChainType ResolveChainType(TemplateDocument document, List<ScriptVariable> variables, string expression)
-		{
-			if (string.IsNullOrEmpty(expression)) return null;
-			int i = 0;
-			while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
-			int start = i;
-			while (i < expression.Length && IsIdentifierChar(expression[i])) i++;
-			string baseName = expression.Substring(start, i - start);
-			if (baseName.Length == 0) return null;
-
-			ChainType current = null;
-			bool staticAccess = false;
-			foreach (ScriptVariable variable in variables)
-			{
-				if (!string.Equals(variable.Name, baseName, StringComparison.Ordinal)) continue;
-				current = new ChainType
-				{
-					ClrType = ScriptTypeResolver.Resolve(variable.TypeName),
-					TypeName = variable.TypeName,
-					ElementTypeName = ScriptTypeResolver.GetElementTypeName(variable.TypeName),
-				};
-				break;
-			}
-			if (current == null)
-			{
-				// 起始是类型名（静态成员访问）
-				Type baseType = ScriptTypeResolver.Resolve(baseName);
-				if (baseType == null) return null;
-				current = new ChainType { ClrType = baseType, TypeName = baseType.Name };
-				staticAccess = true;
-			}
-
-			while (i < expression.Length)
-			{
-				while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
-				if (i >= expression.Length || expression[i] != '.') break;
-				i++;
-				while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
-				int memberStart = i;
-				while (i < expression.Length && IsIdentifierChar(expression[i])) i++;
-				string memberName = expression.Substring(memberStart, i - memberStart);
-				if (memberName.Length == 0) return null;
-
-				// 跳过调用参数
-				while (i < expression.Length && char.IsWhiteSpace(expression[i])) i++;
-				bool isCall = i < expression.Length && expression[i] == '(';
-				if (isCall)
-				{
-					int depth = 0;
-					while (i < expression.Length)
-					{
-						if (expression[i] == '(') depth++;
-						else if (expression[i] == ')')
-						{
-							depth--;
-							if (depth == 0)
-							{
-								i++;
-								break;
-							}
-						}
-						i++;
-					}
-				}
-
-				current = ResolveMemberType(document, current, memberName, staticAccess);
-				if (current == null) return null;
-				staticAccess = false;
-			}
-			return current;
-		}
-
-		/// <summary>
-		/// 取成员的类型（方法的返回类型、属性的类型）
-		/// </summary>
-		private static ChainType ResolveMemberType(TemplateDocument document, ChainType owner, string memberName, bool staticAccess)
-		{
-			if (owner == null) return null;
-
-			if (owner.ClrType != null)
-			{
-				var members = staticAccess
-					? ScriptTypeResolver.GetStaticMembers(owner.ClrType)
-					: ScriptTypeResolver.GetInstanceMembers(owner.ClrType);
-				foreach (MemberInfoEntry member in members)
-				{
-					if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
-					return new ChainType { ClrType = member.Type, TypeName = member.Type == null ? null : member.Type.Name };
-				}
-
-				// 扩展方法的返回类型
-				var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
-				foreach (MemberInfoEntry member in ScriptTypeResolver.GetExtensionMethods(owner.ClrType, namespaces, owner.ElementTypeName))
-				{
-					if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
-					return new ChainType
-					{
-						ClrType = member.Type,
-						TypeName = member.Type == null ? null : member.Type.Name,
-						ElementTypeName = owner.ElementTypeName,
-					};
-				}
-				return null;
-			}
-
-			// 项目自身的类型：成员信息来自源代码
-			var sourceMembers = TemplateProjectInfo.GetSourceMembers(owner.TypeName);
-			foreach (SourceMemberInfo member in sourceMembers)
-			{
-				if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
-				return new ChainType
-				{
-					ClrType = ScriptTypeResolver.Resolve(member.TypeName),
-					TypeName = member.TypeName,
-				};
+				return FindSourceMemberDescription(reference.TypeName, word);
 			}
 			return null;
 		}
@@ -567,31 +430,7 @@ namespace AScriptToolkit.TemplateLanguage
 			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
 			if (i < limit || text[i] != '.') return null;
 
-			int end = i;
-			int depth = 0;
-			while (i >= limit)
-			{
-				char c = text[i];
-				if (c == ')' || c == ']')
-				{
-					depth++;
-					i--;
-					continue;
-				}
-				if (c == '(' || c == '[')
-				{
-					if (depth == 0) break;
-					depth--;
-					i--;
-					continue;
-				}
-				// 括号之外的表达式只能由标识符、点号组成
-				if (depth == 0 && !IsIdentifierChar(c) && c != '.') break;
-				i--;
-			}
-			int start = i + 1;
-			string expression = text.Substring(start, end - start).Trim();
-			return expression.Length == 0 ? null : expression;
+			return ScriptExpressionResolver.GetQualifierExpression(text, i, limit);
 		}
 
 		/// <summary>

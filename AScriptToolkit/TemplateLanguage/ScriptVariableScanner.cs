@@ -178,16 +178,18 @@ namespace AScriptToolkit.TemplateLanguage
 
 			result = Deduplicate(result);
 
-			// foreach 循环变量的类型来自集合的元素类型
-			// 例如 foreach(var item in orders) 中 orders 是 List<Order>，item 的类型就是 Order
+			// 推断变量的类型：此时指令声明的变量（例如 @context 的集合）也能参与推断，
+			// 例如 var order = orders[0]; 中 order 的类型是集合的元素类型
 			foreach (var region in document.Regions)
 			{
 				if (region.Type != TemplateRegionType.ScriptBlock && region.Type != TemplateRegionType.ScriptLine)
 				{
 					continue;
 				}
-				InferForeachElementTypes(document.GetScriptText(region), result);
-				InferLambdaParameterTypes(document.GetScriptText(region), result);
+				string script = document.GetScriptText(region);
+				InferTypes(script, result);
+				InferForeachElementTypes(script, result);
+				InferLambdaParameterTypes(script, result);
 			}
 
 			return result;
@@ -464,6 +466,13 @@ namespace AScriptToolkit.TemplateLanguage
 			@"^[A-Za-z_]\w*$", RegexOptions.Compiled);
 
 		/// <summary>
+		/// <para>下标表达式：orders[0]、orders[i]</para>
+		/// </summary>
+		private static readonly Regex _indexerRegex = new Regex(
+			@"^([A-Za-z_]\w*)\s*\[[^\]]*\]$",
+			RegexOptions.Compiled);
+
+		/// <summary>
 		/// <para>根据赋值语句推断变量的类型</para>
 		/// <para>例如 var total = 0; 推断为 int，var name = "abc"; 推断为 string</para>
 		/// </summary>
@@ -477,6 +486,7 @@ namespace AScriptToolkit.TemplateLanguage
 				string name = match.Groups[1].Value;
 				string value = match.Groups[2].Value.Trim();
 				string type = InferType(value);
+				if (type == null) type = InferIndexerType(value, variables);
 				if (type == null) continue;
 				if (!inferred.ContainsKey(name)) inferred[name] = type;
 			}
@@ -547,6 +557,21 @@ namespace AScriptToolkit.TemplateLanguage
 			string staticMember = GetStaticMemberType(value);
 			if (staticMember != null) return staticMember;
 			return null;
+		}
+
+		/// <summary>
+		/// <para>根据下标表达式推断类型</para>
+		/// <para>例如 var order = orders[i]; 得到集合的元素类型</para>
+		/// </summary>
+		private static string InferIndexerType(string value, List<ScriptVariable> variables)
+		{
+			if (string.IsNullOrEmpty(value) || variables == null) return null;
+			Match match = _indexerRegex.Match(value);
+			if (!match.Success) return null;
+
+			string collectionType = FindVariableType(variables, match.Groups[1].Value);
+			if (string.IsNullOrEmpty(collectionType)) return null;
+			return ScriptTypeResolver.GetElementTypeName(collectionType);
 		}
 
 		/// <summary>
