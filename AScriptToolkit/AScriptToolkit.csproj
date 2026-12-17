@@ -61,6 +61,7 @@
     <Compile Include="Editor\AScriptOutliningTagger.cs" />
     <Compile Include="Editor\AScriptQuickInfoSource.cs" />
     <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
+    <Compile Include="TemplateLanguage\AssemblyMemoryLoader.cs" />
     <Compile Include="TemplateLanguage\ScriptBraceMatcher.cs" />
     <Compile Include="TemplateLanguage\ScriptLexer.cs" />
     <Compile Include="TemplateLanguage\ScriptMethodScanner.cs" />

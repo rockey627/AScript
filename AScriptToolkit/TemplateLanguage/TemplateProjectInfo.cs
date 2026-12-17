@@ -739,21 +739,18 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (string project in GetProjectScope(documentPath))
 			{
 				// 项目自己编译出来的程序集：其中的类型可以补全成员
-				foreach (string output in ResolveProjectOutputs(project))
-				{
-					paths.Add(output);
-					ScanAssembly(output, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
-				}
-				foreach (string assembly in ResolveAssemblies(project))
-				{
-					paths.Add(assembly);
-					ScanAssembly(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
-				}
-				foreach (string assembly in ResolveFrameworkAssemblies(project))
-				{
-					paths.Add(assembly);
-					ScanAssembly(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
-				}
+				paths.AddRange(ResolveProjectOutputs(project));
+				paths.AddRange(ResolveAssemblies(project));
+				paths.AddRange(ResolveFrameworkAssemblies(project));
+			}
+
+			// 登记候选程序集：从内存加载的程序集没有上下文，
+			// 运行时解析依赖时需要按简单名找到对应 dll（NuGet 的包各自在独立目录中）
+			AssemblyMemoryLoader.RegisterCandidates(paths);
+
+			foreach (string path in paths)
+			{
+				ScanAssembly(path, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
 			}
 
 			lock (_sync)
@@ -1041,15 +1038,8 @@ namespace AScriptToolkit.TemplateLanguage
 			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet,
 			Dictionary<string, Type> typesByFullName, Dictionary<string, Type> typesBySimpleName)
 		{
-			Assembly assembly;
-			try
-			{
-				assembly = Assembly.LoadFrom(path);
-			}
-			catch (Exception)
-			{
-				return;
-			}
+			// 从内存中加载：不占用 dll 文件（否则编译输出无法覆盖）
+			Assembly assembly = AssemblyMemoryLoader.Load(path);
 			if (assembly == null) return;
 
 			CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
@@ -1221,7 +1211,9 @@ namespace AScriptToolkit.TemplateLanguage
 			var memberSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
 			try
 			{
-				using (XmlReader reader = XmlReader.Create(xmlPath, new XmlReaderSettings
+				// 先读入内存再解析，避免长时间占用 xml 文件
+				string xml = File.ReadAllText(xmlPath);
+				using (XmlReader reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings
 				{
 					DtdProcessing = DtdProcessing.Prohibit,
 					IgnoreWhitespace = true,

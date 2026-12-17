@@ -151,7 +151,7 @@ namespace AScriptToolkit
 					if (seen.Add(output)) paths.Add(output);
 				}
 			}
-
+			
 			// 项目引用的程序集
 			foreach (string project in projects)
 			{
@@ -163,6 +163,9 @@ namespace AScriptToolkit
 
 			// 同一个程序集可能有多个目标框架的输出，只保留与当前运行时兼容的那一个优先使用
 			paths = SortByFramework(paths);
+
+			// 登记候选程序集，便于从内存加载的程序集解析依赖
+			AssemblyMemoryLoader.RegisterCandidates(paths);
 
 			lock (_sync)
 			{
@@ -318,7 +321,7 @@ namespace AScriptToolkit
 		}
 
 		/// <summary>
-		/// 加载程序集（同一个路径只加载一次）
+		/// 加载程序集（从内存中加载，同一个路径只加载一次）
 		/// </summary>
 		private static Assembly LoadAssembly(string path)
 		{
@@ -328,15 +331,8 @@ namespace AScriptToolkit
 				if (_assemblies.TryGetValue(path, out cached)) return cached;
 			}
 
-			Assembly assembly = null;
-			try
-			{
-				assembly = Assembly.LoadFrom(path);
-			}
-			catch (Exception)
-			{
-				// 加载失败（例如缺少依赖）时忽略该程序集
-			}
+			// 从内存中加载：不占用 dll 文件（否则编译输出无法覆盖）
+			Assembly assembly = AssemblyMemoryLoader.Load(path);
 
 			lock (_sync)
 			{
