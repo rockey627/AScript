@@ -119,6 +119,18 @@
       <Project>{bcbbf24f-2ba6-40ff-a6ea-d2c568b80552}</Project>
       <Name>AScript.Generation</Name>
     </ProjectReference>
+    <ProjectReference Include="..\AScript.Lang.Go\AScript.Lang.Go.csproj">
+      <Project>{313b46cd-490c-4b40-b23a-817c8c517d9c}</Project>
+      <Name>AScript.Lang.Go</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\AScript.Lang.JavaScript\AScript.Lang.JavaScript.csproj">
+      <Project>{d0de7ca8-eb20-4f54-934e-dd987bfcb6ee}</Project>
+      <Name>AScript.Lang.JavaScript</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\AScript.Lang.Lua\AScript.Lang.Lua.csproj">
+      <Project>{abc6b820-e72c-b866-8fd7-a683c82f9af4}</Project>
+      <Name>AScript.Lang.Lua</Name>
+    </ProjectReference>
     <ProjectReference Include="..\AScript\AScript.csproj">
       <Project>{782c25fb-4ef4-49cb-ba4e-c8ab83306b8b}</Project>
       <Name>AScript</Name>

@@ -181,7 +181,7 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			if (content.StartsWith("context", StringComparison.Ordinal))
 			{
-				return "context 声明上下文变量，例如：context name string defaultValue;";
+				return "context 声明上下文变量，例如：context name string = \"Tom\";";
 			}
 			return null;
 		}

@@ -20,5 +20,15 @@ string s = template.Render(new { Name = "Tom" });
 <body>
 	<h1>当前日期：${now.ToString("yyyy-MM-dd")}</h1>
 	<p>${model.Name}: ${message}</p>
+	<div>
+	@* 输出1~10，偶数标记为红色 *@
+	@for(var n=1; n<=10; n++) {
+		@if (n % 2 == 0) {
+		<label style="color:red">${n}</label>
+		@} else {
+		<label>${n}</label>
+		@}
+	@}
+	</div>
 </body>
 </html>

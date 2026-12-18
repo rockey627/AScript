@@ -18,6 +18,13 @@ namespace AScriptToolkit
 	{
 		private string _extension;
 
+		static A3FileGenerator()
+		{
+			Script.Langs.Set("js", AScript.Lang.JavaScript.JavaScriptLang.Instance);
+			Script.Langs.Set("lua", AScript.Lang.Lua.LuaLang.Instance);
+			Script.Langs.Set("go", AScript.Lang.Go.GoLang.Instance);
+		}
+
 		public int DefaultExtension(out string pbstrDefaultExtension)
 		{
 			pbstrDefaultExtension = _extension ?? ".txt";
