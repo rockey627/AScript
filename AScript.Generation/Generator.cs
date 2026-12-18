@@ -209,27 +209,26 @@ namespace AScript.Generation
 				// 输出源码
 				var visitor = new GenerateVisitor(this, writer) { Indentation = "\t\t" };
 
-				// 全局变量
-				bool hasFields = false;
+				// 参数变量
 				if (_MethodParameters != null && _MethodParameters.Count > 0)
 				{
-					hasFields = true;
 					foreach (var item in _MethodParameters)
 					{
 						// private {type} {var};
 						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value.Type));
 					}
+					writer.WriteLine();
 				}
+				// 上下文变量
 				if (_ContextVariables != null && _ContextVariables.Count > 0)
 				{
-					hasFields = true;
 					foreach (var item in _ContextVariables)
 					{
-						// private {type} {var};
+						// public {type} {var} { get; set; }
 						WriteFieldDefine(writer, visitor, item.Key, item.Value);
 					}
+					writer.WriteLine();
 				}
-				if (hasFields) writer.WriteLine();
 
 				// Context属性：public ScriptContext Context { get; private set; }
 				//writer.WriteLine("\t\tpublic ScriptContext Context { get; private set; }");
@@ -276,27 +275,33 @@ namespace AScript.Generation
 		}
 
 		/// <summary>
-		/// 输出字段定义：private Type Variable = defaultValue;
+		/// 输出字段定义：public Type Variable { get; set; } = defaultValue;
 		/// </summary>
 		private static void WriteFieldDefine(TextWriter writer, GenerateVisitor visitor, string name, GenerateVariable variable)
 		{
 			writer.Write("\t\t");
-			writer.Write("private ");
+			writer.Write("public ");
 			writer.Write(GenerateTypes.GetTypeName(variable.Type));
 			writer.Write(" ");
 			writer.Write(name);
+			writer.Write(" { get; set; }");
 			if (variable.Value is ITreeNode node)
 			{
 				// 初始化值为节点，由生成器输出节点内容
 				writer.Write(" = ");
 				visitor.WriteNode(node);
+				writer.WriteLine(";");
 			}
 			else if (variable.Value is string value && !string.IsNullOrEmpty(value))
 			{
 				writer.Write(" = ");
 				writer.Write(value);
+				writer.WriteLine(";");
 			}
-			writer.WriteLine(";");
+			else
+			{
+				writer.WriteLine();
+			}
 		}
 	}
 }

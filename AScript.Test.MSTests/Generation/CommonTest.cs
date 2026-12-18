@@ -947,7 +947,8 @@ namespace Test
 	public partial class MyClass
 	{
 		private string name;
-		private int age;
+
+		public int age { get; set; }
 
 		public IDictionary<string, object> Context { get; set; }
 
@@ -1030,7 +1031,7 @@ namespace Test
 			var node = Script.BuildNode(null, generator.Context, null, "new List<int>() { 1, 2 }");
 			generator.ContextVariables["list"] = new GenerateVariable("System.Collections.Generic.List<int>", node);
 			var code = generator.Generate();
-			StringAssert.Contains(code, "private System.Collections.Generic.List<int> list = new List<int>() { 1, 2 };");
+			StringAssert.Contains(code, "public System.Collections.Generic.List<int> list { get; set; } = new List<int>() { 1, 2 };");
 		}
 
 	}

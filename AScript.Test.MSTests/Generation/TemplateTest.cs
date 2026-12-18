@@ -54,7 +54,8 @@ namespace Test
 	{
 		private Test.User model;
 		private System.IO.TextWriter output;
-		private List<Order> orders;
+
+		public List<Order> orders { get; set; }
 
 		public IDictionary<string, object> Context { get; set; }
 
@@ -137,10 +138,11 @@ namespace Test
 	{
 		private Test.User model;
 		private System.IO.TextWriter output;
-		private List<Order> orders = new List<Order>();
-		private string title = ""默认标题"";
-		private int count = 0;
-		private decimal ratio = 0.5m;
+
+		public List<Order> orders { get; set; } = new List<Order>();
+		public string title { get; set; } = ""默认标题"";
+		public int count { get; set; } = 0;
+		public decimal ratio { get; set; } = 0.5m;
 
 		public IDictionary<string, object> Context { get; set; }
 
@@ -206,12 +208,12 @@ namespace Test
 			generator.ClassName = "MyClass";
 			var code = generator.Generate();
 			// 默认值与类型之间使用空格分隔，默认值为类型之后的全部内容
-			StringAssert.Contains(code, "private string title = \"a;b\";");
-			StringAssert.Contains(code, "private List<int> list = new List<int>() { 1, 2 };");
-			StringAssert.Contains(code, "private bool flag = true;");
-			StringAssert.Contains(code, "private int count = 0;");
+			StringAssert.Contains(code, "public string title { get; set; } = \"a;b\";");
+			StringAssert.Contains(code, "public List<int> list { get; set; } = new List<int>() { 1, 2 };");
+			StringAssert.Contains(code, "public bool flag { get; set; } = true;");
+			StringAssert.Contains(code, "public int count { get; set; } = 0;");
 			// 类型中包含泛型参数时，空格不会提前结束类型
-			StringAssert.Contains(code, "private Dictionary<string, int> map = null;");
+			StringAssert.Contains(code, "public Dictionary<string, int> map { get; set; } = null;");
 		}
 
 		[TestMethod]
