@@ -189,7 +189,8 @@ namespace AScriptToolkit.Editor
 
 			// 与正在输入的内容最匹配的一项作为默认选中的项，
 			// 输入空格或者点号时该项会被直接上屏
-			int preselectedIndex = TemplateCompletionEngine.FindBestMatchIndex(result, GetTypedPrefix(location));
+			int preselectedIndex = TemplateCompletionEngine.FindBestMatchIndex(result,
+				TemplateCompletionEngine.GetTypedPrefix(document, location.Position));
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
 			for (int i = 0; i < result.Items.Count; i++)
@@ -457,20 +458,6 @@ namespace AScriptToolkit.Editor
 			{
 				AScriptLog.Write("补全项上屏失败：" + ex.Message);
 			}
-		}
-
-		/// <summary>
-		/// 光标之前正在输入的标识符
-		/// </summary>
-		private static string GetTypedPrefix(SnapshotPoint location)
-		{
-			if (location.Snapshot == null) return string.Empty;
-			string text = location.Snapshot.GetText();
-			int caret = location.Position;
-			if (caret < 0 || caret > text.Length) return string.Empty;
-			int start = caret;
-			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
-			return text.Substring(start, caret - start);
 		}
 
 		/// <summary>

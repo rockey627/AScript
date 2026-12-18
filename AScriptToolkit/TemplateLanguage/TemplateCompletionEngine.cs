@@ -76,6 +76,11 @@ namespace AScriptToolkit.TemplateLanguage
 			// 光标之后的标识符字符也会被补全项替换
 			int wordEnd = FindWordEnd(text, effectiveCaret);
 
+			// 脚本关键字（例如 @@lang）：脚本文本以 @ 开头时，用户可能正在输入关键字
+			TemplateCompletionResult keywordResult = CompleteScriptKeyword(document, region, wordStart, wordEnd,
+				effectiveCaret, prefix);
+			if (keywordResult != null) return keywordResult;
+
 			// 当前可见的命名空间（默认 using + 模板 @using + 当前项目命名空间及其上级）
 			List<string> visibleNamespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
 
@@ -448,6 +453,32 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取光标处正在输入的内容（用于与补全项比较）</para>
+		/// <para>脚本关键字（@lang）的 @ 是关键字的一部分，因此正在输入的内容也带上 @</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static string GetTypedPrefix(TemplateDocument document, int caret)
+		{
+			if (document == null) return string.Empty;
+			string text = document.Text;
+			if (caret < 0 || caret > text.Length) return string.Empty;
+
+			// 脚本关键字：正在输入的是 @lang 这样的关键字，@ 也算在内
+			var region = document.FindRegion(caret);
+			if (region != null && CanComplete(region)
+				&& TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)
+				&& caret > keywordStart && caret <= keywordStart + typed.Length)
+			{
+				return text.Substring(keywordStart, caret - keywordStart);
+			}
+
+			int start = caret;
+			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
+			return text.Substring(start, caret - start);
+		}
+
+		/// <summary>
 		/// <para>找到与正在输入的内容最匹配的补全项</para>
 		/// <para>该项作为补全列表中默认选中的项，输入空格或者点号时会被直接上屏</para>
 		/// </summary>
@@ -542,6 +573,96 @@ namespace AScriptToolkit.TemplateLanguage
 		#region 指令补全
 
 		private static readonly string[] _directiveNames = new[] { "using", "parameter", "context" };
+
+		/// <summary>
+		/// <para>脚本语言（@lang 之后可以填写的值）</para>
+		/// <para>每一项：语言名、说明</para>
+		/// </summary>
+		private static readonly string[][] _languages = new[]
+		{
+			new[] { "csharp", "C# 脚本" },
+			new[] { "js", "JavaScript 脚本" },
+			new[] { "go", "Go 脚本" },
+			new[] { "lua", "Lua 脚本" },
+		};
+
+		/// <summary>
+		/// <para>脚本关键字的补全（例如 @@lang）</para>
+		/// <para>脚本行以 @ 开头，因此模板中写作 @@lang：第一个 @ 是脚本行的标记，@lang 才是关键字</para>
+		/// <para>关键字之后可以补全脚本语言（csharp、js、go、lua），多个语言之间用逗号分隔</para>
+		/// <para>不是脚本关键字时返回 null，继续走其他的补全</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="wordStart">光标处标识符的起始位置</param>
+		/// <param name="wordEnd">光标处标识符的结束位置</param>
+		/// <param name="caret">光标位置</param>
+		/// <param name="prefix">正在输入的内容</param>
+		private static TemplateCompletionResult CompleteScriptKeyword(TemplateDocument document, TemplateRegion region,
+			int wordStart, int wordEnd, int caret, string prefix)
+		{
+			if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) return null;
+			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return null;
+
+			int typedEnd = keywordStart + typed.Length;
+
+			// 正在输入关键字本身
+			if (caret >= keywordStart && caret <= typedEnd)
+			{
+				var items = new List<TemplateCompletionEntry>();
+				foreach (string[] keyword in TemplateScriptKeyword.Keywords)
+				{
+					if (!keyword[0].StartsWith(typed, StringComparison.OrdinalIgnoreCase)) continue;
+					items.Add(new TemplateCompletionEntry(keyword[0], keyword[0], keyword[1], TemplateCompletionKind.Keyword));
+				}
+				if (items.Count == 0) return null;
+				// 替换的范围包含 @，上屏之后才是 @@lang
+				return new TemplateCompletionResult(keywordStart, wordEnd - keywordStart, items, HasMatch(items, typed));
+			}
+
+			// 关键字之后是脚本语言
+			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return null;
+			if (wordStart < typedEnd) return null;
+			// 关键字与正在输入的内容之间的文本
+			string between = document.Text.Substring(typedEnd, wordStart - typedEnd);
+			if (!CanCompleteLanguages(between)) return null;
+
+			var languageItems = new List<TemplateCompletionEntry>();
+			foreach (string[] language in _languages)
+			{
+				languageItems.Add(new TemplateCompletionEntry(language[0], language[0], language[1], TemplateCompletionKind.Keyword));
+			}
+			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, languageItems, HasMatch(languageItems, prefix));
+		}
+
+		/// <summary>
+		/// <para>判断 @lang 之后是否可以继续填写脚本语言</para>
+		/// <para>between 是关键字之后、正在输入的内容之前的文本：</para>
+		/// <para>- 为空：正在填写第一个语言，可以补全；</para>
+		/// <para>- 以逗号结尾：正在填写下一个语言，可以补全；</para>
+		/// <para>- 其他：已经填写了一个语言，后面没有逗号，不能再补全</para>
+		/// </summary>
+		private static bool CanCompleteLanguages(string between)
+		{
+			if (between == null) return false;
+			string text = between.Trim();
+			// 正在填写第一个语言
+			if (text.Length == 0) return true;
+			// 逗号之后是新的语言
+			bool hasComma = text.EndsWith(",");
+			if (hasComma) text = text.Substring(0, text.Length - 1).Trim();
+			// 逗号之前只能是语言名
+			foreach (string part in text.Split(','))
+			{
+				string name = part.Trim();
+				if (name.Length == 0) return false;
+				foreach (char c in name)
+				{
+					if (!char.IsLetterOrDigit(c) && c != '_') return false;
+				}
+			}
+			return hasComma;
+		}
 
 		/// <summary>
 		/// 脚本行的内容是否是某个指令名的前缀（例如 @par）

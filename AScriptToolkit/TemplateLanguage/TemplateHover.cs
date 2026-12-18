@@ -83,6 +83,13 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				return null;
 			}
+			// 脚本关键字（例如 @@lang 中的 @lang）
+			string keywordDescription = GetScriptKeywordDescription(document, region, position,
+				out int keywordStart, out int keywordLength);
+			if (keywordDescription != null)
+			{
+				return new TemplateHoverInfo(keywordDescription, keywordStart, keywordLength);
+			}
 			// 注释中不提供悬停提示
 			if (TemplateScript.IsInComment(document, region, position))
 			{
@@ -184,6 +191,24 @@ namespace AScriptToolkit.TemplateLanguage
 				return "context 声明上下文变量，例如：context name string = \"Tom\";";
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取脚本关键字（例如 @lang）的说明</para>
+		/// <para>脚本行以 @ 开头，因此模板中写作 @@lang：第一个 @ 是脚本行的标记，@lang 才是关键字</para>
+		/// </summary>
+		private static string GetScriptKeywordDescription(TemplateDocument document, TemplateRegion region, int position,
+			out int start, out int length)
+		{
+			start = 0;
+			length = 0;
+			if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) return null;
+			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return null;
+			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return null;
+			if (position < keywordStart || position >= keywordStart + typed.Length) return null;
+			start = keywordStart;
+			length = typed.Length;
+			return name + " " + description + "，例如：" + name + " csharp;（可选 csharp、js、go、lua）";
 		}
 
 		/// <summary>
