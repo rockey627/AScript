@@ -2,6 +2,7 @@
 using AScript.Generation;
 using AScript.Generation.TokenHandlers;
 using AScript.Nodes;
+using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using System;
@@ -29,7 +30,8 @@ namespace AScriptToolkit
 			var parameters = new Dictionary<string, GenerateVariable>();
 			try
 			{
-				var usings = new HashSet<string>();
+				// 默认已 using 的命名空间
+				var usings = new HashSet<string>(TemplateUsingResolver.DefaultNamespaces, StringComparer.Ordinal);
 				var template = new Template(bstrInputFileContents);
 				template.Options.BaseDirectory = Path.GetDirectoryName(wszInputFilePath);
 				template.Context.AddTokenHandler("using", new GenerateUsingTokenHandler(usings));
@@ -37,8 +39,8 @@ namespace AScriptToolkit
 				template.Context.AddTokenHandler("parameter", new GenerateParameterTokenHandler(parameters));
 				template.Context.GetTypeFunc = typeName =>
 				{
-					// 从类型智能提示一样获取对应的类型
-					return null;
+					// 只检索已 using 命名空间内的类型，不用检索项目
+					return NamespaceTypeResolver.Resolve(typeName, usings);
 				};
 				result = template.Render(null);
 			}
