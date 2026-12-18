@@ -15,10 +15,6 @@ namespace AScript.Generation
 		private bool _method_writed;
 		private bool _newline = true;
 		/// <summary>
-		/// 是否正在输出函数体
-		/// </summary>
-		private bool _inFuncBody;
-		/// <summary>
 		/// 作为返回值的表达式节点
 		/// </summary>
 		private ITreeNode _returnExpression;
@@ -36,10 +32,33 @@ namespace AScript.Generation
 
 		public virtual void Generate(ITreeNode node)
 		{
+			// 将语句链展开为语句列表
+			var statements = ExpandStatements(node);
+			// 前面的函数定义为类成员方法，入口方法在函数定义之后输出
+			int index = 0;
+			while (index < statements.Count)
+			{
+				if (statements[index] is DefineFuncNode defineFuncNode && !IsAnonymousFunc(defineFuncNode))
+				{
+					WriteIndentation();
+					VisitDefineFuncNode(defineFuncNode);
+					index++;
+					if (index < statements.Count)
+					{
+						// 函数定义后空一行
+						_writer.WriteLine();
+					}
+					continue;
+				}
+				break;
+			}
+			// 后面的语句写入入口方法
+			if (index >= statements.Count) return;
+			var body = statements.GetRange(index, statements.Count - index);
 			// 最后一条语句
-			ITreeNode lastStatement = GetLastStatement(node);
+			ITreeNode lastStatement = body[body.Count - 1];
 			// 最后一条语句（包含末尾语句块中的语句）
-			ITreeNode lastExpression = GetDeepLastStatement(node);
+			ITreeNode lastExpression = GetDeepLastStatement(lastStatement);
 			if (!_generator.IsMethodReturnVoid() && IsReturnExpression(lastExpression))
 			{
 				// 最后一条语句为表达式时，作为入口方法的返回值
@@ -47,22 +66,86 @@ namespace AScript.Generation
 			}
 			try
 			{
-				Visit(node);
+				WriteMethodStart();
+				for (int i = 0; i < body.Count; i++)
+				{
+					ITreeNode statement = body[i];
+					Visit(statement);
+					if (i < body.Count - 1)
+					{
+						// 非最后一条语句，输出结束符
+						WriteStatementEnd(statement);
+					}
+				}
 			}
 			finally
 			{
 				_returnExpression = null;
 			}
-			//
-			if (_method_writed)
+			// 入口方法结束
+			if (NeedStatementEnd(lastStatement))
 			{
-				if (NeedStatementEnd(lastStatement))
+				_writer.WriteLine(";");
+			}
+			this.Indentation = this.Indentation.Substring(0, this.Indentation.Length - 1);
+			_writer.Write(this.Indentation);
+			_writer.WriteLine("}");
+		}
+
+		/// <summary>
+		/// 将语句链展开为语句列表
+		/// </summary>
+		/// <param name="node">语句链节点</param>
+		private static List<ITreeNode> ExpandStatements(ITreeNode node)
+		{
+			var statements = new List<ITreeNode>();
+			ExpandStatements(node, statements);
+			return statements;
+		}
+
+		/// <summary>
+		/// 将语句链展开为语句列表
+		/// </summary>
+		/// <param name="node">语句链节点</param>
+		/// <param name="statements">语句列表</param>
+		private static void ExpandStatements(ITreeNode node, List<ITreeNode> statements)
+		{
+			if (node == null) return;
+			if (node is TreeBuilder treeBuilder)
+			{
+				// 语句构建器，展开其根节点
+				ExpandStatements(treeBuilder.Root, statements);
+				return;
+			}
+			if (node is OperatorNode operatorNode && operatorNode.Name == ";")
+			{
+				// 左子树为语句链的其余部分，右子树为最后一条语句
+				ExpandStatements(operatorNode.Left, statements);
+				if (operatorNode.Right != null)
 				{
-					_writer.WriteLine(";");
+					statements.Add(operatorNode.Right);
 				}
-				this.Indentation = this.Indentation.Substring(0, this.Indentation.Length - 1);
-				_writer.Write(this.Indentation);
-				_writer.WriteLine("}");
+				return;
+			}
+			statements.Add(node);
+		}
+
+		/// <summary>
+		/// 输出节点内容，节点为表达式时输出其内容，不输出方法头
+		/// </summary>
+		/// <param name="node">节点</param>
+		public void WriteNode(ITreeNode node)
+		{
+			if (node == null) return;
+			bool oldNewline = _newline;
+			_newline = false;
+			try
+			{
+				Visit(node);
+			}
+			finally
+			{
+				_newline = oldNewline;
 			}
 		}
 
@@ -96,10 +179,6 @@ namespace AScript.Generation
 				// 语句链
 				VisitStatementChain(opNode);
 				return;
-			}
-			if (!_method_writed && !_inFuncBody)
-			{
-				WriteMethodStart();
 			}
 			if (_newline)
 			{
@@ -173,32 +252,41 @@ namespace AScript.Generation
 			{
 				// 左子树为语句链的其余部分
 				Visit(chain.Left);
-				// 结束符结束的语句：语句块、if 语句、循环语句、函数定义以 '}' 结束，不需要结束符
-				ITreeNode lastStatement = GetLastStatement(chain.Left);
-				if (lastStatement is ReturnNode || lastStatement is BreakNode || lastStatement is ContinueNode)
-				{
-					// return、break、continue 语句自带结束符
-				}
-				else if (EndsWithBlock(lastStatement))
-				{
-					if (lastStatement is DefineFuncNode)
-					{
-						// 函数定义后空一行
-						_writer.WriteLine();
-					}
-				}
-				else
-				{
-					_writer.Write(";");
-					_writer.WriteLine();
-				}
-				_newline = true;
+				// 其结束符由语句链统一输出
+				WriteStatementEnd(GetLastStatement(chain.Left));
 			}
 			if (chain.Right != null)
 			{
 				// 右子树为最后一条语句，其结束符由入口方法输出时统一处理
 				Visit(chain.Right);
 			}
+		}
+
+		/// <summary>
+		/// 输出语句的结束符
+		/// </summary>
+		/// <param name="statement">语句</param>
+		private void WriteStatementEnd(ITreeNode statement)
+		{
+			// 结束符结束的语句：语句块、if 语句、循环语句、函数定义以 '}' 结束，不需要结束符
+			if (statement is ReturnNode || statement is BreakNode || statement is ContinueNode)
+			{
+				// return、break、continue 语句自带结束符
+			}
+			else if (EndsWithBlock(statement))
+			{
+				if (statement is DefineFuncNode)
+				{
+					// 函数定义后空一行
+					_writer.WriteLine();
+				}
+			}
+			else
+			{
+				_writer.Write(";");
+				_writer.WriteLine();
+			}
+			_newline = true;
 		}
 
 		/// <summary>
@@ -226,6 +314,20 @@ namespace AScript.Generation
 			else if (obj is string s)
 			{
 				WriteStringLiteral(s);
+			}
+			else if (obj is decimal d)
+			{
+				_writer.Write(d.ToString());
+				_writer.Write("m");
+			}
+			else if (obj is float f)
+			{
+				_writer.Write(f.ToString());
+				_writer.Write("f");
+			}
+			else if (obj is bool b)
+			{
+				_writer.Write(b ? "true" : "false");
 			}
 			else
 			{
@@ -1181,9 +1283,7 @@ namespace AScript.Generation
 		private void WriteFuncBody(ITreeNode body)
 		{
 			if (body == null) return;
-			bool oldInFuncBody = _inFuncBody;
 			ITreeNode oldReturnExpression = _returnExpression;
-			_inFuncBody = true;
 			try
 			{
 				if (body is ReturnNode)
@@ -1217,7 +1317,6 @@ namespace AScript.Generation
 			}
 			finally
 			{
-				_inFuncBody = oldInFuncBody;
 				_returnExpression = oldReturnExpression;
 			}
 		}
@@ -1243,7 +1342,7 @@ namespace AScript.Generation
 				{
 					if (item.Key == Template.DefaultOptions.OutputVar) continue;
 					if (i > 0) _writer.Write(", ");
-					_writer.Write(GenerateTypes.GetTypeName(item.Value));
+					_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
 					_writer.Write(" ");
 					_writer.Write(item.Key);
 					i++;
@@ -1283,7 +1382,7 @@ namespace AScript.Generation
 					}
 					else
 					{
-						_writer.Write(GenerateTypes.GetTypeName(item.Value));
+						_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
 						_writer.Write(" ");
 						_writer.Write(item.Key);
 					}
@@ -1405,7 +1504,7 @@ namespace AScript.Generation
 			foreach (var item in _generator.MethodParameters)
 			{
 				if (i > 0) _writer.Write(", ");
-				_writer.Write(GenerateTypes.GetTypeName(item.Value));
+				_writer.Write(GenerateTypes.GetTypeName(item.Value.Type));
 				_writer.Write(" ");
 				_writer.Write(item.Key);
 				i++;

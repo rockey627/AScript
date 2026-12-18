@@ -1,5 +1,7 @@
 ﻿using AScript;
+using AScript.Generation;
 using AScript.Generation.TokenHandlers;
+using AScript.Nodes;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using System;
@@ -24,7 +26,7 @@ namespace AScriptToolkit
 		public int Generate(string wszInputFilePath, string bstrInputFileContents, string wszDefaultNamespace, IntPtr[] rgbOutputFileContents, out uint pcbOutput, IVsGeneratorProgress pGenerateProgress)
 		{
 			string result;
-			var parameters = new Dictionary<string, object>();
+			var parameters = new Dictionary<string, GenerateVariable>();
 			try
 			{
 				var usings = new HashSet<string>();
@@ -46,13 +48,30 @@ namespace AScriptToolkit
 			}
 			if (parameters.TryGetValue("extension", out var extObj))
 			{
-				_extension = ((string)extObj)?.Trim().Trim('"', '\'');
+				_extension = GetExtension(extObj.Value);
 			}
 			var codeBuffer = Encoding.UTF8.GetBytes(result);
 			rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(codeBuffer.Length);
 			Marshal.Copy(codeBuffer, 0, rgbOutputFileContents[0], codeBuffer.Length);
 			pcbOutput = (uint)codeBuffer.Length;
 			return 0;
+		}
+
+		private static string GetExtension(object extObj)
+		{
+			if (extObj is string s)
+			{
+				return s.Trim().Trim('"', '\'');
+			}
+			if (extObj is TreeBuilder builder)
+			{
+				return GetExtension(builder.Root);
+			}
+			if (extObj is ObjectNode objectNode)
+			{
+				return GetExtension(objectNode.Data);
+			}
+			return null;
 		}
 	}
 }

@@ -1,7 +1,7 @@
 ﻿@* 使用AScript.Template模板引擎 *@
-@parameter extension .html;
+@parameter extension = '.html';
 @context orders = new [] { new Order { OrderNo = '10001', UserName = '用户01', ProductCount = 3, Amount = 12.3m, Created = new DateTime(2026, 11, 15) } };
-@context title string '我的订单';
+@context title string = '我的订单';
 @{
 	// 自定义订单标记：商品数量大于2，并且金额大于100元
 	bool customFlag(Order order) {

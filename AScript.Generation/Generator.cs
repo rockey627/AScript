@@ -19,12 +19,12 @@ namespace AScript.Generation
 		public object MethodReturnType { get; set; }
 
 		private readonly HashSet<string> _Using = new HashSet<string>();
-		private readonly Dictionary<string, object> _MethodParameters = new Dictionary<string, object>();
+		private readonly Dictionary<string, GenerateVariable> _MethodParameters = new Dictionary<string, GenerateVariable>();
 		private readonly Dictionary<string, GenerateVariable> _ContextVariables = new Dictionary<string, GenerateVariable>();
 
 		public HashSet<string> Using => _Using;
 		public Dictionary<string, GenerateVariable> ContextVariables => _ContextVariables;
-		public Dictionary<string, object> MethodParameters => _MethodParameters;
+		public Dictionary<string, GenerateVariable> MethodParameters => _MethodParameters;
 
 		public ScriptContext Context { get; private set; }
 		public object Source => _source;
@@ -89,14 +89,34 @@ namespace AScript.Generation
 			_Using.Add(usingNamespace);
 		}
 
-		public void AddContextVariable(string name, object type, string defaultValue = null)
+		public void AddContextVariable(string name, object type)
+		{
+			_ContextVariables[name] = new GenerateVariable(type);
+		}
+
+		public void AddContextVariable(string name, object type, string defaultValue)
+		{
+			_ContextVariables[name] = new GenerateVariable(type, defaultValue);
+		}
+
+		public void AddContextVariable(string name, object type, ITreeNode defaultValue)
 		{
 			_ContextVariables[name] = new GenerateVariable(type, defaultValue);
 		}
 
 		public void AddMethodParameter(string name, object type)
 		{
-			_MethodParameters[name] = type;
+			_MethodParameters[name] = new GenerateVariable(type);
+		}
+
+		public void AddMethodParameter(string name, object type, string defaultValue)
+		{
+			_MethodParameters[name] = new GenerateVariable(type, defaultValue);
+		}
+
+		public void AddMethodParameter(string name, object type, ITreeNode defaultValue)
+		{
+			_MethodParameters[name] = new GenerateVariable(type, defaultValue);
 		}
 
 		private ITreeNode BuildNode()
@@ -186,6 +206,9 @@ namespace AScript.Generation
 				writer.WriteLine(className);
 				writer.WriteLine("\t{");
 
+				// 输出源码
+				var visitor = new GenerateVisitor(this, writer) { Indentation = "\t\t" };
+
 				// 全局变量
 				bool hasFields = false;
 				if (_MethodParameters != null && _MethodParameters.Count > 0)
@@ -194,7 +217,7 @@ namespace AScript.Generation
 					foreach (var item in _MethodParameters)
 					{
 						// private {type} {var};
-						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value));
+						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value.Type));
 					}
 				}
 				if (_ContextVariables != null && _ContextVariables.Count > 0)
@@ -203,7 +226,7 @@ namespace AScript.Generation
 					foreach (var item in _ContextVariables)
 					{
 						// private {type} {var};
-						WriteFieldDefine(writer, item.Key, item.Value);
+						WriteFieldDefine(writer, visitor, item.Key, item.Value);
 					}
 				}
 				if (hasFields) writer.WriteLine();
@@ -227,7 +250,6 @@ namespace AScript.Generation
 				//writer.WriteLine();
 
 				// 输出源码
-				var visitor = new GenerateVisitor(this, writer) { Indentation = "\t\t" };
 				visitor.Generate(node);
 
 				// 输出结束
@@ -256,17 +278,23 @@ namespace AScript.Generation
 		/// <summary>
 		/// 输出字段定义：private Type Variable = defaultValue;
 		/// </summary>
-		private static void WriteFieldDefine(TextWriter writer, string name, GenerateVariable variable)
+		private static void WriteFieldDefine(TextWriter writer, GenerateVisitor visitor, string name, GenerateVariable variable)
 		{
 			writer.Write("\t\t");
 			writer.Write("private ");
 			writer.Write(GenerateTypes.GetTypeName(variable.Type));
 			writer.Write(" ");
 			writer.Write(name);
-			if (!string.IsNullOrEmpty(variable.Value))
+			if (variable.Value is ITreeNode node)
+			{
+				// 初始化值为节点，由生成器输出节点内容
+				writer.Write(" = ");
+				visitor.WriteNode(node);
+			}
+			else if (variable.Value is string value && !string.IsNullOrEmpty(value))
 			{
 				writer.Write(" = ");
-				writer.Write(variable.Value);
+				writer.Write(value);
 			}
 			writer.WriteLine(";");
 		}

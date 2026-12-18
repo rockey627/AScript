@@ -31,28 +31,46 @@ namespace AScript.Generation.TokenHandlers
 			// 读取默认值
 			if (_ContextVariables == null)
 			{
-				analyzer.TrySkipNextToken(e.TokenReader, "=");
-				var options = (e.Options.CompileMode ?? ECompileMode.None) == ECompileMode.None && !(e.Options.CreateFullTreeNode ?? false) && !(e.Options.CreateFullStatement ?? false) ? 
-					e.Options : new BuildOptions(e.Options) { CompileMode = ECompileMode.None, CreateFullStatement = false, CreateFullTreeNode = false };
-				var node = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, options, e.TokenReader, e.Control, e.Ignore);
-				if (node != null && !e.Ignore)
+				if (end)
 				{
-					var v = e.ScriptContext.GetVar(variableToken.Value.Value);
-					if (v == null)
+					if (!e.Ignore)
 					{
-						var obj = node.Eval(e.ScriptContext, options, e.Control, out var t);
-						e.ScriptContext.SetVar(variableToken.Value.Value, obj, t);
+						e.ScriptContext.SetVar(variableToken.Value.Value, null);
 					}
 				}
-				return;
+				else
+				{
+					analyzer.TrySkipNextToken(e.TokenReader, "=");
+					var options = (e.Options.CompileMode ?? ECompileMode.None) == ECompileMode.None && !(e.Options.CreateFullTreeNode ?? false) && !(e.Options.CreateFullStatement ?? false) ?
+						e.Options : new BuildOptions(e.Options) { CompileMode = ECompileMode.None, CreateFullStatement = false, CreateFullTreeNode = false };
+					var node = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, options, e.TokenReader, e.Control, e.Ignore);
+					if (node != null && !e.Ignore)
+					{
+						var v = e.ScriptContext.GetVar(variableToken.Value.Value);
+						if (v == null)
+						{
+							var obj = node.Eval(e.ScriptContext, options, e.Control, out var t);
+							e.ScriptContext.SetVar(variableToken.Value.Value, obj, t);
+						}
+					}
+				}
 			}
-			// 读取默认值
-			string defaultValue = null;
-			if (!end) defaultValue = ReadValue(analyzer, e);
-			//
-			if (!e.Ignore)
+			else
 			{
-				_ContextVariables[variableToken.Value.Value] = new GenerateVariable(type, defaultValue);
+				ITreeNode defaultValue = null;
+				//if (!end) defaultValue = ReadValue(analyzer, e);
+				if (!end)
+				{
+					analyzer.TrySkipNextToken(e.TokenReader, "=");
+					var options = (e.Options.CompileMode ?? ECompileMode.None) == ECompileMode.None && (e.Options.CreateFullTreeNode ?? false) ?
+						e.Options : new BuildOptions(e.Options) { CompileMode = ECompileMode.None, CreateFullTreeNode = true };
+					defaultValue = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, options, e.TokenReader, e.Control, e.Ignore);
+				}
+				//
+				if (!e.Ignore)
+				{
+					_ContextVariables[variableToken.Value.Value] = new GenerateVariable(type, defaultValue);
+				}
 			}
 		}
 
@@ -95,44 +113,44 @@ namespace AScript.Generation.TokenHandlers
 			return sb.ToString();
 		}
 
-		private string ReadValue(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
-		{
-			var sb = new StringBuilder();
-			char? c;
-			while (true)
-			{
-				c = e.TokenReader.CharReader.Read();
-				if (!c.HasValue) break;
-				if (c.Value == '\r' || c.Value == '\n' || c.Value == ';')
-				{
-					e.TokenReader.CharReader.Push(c.Value);
-					break;
-				}
-				if (char.IsWhiteSpace(c.Value) || c.Value == '=')
-				{
-					if (sb.Length > 0) sb.Append(c.Value);
-					continue;
-				}
-				if (c.Value == '\'' || c.Value == '"')
-				{
-					e.TokenReader.CharReader.Push(c.Value);
-					var s = e.TokenReader.Read();
-					sb.Append('"').Append(s.Value.Value).Append('"');
-				}
-				else
-				{
-					sb.Append(c.Value);
-				}
-			}
-			for (int i = sb.Length - 1; i >= 0; i--)
-			{
-				if (char.IsWhiteSpace(sb[i]))
-				{
-					sb.Remove(i, 1);
-				}
-				else break;
-			}
-			return sb.ToString();
-		}
+		//private string ReadValue(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e)
+		//{
+		//	var sb = new StringBuilder();
+		//	char? c;
+		//	while (true)
+		//	{
+		//		c = e.TokenReader.CharReader.Read();
+		//		if (!c.HasValue) break;
+		//		if (c.Value == '\r' || c.Value == '\n' || c.Value == ';')
+		//		{
+		//			e.TokenReader.CharReader.Push(c.Value);
+		//			break;
+		//		}
+		//		if (char.IsWhiteSpace(c.Value) || c.Value == '=')
+		//		{
+		//			if (sb.Length > 0) sb.Append(c.Value);
+		//			continue;
+		//		}
+		//		if (c.Value == '\'' || c.Value == '"')
+		//		{
+		//			e.TokenReader.CharReader.Push(c.Value);
+		//			var s = e.TokenReader.Read();
+		//			sb.Append('"').Append(s.Value.Value).Append('"');
+		//		}
+		//		else
+		//		{
+		//			sb.Append(c.Value);
+		//		}
+		//	}
+		//	for (int i = sb.Length - 1; i >= 0; i--)
+		//	{
+		//		if (char.IsWhiteSpace(sb[i]))
+		//		{
+		//			sb.Remove(i, 1);
+		//		}
+		//		else break;
+		//	}
+		//	return sb.ToString();
+		//}
 	}
 }

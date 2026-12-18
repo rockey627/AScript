@@ -1,4 +1,5 @@
-﻿using AScript.Syntaxs;
+﻿using AScript.Nodes;
+using AScript.Syntaxs;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -7,9 +8,9 @@ namespace AScript.Generation.TokenHandlers
 {
 	public class GenerateParameterTokenHandler : ITokenHandler
 	{
-		private readonly Dictionary<string, object> _Parameters;
+		private readonly Dictionary<string, GenerateVariable> _Parameters;
 
-		public GenerateParameterTokenHandler(Dictionary<string, object> parameters)
+		public GenerateParameterTokenHandler(Dictionary<string, GenerateVariable> parameters)
 		{
 			_Parameters = parameters;
 		}
@@ -24,35 +25,92 @@ namespace AScript.Generation.TokenHandlers
 				e.TokenReader.Push(variableToken.Value);
 				return;
 			}
+			e.IsHandled = true;
 			// 读取类型
+			string type = ReadType(analyzer, e, out var end);
+			// 读取默认值
+			if (_Parameters == null)
+			{
+				if (end)
+				{
+					if (!e.Ignore)
+					{
+						e.ScriptContext.SetVar(variableToken.Value.Value, null);
+					}
+				}
+				else
+				{
+					analyzer.TrySkipNextToken(e.TokenReader, "=");
+					var options = (e.Options.CompileMode ?? ECompileMode.None) == ECompileMode.None && !(e.Options.CreateFullTreeNode ?? false) && !(e.Options.CreateFullStatement ?? false) ?
+						e.Options : new BuildOptions(e.Options) { CompileMode = ECompileMode.None, CreateFullStatement = false, CreateFullTreeNode = false };
+					var node = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, options, e.TokenReader, e.Control, e.Ignore);
+					if (node != null && !e.Ignore)
+					{
+						var v = e.ScriptContext.GetVar(variableToken.Value.Value);
+						if (v == null)
+						{
+							var obj = node.Eval(e.ScriptContext, options, e.Control, out var t);
+							e.ScriptContext.SetVar(variableToken.Value.Value, obj, t);
+						}
+					}
+				}
+			}
+			else
+			{
+				ITreeNode defaultValue = null;
+				//if (!end) defaultValue = ReadValue(analyzer, e);
+				if (!end)
+				{
+					analyzer.TrySkipNextToken(e.TokenReader, "=");
+					var options = (e.Options.CompileMode ?? ECompileMode.None) == ECompileMode.None && (e.Options.CreateFullTreeNode ?? false) ?
+						e.Options : new BuildOptions(e.Options) { CompileMode = ECompileMode.None, CreateFullTreeNode = true };
+					defaultValue = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, options, e.TokenReader, e.Control, e.Ignore);
+				}
+				//
+				if (!e.Ignore)
+				{
+					_Parameters[variableToken.Value.Value] = new GenerateVariable(type, defaultValue);
+				}
+			}
+		}
+
+		private string ReadType(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e, out bool end)
+		{
+			end = true;
 			var sb = new StringBuilder();
+			int angle = 0;
+			char? c;
 			while (true)
 			{
-				var c = e.TokenReader.CharReader.Read();
+				c = e.TokenReader.CharReader.Read();
 				if (!c.HasValue) break;
-				if (c.Value == '\r' || c.Value == '\n')
+				if (c.Value == '\r' || c.Value == '\n' || c.Value == ';')
 				{
 					e.TokenReader.CharReader.Push(c.Value);
 					break;
 				}
-				if (c.Value == ';')
+				if (c.Value == '<') angle++;
+				else if (c.Value == '>')
 				{
-					if (sb.Length == 0) e.TokenReader.CharReader.Push(c.Value);
+					if (angle > 0) angle--;
+				}
+				else if (char.IsWhiteSpace(c.Value))
+				{
+					if (sb.Length == 0) continue;
+					if (angle == 0)
+					{
+						end = false;
+						break;
+					}
+				}
+				else if (c.Value == '=')
+				{
+					end = false;
 					break;
 				}
 				sb.Append(c.Value);
 			}
-			if (sb.Length == 0)
-			{
-				e.TokenReader.Push(variableToken.Value);
-				return;
-			}
-			//
-			e.IsHandled = true;
-			if (!e.Ignore && _Parameters != null)
-			{
-				_Parameters[variableToken.Value.Value] = sb.ToString().Trim();
-			}
+			return sb.ToString();
 		}
 	}
 }

@@ -1,5 +1,6 @@
 ﻿using AScript.Generation;
 using AScript.Generation.TokenHandlers;
+using AScript.Nodes;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
@@ -206,7 +207,7 @@ namespace Test
 			var code = generator.Generate();
 			// 默认值与类型之间使用空格分隔，默认值为类型之后的全部内容
 			StringAssert.Contains(code, "private string title = \"a;b\";");
-			StringAssert.Contains(code, "private List<int> list = new List<int> { 1, 2 };");
+			StringAssert.Contains(code, "private List<int> list = new List<int>() { 1, 2 };");
 			StringAssert.Contains(code, "private bool flag = true;");
 			StringAssert.Contains(code, "private int count = 0;");
 			// 类型中包含泛型参数时，空格不会提前结束类型
@@ -216,7 +217,7 @@ namespace Test
 		[TestMethod]
 		public void Test04()
 		{
-			var parameters = new Dictionary<string, object>();
+			var parameters = new Dictionary<string, GenerateVariable>();
 			var template = new Template(File.ReadAllText("./Generation/test.a3"));
 			//template.Context.AddTokenHandler("using", new GenerateUsingTokenHandler(null));
 			template.Context.AddTokenHandler("context", new GenerateContextTokenHandler(null));
@@ -229,8 +230,25 @@ namespace Test
 			};
 			var result = template.Render(null);
 			Assert.IsTrue(parameters.TryGetValue("extension", out var extObj));
-			Assert.AreEqual(".html", extObj);
+			Assert.AreEqual(".html", GetExtension(extObj.Value));
 			Assert.AreEqual(File.ReadAllText("./Generation/test.html"), result);
+		}
+
+		private static string GetExtension(object extObj)
+		{
+			if (extObj is string s)
+			{
+				return s.Trim().Trim('"', '\'');
+			}
+			if (extObj is TreeBuilder builder)
+			{
+				return GetExtension(builder.Root);
+			}
+			if (extObj is ObjectNode objectNode)
+			{
+				return GetExtension(objectNode.Data);
+			}
+			return null;
 		}
 	}
 }

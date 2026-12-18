@@ -1,11 +1,12 @@
-﻿using System;
+﻿using AScript.Nodes;
+using System;
 
 namespace AScript.Generation
 {
 	public readonly struct GenerateVariable
 	{
 		public readonly object Type;
-		public readonly string Value;
+		public readonly object Value;
 
 		public GenerateVariable(object type)
 		{
@@ -13,6 +14,11 @@ namespace AScript.Generation
 			this.Value = null;
 		}
 		public GenerateVariable(object type, string value)
+		{
+			this.Type = type;
+			this.Value = value;
+		}
+		public GenerateVariable(object type, ITreeNode value)
 		{
 			this.Type = type;
 			this.Value = value;

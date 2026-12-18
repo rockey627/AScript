@@ -972,5 +972,66 @@ namespace Test
 			Assert.AreEqual(expected, code);
 		}
 
+		[TestMethod]
+		public void Test13_funcs()
+		{
+			// 前面的函数定义输出为成员方法，后面的语句写入入口方法
+			string source = @"
+int add(int x, int y) => x + y;
+int mul(int x, int y) => x * y;
+int a = 10;
+int b = 20;
+add(a, b);
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		protected int add(int x, int y)
+		{
+			return x + y;
+		}
+
+		protected int mul(int x, int y)
+		{
+			return x * y;
+		}
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			return add(a, b);
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test14_context_node_value()
+		{
+			// 上下文变量的初始化值为节点时，由生成器输出节点内容
+			var generator = new Generator("int a = 10;", false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var node = Script.BuildNode(null, generator.Context, null, "new List<int>() { 1, 2 }");
+			generator.ContextVariables["list"] = new GenerateVariable("System.Collections.Generic.List<int>", node);
+			var code = generator.Generate();
+			StringAssert.Contains(code, "private System.Collections.Generic.List<int> list = new List<int>() { 1, 2 };");
+		}
+
 	}
 }
