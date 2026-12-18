@@ -784,7 +784,8 @@ namespace AScriptToolkit.TemplateLanguage
 			string full = TemplateProjectInfo.GetTypeFullName(name);
 			string description = string.IsNullOrEmpty(full) ? "当前项目的类型" : "类型 " + full;
 			string summary = TemplateProjectInfo.GetSourceTypeSummary(name);
-			if (!string.IsNullOrEmpty(summary)) return description + "\n" + summary;
+			// 注释文本两边的空白要去掉
+			if (!string.IsNullOrEmpty(summary)) return description + "\n" + summary.Trim();
 			return description;
 		}
 
@@ -900,7 +901,7 @@ namespace AScriptToolkit.TemplateLanguage
 					? TemplateCompletionKind.Method
 					: TemplateCompletionKind.Property;
 				string description = member.Kind + " " + member.DisplayText;
-				if (!string.IsNullOrEmpty(member.Summary)) description += "\n" + member.Summary;
+				if (!string.IsNullOrEmpty(member.Summary)) description += "\n" + member.Summary.Trim();
 				items.Add(new TemplateCompletionEntry(member.Name, member.Name, description, kind));
 			}
 		}
@@ -950,7 +951,8 @@ namespace AScriptToolkit.TemplateLanguage
 			string description = member.Description ?? member.Name;
 			if (!string.IsNullOrEmpty(member.Summary))
 			{
-				return description + "\n" + member.Summary;
+				// 注释文本两边的空白要去掉
+				return description + "\n" + member.Summary.Trim();
 			}
 			return description;
 		}

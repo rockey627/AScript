@@ -26,7 +26,17 @@ namespace AScriptToolkit.TemplateLanguage
 
 		private static readonly Regex _docLineRegex = new Regex(@"///[^\r\n]*", RegexOptions.Compiled);
 
-		private static readonly Regex _summaryRegex = new Regex(@"<summary>(.*?)</summary>",
+		/// <summary>
+		/// 注释行的标记（行首的 ///），取出注释内容时要去掉
+		/// </summary>
+		private static readonly Regex _docMarkerRegex = new Regex(@"^[ \t]*///[ \t]?",
+			RegexOptions.Multiline | RegexOptions.Compiled);
+
+		/// <summary>
+		/// <para>summary 的内容</para>
+		/// <para>没有写 &lt;/summary&gt; 时取到注释块的末尾</para>
+		/// </summary>
+		private static readonly Regex _summaryRegex = new Regex(@"<summary>(.*?)(?:</summary>|\z)",
 			RegexOptions.Singleline | RegexOptions.Compiled);
 
 		private static readonly Regex _tagRegex = new Regex(@"<[^>]+>", RegexOptions.Compiled);
@@ -126,7 +136,10 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string ExtractSummary(string docText)
 		{
-			Match match = _summaryRegex.Match(docText);
+			// 去掉每行的注释标记，否则多行注释的内容里会带上 ///
+			string content = _docMarkerRegex.Replace(docText, string.Empty);
+
+			Match match = _summaryRegex.Match(content);
 			if (!match.Success) return null;
 
 			string text = _tagRegex.Replace(match.Groups[1].Value, " ");

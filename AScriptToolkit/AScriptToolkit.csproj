@@ -55,6 +55,7 @@
     <Compile Include="Editor\AScriptCompletionCommitManager.cs" />
     <Compile Include="Editor\AScriptCompletionSource.cs" />
     <Compile Include="Editor\AScriptContentType.cs" />
+    <Compile Include="Editor\AScriptDescriptionElement.cs" />
     <Compile Include="Editor\AScriptDocumentParser.cs" />
     <Compile Include="Editor\AScriptLog.cs" />
     <Compile Include="Editor\AScriptOutliningTagger.cs" />
@@ -74,6 +75,7 @@
     <Compile Include="TemplateLanguage\MiniJson.cs" />
     <Compile Include="TemplateLanguage\TemplateClassifier.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletionEngine.cs" />
+    <Compile Include="TemplateLanguage\TemplateDescription.cs" />
     <Compile Include="TemplateLanguage\TemplateDocument.cs" />
     <Compile Include="TemplateLanguage\TemplateFolding.cs" />
     <Compile Include="TemplateLanguage\TemplateHover.cs" />

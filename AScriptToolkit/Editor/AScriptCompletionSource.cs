@@ -221,7 +221,8 @@ namespace AScriptToolkit.Editor
 			string description;
 			if (item.Properties.TryGetProperty(DescriptionProperty, out description))
 			{
-				return Task.FromResult<object>(description);
+				// 说明中的类型名按类型着色（与编辑器中的类型颜色一致）
+				return Task.FromResult<object>(AScriptDescriptionElement.Create(description));
 			}
 			return Task.FromResult<object>(null);
 		}

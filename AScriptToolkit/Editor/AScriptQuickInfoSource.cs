@@ -119,8 +119,8 @@ namespace AScriptToolkit.Editor
 				}
 
 				ITrackingSpan span = snapshot.CreateTrackingSpan(start, length, SpanTrackingMode.EdgeInclusive);
-				object content = new ContainerElement(ContainerElementStyle.Wrapped,
-					ClassifiedTextElement.CreatePlainText(hover.Description));
+				// 说明中的类型名按类型着色（与编辑器中的类型颜色一致）
+				object content = AScriptDescriptionElement.Create(hover.Description);
 				return new QuickInfoItem(span, content);
 			}
 			catch (Exception ex)

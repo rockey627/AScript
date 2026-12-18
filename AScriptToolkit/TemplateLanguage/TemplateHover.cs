@@ -297,7 +297,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				string display = ScriptTypeResolver.GetTypeDisplayName(type, expression);
 				string summary = TemplateProjectInfo.GetTypeSummary(type);
-				if (!string.IsNullOrEmpty(summary)) return display + "\n" + summary;
+				// 注释文本两边的空白要去掉
+				if (!string.IsNullOrEmpty(summary)) return display + "\n" + summary.Trim();
 				return display;
 			}
 
@@ -306,7 +307,8 @@ namespace AScriptToolkit.TemplateLanguage
 			if (!string.IsNullOrEmpty(fullName))
 			{
 				string summary = TemplateProjectInfo.GetSourceTypeSummary(word);
-				if (!string.IsNullOrEmpty(summary)) return fullName + "\n" + summary;
+				// 注释文本两边的空白要去掉
+				if (!string.IsNullOrEmpty(summary)) return fullName + "\n" + summary.Trim();
 				return fullName;
 			}
 			return null;
@@ -472,7 +474,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
 				string description = "(" + member.Kind + ") " + member.DisplayText;
-				if (!string.IsNullOrEmpty(member.Summary)) return description + "\n" + member.Summary;
+				// 注释文本两边的空白要去掉
+				if (!string.IsNullOrEmpty(member.Summary)) return description + "\n" + member.Summary.Trim();
 				return description;
 			}
 			return null;
@@ -488,9 +491,10 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
 				if (string.IsNullOrEmpty(member.Description)) return null;
 				string kind = member.Kind == MemberInfoEntryKind.Method ? "(方法) " : "(属性) ";
+				// 注释文本两边的空白要去掉
 				if (!string.IsNullOrEmpty(member.Summary))
 				{
-					return kind + member.Description + "\n" + member.Summary;
+					return kind + member.Description + "\n" + member.Summary.Trim();
 				}
 				return kind + member.Description;
 			}
