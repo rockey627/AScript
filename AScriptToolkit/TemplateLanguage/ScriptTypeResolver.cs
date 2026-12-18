@@ -522,7 +522,9 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string Describe(System.Reflection.MethodInfo method)
 		{
 			var pars = method.GetParameters().Select(p => GetShortTypeName(p.ParameterType) + " " + p.Name);
-			return GetShortTypeName(method.ReturnType) + " " + method.Name + "(" + string.Join(", ", pars) + ")";
+			string declaring = GetClassShortName(method.DeclaringType);
+			string prefix = string.IsNullOrEmpty(declaring) ? string.Empty : declaring + ".";
+			return GetShortTypeName(method.ReturnType) + " " + prefix + method.Name + "(" + string.Join(", ", pars) + ")";
 		}
 
 		/// <summary>

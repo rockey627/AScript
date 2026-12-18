@@ -68,6 +68,7 @@
     <Compile Include="TemplateLanguage\ScriptTypeResolver.cs" />
     <Compile Include="TemplateLanguage\ScriptExpressionResolver.cs" />
     <Compile Include="TemplateLanguage\SourceMemberScanner.cs" />
+    <Compile Include="TemplateLanguage\SourceDocReader.cs" />
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletion.cs" />
     <Compile Include="TemplateLanguage\MiniJson.cs" />

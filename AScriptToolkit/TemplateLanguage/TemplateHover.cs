@@ -303,7 +303,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// 当前项目中的类型（源文件中扫描到的）
 			string fullName = TemplateProjectInfo.GetTypeFullName(word);
-			if (!string.IsNullOrEmpty(fullName)) return fullName;
+			if (!string.IsNullOrEmpty(fullName))
+			{
+				string summary = TemplateProjectInfo.GetSourceTypeSummary(word);
+				if (!string.IsNullOrEmpty(summary)) return fullName + "\n" + summary;
+				return fullName;
+			}
 			return null;
 		}
 
@@ -466,7 +471,9 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var member in members)
 			{
 				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
-				return "(" + member.Kind + ") " + member.DisplayText;
+				string description = "(" + member.Kind + ") " + member.DisplayText;
+				if (!string.IsNullOrEmpty(member.Summary)) return description + "\n" + member.Summary;
+				return description;
 			}
 			return null;
 		}

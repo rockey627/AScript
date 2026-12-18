@@ -782,7 +782,10 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetTypeDescription(string name)
 		{
 			string full = TemplateProjectInfo.GetTypeFullName(name);
-			return string.IsNullOrEmpty(full) ? "当前项目的类型" : "类型 " + full;
+			string description = string.IsNullOrEmpty(full) ? "当前项目的类型" : "类型 " + full;
+			string summary = TemplateProjectInfo.GetSourceTypeSummary(name);
+			if (!string.IsNullOrEmpty(summary)) return description + "\n" + summary;
+			return description;
 		}
 
 		#endregion
@@ -896,8 +899,9 @@ namespace AScriptToolkit.TemplateLanguage
 				TemplateCompletionKind kind = member.Kind == "方法"
 					? TemplateCompletionKind.Method
 					: TemplateCompletionKind.Property;
-				items.Add(new TemplateCompletionEntry(member.Name, member.Name,
-					member.Kind + " " + member.DisplayText, kind));
+				string description = member.Kind + " " + member.DisplayText;
+				if (!string.IsNullOrEmpty(member.Summary)) description += "\n" + member.Summary;
+				items.Add(new TemplateCompletionEntry(member.Name, member.Name, description, kind));
 			}
 		}
 

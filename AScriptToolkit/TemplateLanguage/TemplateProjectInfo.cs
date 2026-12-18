@@ -168,6 +168,14 @@ namespace AScriptToolkit.TemplateLanguage
 			public Dictionary<string, List<SourceMemberInfo>> SourceMembersBySimpleName =
 				new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
 
+			/// <summary>源文件中类型的文档注释（按「命名空间.类型名」保存）</summary>
+			public Dictionary<string, string> SourceTypeSummariesByFullName =
+				new Dictionary<string, string>(StringComparer.Ordinal);
+
+			/// <summary>源文件中类型的文档注释（按类型名保存）</summary>
+			public Dictionary<string, string> SourceTypeSummariesBySimpleName =
+				new Dictionary<string, string>(StringComparer.Ordinal);
+
 			/// <summary>当前项目的命名空间</summary>
 			public string CurrentNamespace;
 
@@ -567,6 +575,28 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取项目源文件中某个类型的文档注释（&lt;summary&gt;）</para>
+		/// </summary>
+		/// <param name="typeName">类型名，可以是简单名（Order）或完整名（AScript.Test.Consoles.Order）</param>
+		public static string GetSourceTypeSummary(string typeName)
+		{
+			if (string.IsNullOrEmpty(typeName)) return null;
+			EnsureSourceScanned();
+			lock (_sync)
+			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return null;
+				string summary;
+				if (scope.SourceTypeSummariesByFullName.TryGetValue(typeName, out summary)) return summary;
+				string simpleName = typeName;
+				int dot = simpleName.LastIndexOf('.');
+				if (dot > 0 && dot < simpleName.Length - 1) simpleName = simpleName.Substring(dot + 1);
+				if (scope.SourceTypeSummariesBySimpleName.TryGetValue(simpleName, out summary)) return summary;
+			}
+			return null;
+		}
+
+		/// <summary>
 		/// <para>按名称查找类型</para>
 		/// <para>支持简单名（List、StringBuilder）与完整名（System.Text.StringBuilder）</para>
 		/// </summary>
@@ -827,6 +857,8 @@ namespace AScriptToolkit.TemplateLanguage
 			var typeSet = new HashSet<string>(StringComparer.Ordinal);
 			var membersByFullName = new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
 			var membersBySimpleName = new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+			var summariesByFullName = new Dictionary<string, string>(StringComparer.Ordinal);
+			var summariesBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
 
 			string documentPath = scope.DocumentPath;
 
@@ -840,7 +872,7 @@ namespace AScriptToolkit.TemplateLanguage
 					? currentProjectNamespaces
 					: null;
 				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet, own,
-					membersByFullName, membersBySimpleName);
+					membersByFullName, membersBySimpleName, summariesByFullName, summariesBySimpleName);
 			}
 
 			string currentNamespace = ResolveCurrentNamespace(currentProject, currentProjectNamespaces);
@@ -851,6 +883,8 @@ namespace AScriptToolkit.TemplateLanguage
 				scope.SourceTypesByNamespace = typesByNamespace;
 				scope.SourceMembersByFullName = membersByFullName;
 				scope.SourceMembersBySimpleName = membersBySimpleName;
+				scope.SourceTypeSummariesByFullName = summariesByFullName;
+				scope.SourceTypeSummariesBySimpleName = summariesBySimpleName;
 				scope.CurrentNamespace = currentNamespace;
 			}
 		}
@@ -1261,7 +1295,9 @@ namespace AScriptToolkit.TemplateLanguage
 			Dictionary<string, List<string>> typesByNamespace, HashSet<string> typeSet,
 			List<string> projectNamespaces,
 			Dictionary<string, List<SourceMemberInfo>> membersByFullName,
-			Dictionary<string, List<SourceMemberInfo>> membersBySimpleName)
+			Dictionary<string, List<SourceMemberInfo>> membersBySimpleName,
+			Dictionary<string, string> summariesByFullName,
+			Dictionary<string, string> summariesBySimpleName)
 		{
 			string directory = Path.GetDirectoryName(projectFile);
 			if (string.IsNullOrEmpty(directory)) return;
@@ -1302,7 +1338,9 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 
 				// 类型中的成员：项目程序集无法在 VS 中加载时，成员信息只能来自源代码
-				SourceMemberScanner.Scan(code, namespacePositions, membersByFullName, membersBySimpleName);
+				// 文档注释从原文读取（注释在扫描时被屏蔽了）
+				SourceMemberScanner.Scan(code, content, namespacePositions,
+					membersByFullName, membersBySimpleName, summariesByFullName, summariesBySimpleName);
 			}
 		}
 
@@ -2008,6 +2046,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>去掉注释与字符串字面量，避免把注释中的 class 等关键字误判为类型声明</para>
+		/// <para>被屏蔽的部分用空格替换，换行保留，因此结果与原文长度一致，位置一一对应</para>
 		/// </summary>
 		private static string StripCommentsAndStrings(string content)
 		{
@@ -2018,36 +2057,60 @@ namespace AScriptToolkit.TemplateLanguage
 				char c = content[i];
 				if (c == '/' && i + 1 < content.Length && content[i + 1] == '/')
 				{
-					while (i < content.Length && content[i] != '\r' && content[i] != '\n') i++;
+					while (i < content.Length && content[i] != '\r' && content[i] != '\n')
+					{
+						builder.Append(' ');
+						i++;
+					}
 					continue;
 				}
 				if (c == '/' && i + 1 < content.Length && content[i + 1] == '*')
 				{
+					builder.Append("  ");
 					i += 2;
-					while (i + 1 < content.Length && !(content[i] == '*' && content[i + 1] == '/')) i++;
-					i = Math.Min(content.Length, i + 2);
-					builder.Append(' ');
+					while (i < content.Length && !(content[i] == '*' && i + 1 < content.Length && content[i + 1] == '/'))
+					{
+						builder.Append(content[i] == '\r' || content[i] == '\n' ? content[i] : ' ');
+						i++;
+					}
+					if (i < content.Length)
+					{
+						builder.Append("  ");
+						i = Math.Min(content.Length, i + 2);
+					}
 					continue;
 				}
 				if (c == '"' || c == '\'')
 				{
 					char quote = c;
+					bool verbatim = quote == '"' && i > 0 && content[i - 1] == '@';
+					builder.Append(' ');
 					i++;
 					while (i < content.Length)
 					{
-						if (content[i] == '\\')
+						if (!verbatim && content[i] == '\\')
 						{
-							i += 2;
+							int count = Math.Min(2, content.Length - i);
+							builder.Append(' ', count);
+							i += count;
 							continue;
 						}
 						if (content[i] == quote)
 						{
+							// 逐字字符串里的 "" 表示一个引号
+							if (verbatim && i + 1 < content.Length && content[i + 1] == quote)
+							{
+								builder.Append("  ");
+								i += 2;
+								continue;
+							}
+							builder.Append(' ');
 							i++;
 							break;
 						}
+						builder.Append(content[i] == '\r' || content[i] == '\n' ? content[i] : ' ');
 						i++;
 					}
-					builder.Append(' ');
 					continue;
 				}
 				builder.Append(c);

@@ -23,35 +23,45 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>声明该成员的类型的短名称（例如 Order）</summary>
 		public string DeclaringTypeName { get; private set; }
 
+		/// <summary>文档注释中的说明（来自源码的 /// &lt;summary&gt;，没有则为 null）</summary>
+		public string Summary { get; private set; }
+
 		public SourceMemberInfo(string name, string typeName, string kind, string parameters)
-			: this(name, typeName, kind, parameters, null)
+			: this(name, typeName, kind, parameters, null, null)
 		{
 		}
 
 		public SourceMemberInfo(string name, string typeName, string kind, string parameters, string declaringTypeName)
+			: this(name, typeName, kind, parameters, declaringTypeName, null)
+		{
+		}
+
+		public SourceMemberInfo(string name, string typeName, string kind, string parameters,
+			string declaringTypeName, string summary)
 		{
 			this.Name = name;
 			this.TypeName = typeName;
 			this.Kind = kind;
 			this.Parameters = parameters;
 			this.DeclaringTypeName = declaringTypeName;
+			this.Summary = summary;
 		}
 
 		/// <summary>
-		/// <para>显示文本，例如：属性 string Order.OrderNo、方法 bool customFlag(Order order)</para>
-		/// <para>属性带上所属类型的短名称，方便区分不同类里的同名属性</para>
+		/// <para>显示文本，例如：属性 string Order.OrderNo、方法 bool Order.customFlag(Order order)</para>
+		/// <para>成员前带上所属类型的短名称，方便区分不同类里的同名成员</para>
 		/// </summary>
 		public string DisplayText
 		{
 			get
 			{
+				string prefix = string.IsNullOrEmpty(this.DeclaringTypeName) ? string.Empty : this.DeclaringTypeName + ".";
 				if (this.Kind == "方法")
 				{
 					string type = string.IsNullOrEmpty(this.TypeName) ? "void" : this.TypeName;
-					return type + " " + this.Name + "(" + (this.Parameters ?? string.Empty) + ")";
+					return type + " " + prefix + this.Name + "(" + (this.Parameters ?? string.Empty) + ")";
 				}
-				if (string.IsNullOrEmpty(this.TypeName)) return this.Name;
-				string prefix = string.IsNullOrEmpty(this.DeclaringTypeName) ? string.Empty : this.DeclaringTypeName + ".";
+				if (string.IsNullOrEmpty(this.TypeName)) return prefix + this.Name;
 				return this.TypeName + " " + prefix + this.Name;
 			}
 		}
@@ -94,28 +104,47 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>扫描源代码中的类型成员</para>
 		/// </summary>
-		/// <param name="code">去掉注释与字符串的源代码</param>
+		/// <param name="code">去掉注释与字符串的源代码（与原文等长，位置一一对应）</param>
+		/// <param name="originalCode">源码原文（用于读取文档注释）</param>
 		/// <param name="namespacePositions">命名空间声明的位置与名称</param>
 		/// <param name="byFullName">按「命名空间.类型名」保存的成员</param>
 		/// <param name="bySimpleName">按类型名保存的成员</param>
-		public static void Scan(string code, List<KeyValuePair<int, string>> namespacePositions,
+		/// <param name="summariesByFullName">按「命名空间.类型名」保存的类型文档注释</param>
+		/// <param name="summariesBySimpleName">按类型名保存的类型文档注释</param>
+		public static void Scan(string code, string originalCode, List<KeyValuePair<int, string>> namespacePositions,
 			Dictionary<string, List<SourceMemberInfo>> byFullName,
-			Dictionary<string, List<SourceMemberInfo>> bySimpleName)
+			Dictionary<string, List<SourceMemberInfo>> bySimpleName,
+			Dictionary<string, string> summariesByFullName,
+			Dictionary<string, string> summariesBySimpleName)
 		{
 			if (string.IsNullOrEmpty(code)) return;
+
+			var docBlocks = SourceDocReader.Parse(originalCode);
 
 			foreach (Match typeMatch in _typeRegex.Matches(code))
 			{
 				string typeName = typeMatch.Groups[1].Value;
-				string body = GetBody(code, typeMatch.Index + typeMatch.Length);
+				int bodyStart;
+				string body = GetBody(code, typeMatch.Index + typeMatch.Length, out bodyStart);
 				if (string.IsNullOrEmpty(body)) continue;
-
-				var members = new List<SourceMemberInfo>();
-				CollectMembers(body, members, typeName);
-				if (members.Count == 0) continue;
 
 				string namespaceName = FindNamespaceAt(namespacePositions, typeMatch.Index);
 				string fullName = string.IsNullOrEmpty(namespaceName) ? typeName : namespaceName + "." + typeName;
+
+				string summary = SourceDocReader.FindSummary(docBlocks, originalCode,
+					FindDeclarationStart(code, typeMatch.Index));
+				if (!string.IsNullOrEmpty(summary))
+				{
+					if (summariesByFullName != null && !summariesByFullName.ContainsKey(fullName))
+						summariesByFullName[fullName] = summary;
+					if (summariesBySimpleName != null && !summariesBySimpleName.ContainsKey(typeName))
+						summariesBySimpleName[typeName] = summary;
+				}
+
+				var members = new List<SourceMemberInfo>();
+				CollectMembers(body, bodyStart, members, typeName, docBlocks, originalCode);
+				if (members.Count == 0) continue;
+
 				Add(byFullName, fullName, members);
 				Add(bySimpleName, typeName, members);
 			}
@@ -137,10 +166,31 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取类型声明的开始位置</para>
+		/// <para>声明从上一个语句结束（; { }）之后开始，文档注释就挂在它前面</para>
+		/// </summary>
+		private static int FindDeclarationStart(string code, int typeIndex)
+		{
+			int i = typeIndex - 1;
+			while (i >= 0)
+			{
+				char c = code[i];
+				if (c == '{' || c == '}' || c == ';') break;
+				i--;
+			}
+			int start = i + 1;
+			while (start < code.Length && char.IsWhiteSpace(code[start])) start++;
+			return start;
+		}
+
+		/// <summary>
 		/// <para>取类型声明之后的大括号中的内容</para>
 		/// <para>没有类型体（例如 record 的主构造函数写法）时返回 null</para>
 		/// </summary>
-		private static string GetBody(string code, int fromIndex)
+		/// <param name="code">源代码</param>
+		/// <param name="fromIndex">开始查找的位置</param>
+		/// <param name="bodyStart">类型体的起始位置（在 code 中的偏移）</param>
+		private static string GetBody(string code, int fromIndex, out int bodyStart)
 		{
 			int limit = Math.Min(code.Length, fromIndex + 500);
 			int start = -1;
@@ -153,9 +203,17 @@ namespace AScriptToolkit.TemplateLanguage
 					break;
 				}
 				// 声明以分号结束，说明没有类型体
-				if (c == ';') return null;
+				if (c == ';')
+				{
+					bodyStart = fromIndex;
+					return null;
+				}
 			}
-			if (start < 0) return null;
+			if (start < 0)
+			{
+				bodyStart = fromIndex;
+				return null;
+			}
 
 			int depth = 0;
 			for (int i = start; i < code.Length; i++)
@@ -165,16 +223,28 @@ namespace AScriptToolkit.TemplateLanguage
 				else if (c == '}')
 				{
 					depth--;
-					if (depth == 0) return code.Substring(start + 1, i - start - 1);
+					if (depth == 0)
+					{
+						bodyStart = start + 1;
+						return code.Substring(start + 1, i - start - 1);
+					}
 				}
 			}
+			bodyStart = start + 1;
 			return code.Substring(start + 1);
 		}
 
 		/// <summary>
 		/// 收集类型体中的成员
 		/// </summary>
-		private static void CollectMembers(string body, List<SourceMemberInfo> members, string declaringTypeName)
+		/// <param name="body">类型体的内容</param>
+		/// <param name="bodyStart">类型体在源代码中的起始位置</param>
+		/// <param name="members">收集到的成员</param>
+		/// <param name="declaringTypeName">所属类型的名称</param>
+		/// <param name="docBlocks">源码中的文档注释</param>
+		/// <param name="originalCode">源码原文</param>
+		private static void CollectMembers(string body, int bodyStart, List<SourceMemberInfo> members,
+			string declaringTypeName, List<SourceDocReader.DocBlock> docBlocks, string originalCode)
 		{
 			var names = new HashSet<string>(StringComparer.Ordinal);
 
@@ -183,7 +253,8 @@ namespace AScriptToolkit.TemplateLanguage
 				string type = match.Groups[1].Value.Trim();
 				string name = match.Groups[2].Value;
 				if (!IsValidMember(type, name) || !names.Add(name)) continue;
-				members.Add(new SourceMemberInfo(name, type, "属性", null, declaringTypeName));
+				members.Add(new SourceMemberInfo(name, type, "属性", null, declaringTypeName,
+					FindSummary(docBlocks, originalCode, bodyStart + match.Index)));
 			}
 
 			foreach (Match match in _methodRegex.Matches(body))
@@ -192,7 +263,8 @@ namespace AScriptToolkit.TemplateLanguage
 				string name = match.Groups[2].Value;
 				string parameters = match.Groups[3].Value.Trim();
 				if (!IsValidMember(type, name) || !names.Add(name)) continue;
-				members.Add(new SourceMemberInfo(name, type, "方法", parameters, declaringTypeName));
+				members.Add(new SourceMemberInfo(name, type, "方法", parameters, declaringTypeName,
+					FindSummary(docBlocks, originalCode, bodyStart + match.Index)));
 			}
 
 			foreach (Match match in _fieldRegex.Matches(body))
@@ -200,7 +272,8 @@ namespace AScriptToolkit.TemplateLanguage
 				string type = match.Groups[1].Value.Trim();
 				string name = match.Groups[2].Value;
 				if (!IsValidMember(type, name) || !names.Add(name)) continue;
-				members.Add(new SourceMemberInfo(name, type, "字段", null, declaringTypeName));
+				members.Add(new SourceMemberInfo(name, type, "字段", null, declaringTypeName,
+					FindSummary(docBlocks, originalCode, bodyStart + match.Index)));
 			}
 		}
 
@@ -209,6 +282,15 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(type) || string.IsNullOrEmpty(name)) return false;
 			if (_typeKeywords.Contains(type) || _typeKeywords.Contains(name)) return false;
 			return true;
+		}
+
+		/// <summary>
+		/// 取出成员声明之前的文档注释
+		/// </summary>
+		private static string FindSummary(List<SourceDocReader.DocBlock> docBlocks, string originalCode, int index)
+		{
+			if (docBlocks == null || docBlocks.Count == 0) return null;
+			return SourceDocReader.FindSummary(docBlocks, originalCode, index);
 		}
 
 		private static void Add(Dictionary<string, List<SourceMemberInfo>> index, string key, List<SourceMemberInfo> members)
