@@ -145,13 +145,18 @@ namespace AScriptToolkit.Editor
 				if (!this._documentFactoryService.TryGetTextDocument(this._buffer, out document)) return;
 				string path = document.FilePath;
 				if (string.IsNullOrEmpty(path)) return;
-				if (string.Equals(path, this._documentPath, StringComparison.OrdinalIgnoreCase)) return;
+				bool changed = !string.Equals(path, this._documentPath, StringComparison.OrdinalIgnoreCase);
 				this._documentPath = path;
+				// 每次都激活文档所属的项目范围：多个模板文件同时打开时，
+				// 保证当前文档看到的是自己项目里的类型（不同项目可能有同名类型）
 				TemplateProjectInfo.SetDocumentPath(path);
-				// 只扫描源文件：悬停提示不需要磁盘上的程序集，
-				// 加载程序集会占用 VS 进程的程序集加载锁，容易让界面卡住
-				TemplateProjectInfo.WarmUpSource();
-				AScriptLog.Write("悬停提示 - 当前文档：" + path);
+				if (changed)
+				{
+					// 只扫描源文件：悬停提示不需要磁盘上的程序集，
+					// 加载程序集会占用 VS 进程的程序集加载锁，容易让界面卡住
+					TemplateProjectInfo.WarmUpSource();
+					AScriptLog.Write("悬停提示 - 当前文档：" + path);
+				}
 			}
 			catch (Exception ex)
 			{

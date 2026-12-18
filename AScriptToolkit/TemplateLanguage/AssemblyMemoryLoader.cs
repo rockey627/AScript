@@ -25,6 +25,9 @@ namespace AScriptToolkit.TemplateLanguage
 		private static readonly Dictionary<string, Assembly> _assemblies =
 			new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
 
+		/// <summary>程序集实例 -> 加载它的文件路径（从内存加载的程序集没有 Location）</summary>
+		private static readonly Dictionary<Assembly, string> _sourcePaths = new Dictionary<Assembly, string>();
+
 		/// <summary>正在加载中的程序集路径（防止互相引用时无限递归）</summary>
 		private static readonly HashSet<string> _loading = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -141,12 +144,34 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				Assembly assembly = Assembly.Load(bytes);
 				AddProbeDirectory(Path.GetDirectoryName(fullPath));
+				lock (_sync)
+				{
+					// 记录来源路径：从内存加载的程序集没有 Location，需要靠它判断归属的项目
+					if (!_sourcePaths.ContainsKey(assembly)) _sourcePaths[assembly] = fullPath;
+				}
 				return assembly;
 			}
 			catch (Exception)
 			{
 				// 加载失败（例如缺少依赖）时忽略该程序集
 				return null;
+			}
+		}
+
+		/// <summary>
+		/// <para>取得程序集的来源文件路径</para>
+		/// <para>从内存加载的程序集没有 <see cref="Assembly.Location"/>，用它来区分</para>
+		/// <para>「哪个项目的编译产物」</para>
+		/// </summary>
+		/// <param name="assembly">程序集</param>
+		/// <returns>来源文件路径；未知时返回 null</returns>
+		public static string GetSourcePath(Assembly assembly)
+		{
+			if (assembly == null) return null;
+			lock (_sync)
+			{
+				string path;
+				return _sourcePaths.TryGetValue(assembly, out path) ? path : null;
 			}
 		}
 

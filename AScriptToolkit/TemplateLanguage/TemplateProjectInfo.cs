@@ -49,49 +49,33 @@ namespace AScriptToolkit.TemplateLanguage
 			"bin", "obj", ".git", ".vs", "packages", "node_modules", "TestResults",
 		};
 
-		private static string _documentPath;
-		private static DateTime _sourceScanTime = DateTime.MinValue;
-		private static DateTime _assemblyScanTime = DateTime.MinValue;
-		private static bool _sourceScanning;
-		private static bool _assemblyScanning;
+		/// <summary>
+		/// <para>各个项目范围的扫描结果</para>
+		/// <para>按「项目所在目录」区分：同一个项目里的多个模板文件共享一份结果，</para>
+		/// <para>不同项目（例如两个测试项目里都有 Order 类型）各自一份，互不干扰</para>
+		/// </summary>
+		private static readonly Dictionary<string, ScopeData> _scopes =
+			new Dictionary<string, ScopeData>(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>最近一次激活的项目范围</summary>
+		private static ScopeData _currentScope;
+
+		/// <summary>
+		/// <para>当前线程激活的项目范围</para>
+		/// <para>同时打开多个模板文件时，各文件的补全可能运行在不同的线程上，</para>
+		/// <para>用线程级的范围避免互相串扰</para>
+		/// </summary>
+		[ThreadStatic]
+		private static ScopeData _ambientScope;
+
+		/// <summary>
+		/// <para>编译产物（bin / obj 下的 dll）→ 所属项目范围</para>
+		/// <para>运行时扫描时据此排除其它项目的产物，避免同名类型互相串扰</para>
+		/// </summary>
+		private static readonly Dictionary<string, string> _outputOwners =
+			new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 		#region 扫描结果
-
-		/// <summary>源文件扫描得到的命名空间</summary>
-		private static List<string> _sourceNamespaces = new List<string>();
-
-		/// <summary>源文件扫描得到的「命名空间 → 类型名」</summary>
-		private static Dictionary<string, List<string>> _sourceTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-
-		/// <summary>程序集扫描得到的命名空间</summary>
-		private static List<string> _assemblyNamespaces = new List<string>();
-
-		/// <summary>程序集扫描得到的「命名空间 → 类型名」</summary>
-		private static Dictionary<string, List<string>> _assemblyTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-
-		/// <summary>程序集扫描得到的「类型全名 → 类型」</summary>
-		private static Dictionary<string, Type> _assemblyTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
-
-		/// <summary>程序集扫描得到的「类型名 → 类型」</summary>
-		private static Dictionary<string, Type> _assemblyTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
-
-		/// <summary>扫描过的程序集路径（用于索引 XML 文档注释）</summary>
-		private static List<string> _assemblyPaths = new List<string>();
-
-		/// <summary>进程内已加载程序集扫描得到的命名空间</summary>
-		private static List<string> _runtimeNamespaces = new List<string>();
-
-		/// <summary>进程内已加载程序集扫描得到的「命名空间 → 类型名」</summary>
-		private static Dictionary<string, List<string>> _runtimeTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-
-		/// <summary>进程内已加载程序集扫描得到的「类型全名 → 类型」</summary>
-		private static Dictionary<string, Type> _runtimeTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
-
-		/// <summary>进程内已加载程序集扫描得到的「类型名 → 类型」</summary>
-		private static Dictionary<string, Type> _runtimeTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
-
-		private static bool _runtimeScanning;
-		private static DateTime _runtimeScanTime = DateTime.MinValue;
 
 		/// <summary>核心程序集（框架基础库）扫描得到的命名空间</summary>
 		private static List<string> _coreNamespaces = new List<string>();
@@ -131,54 +115,122 @@ namespace AScriptToolkit.TemplateLanguage
 			"System.Threading.Tasks", "System.Xml", "System.Xml.Linq",
 		};
 
-		/// <summary>合并后的命名空间</summary>
-		private static List<string> _namespaces = new List<string>();
-
-		/// <summary>合并后的「命名空间 → 类型名」</summary>
-		private static Dictionary<string, List<string>> _typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-
-		/// <summary>合并后的类型名</summary>
-		private static List<string> _typeNames = new List<string>();
-
-		/// <summary>合并后的类型全名（命名空间.类型名）</summary>
-		private static List<string> _typeFullNames = new List<string>();
-
-		/// <summary>「类型名 → 类型全名」</summary>
-		private static Dictionary<string, string> _typeFullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
-
-		/// <summary>合并后的「命名空间 → CLR 类型」（用于查找扩展方法）</summary>
-		private static Dictionary<string, List<Type>> _clrTypesByNamespace = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
-
-		/// <summary>当前项目的命名空间</summary>
-		private static string _currentNamespace;
-
 		/// <summary>类型的注释（XML 文档）</summary>
 		private static readonly Dictionary<string, string> _typeSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
 
 		/// <summary>成员的注释（XML 文档）</summary>
 		private static readonly Dictionary<string, string> _memberSummaries = new Dictionary<string, string>(StringComparer.Ordinal);
 
-		/// <summary>项目源文件中扫描到的成员（按「命名空间.类型名」保存）</summary>
-		private static Dictionary<string, List<SourceMemberInfo>> _sourceMembersByFullName =
-			new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
-
-		/// <summary>项目源文件中扫描到的成员（按类型名保存）</summary>
-		private static Dictionary<string, List<SourceMemberInfo>> _sourceMembersBySimpleName =
-			new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
-
 		#endregion
+
+		/// <summary>
+		/// <para>一个项目范围的扫描结果</para>
+		/// <para>不同项目各自一份，避免同名类型（例如两个项目里都有 Order）互相串扰</para>
+		/// </summary>
+		private sealed class ScopeData
+		{
+			/// <summary>范围标识（项目所在目录）</summary>
+			public string Key;
+
+			/// <summary>代表文档路径（用于确定项目范围）</summary>
+			public string DocumentPath;
+
+			/// <summary>参与扫描的项目文件</summary>
+			public List<string> Projects = new List<string>();
+
+			/// <summary>源文件扫描时间</summary>
+			public DateTime SourceScanTime = DateTime.MinValue;
+
+			/// <summary>程序集扫描时间</summary>
+			public DateTime AssemblyScanTime = DateTime.MinValue;
+
+			/// <summary>进程内程序集扫描时间</summary>
+			public DateTime RuntimeScanTime = DateTime.MinValue;
+
+			public bool SourceScanning;
+			public bool AssemblyScanning;
+			public bool RuntimeScanning;
+
+			/// <summary>源文件扫描得到的命名空间</summary>
+			public List<string> SourceNamespaces = new List<string>();
+
+			/// <summary>源文件扫描得到的「命名空间 → 类型名」</summary>
+			public Dictionary<string, List<string>> SourceTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+			/// <summary>源文件扫描得到的「类型名 → 类型全名」</summary>
+			public Dictionary<string, string> TypeFullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
+
+			/// <summary>源文件中扫描到的成员（按「命名空间.类型名」保存）</summary>
+			public Dictionary<string, List<SourceMemberInfo>> SourceMembersByFullName =
+				new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+
+			/// <summary>源文件中扫描到的成员（按类型名保存）</summary>
+			public Dictionary<string, List<SourceMemberInfo>> SourceMembersBySimpleName =
+				new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+
+			/// <summary>当前项目的命名空间</summary>
+			public string CurrentNamespace;
+
+			/// <summary>程序集扫描得到的命名空间</summary>
+			public List<string> AssemblyNamespaces = new List<string>();
+
+			/// <summary>程序集扫描得到的「命名空间 → 类型名」</summary>
+			public Dictionary<string, List<string>> AssemblyTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+			/// <summary>程序集扫描得到的「类型全名 → 类型」</summary>
+			public Dictionary<string, Type> AssemblyTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+			/// <summary>程序集扫描得到的「类型名 → 类型」</summary>
+			public Dictionary<string, Type> AssemblyTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+			/// <summary>扫描过的程序集路径（用于索引 XML 文档注释）</summary>
+			public List<string> AssemblyPaths = new List<string>();
+
+			/// <summary>本项目自己的编译产物（完整路径）</summary>
+			public HashSet<string> OutputPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+			/// <summary>进程内已加载程序集扫描得到的命名空间</summary>
+			public List<string> RuntimeNamespaces = new List<string>();
+
+			/// <summary>进程内已加载程序集扫描得到的「命名空间 → 类型名」</summary>
+			public Dictionary<string, List<string>> RuntimeTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+			/// <summary>进程内已加载程序集扫描得到的「类型全名 → 类型」</summary>
+			public Dictionary<string, Type> RuntimeTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+			/// <summary>进程内已加载程序集扫描得到的「类型名 → 类型」</summary>
+			public Dictionary<string, Type> RuntimeTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+			/// <summary>合并后的命名空间</summary>
+			public List<string> Namespaces = new List<string>();
+
+			/// <summary>合并后的「命名空间 → 类型名」</summary>
+			public Dictionary<string, List<string>> TypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+			/// <summary>合并后的类型名</summary>
+			public List<string> TypeNames = new List<string>();
+
+			/// <summary>合并后的类型全名（命名空间.类型名）</summary>
+			public List<string> TypeFullNames = new List<string>();
+
+			/// <summary>合并后的「命名空间 → CLR 类型」（用于查找扩展方法）</summary>
+			public Dictionary<string, List<Type>> ClrTypesByNamespace = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+		}
 
 		/// <summary>
 		/// 初始化时先合并一次结果，保证常用命名空间立即可用
 		/// </summary>
 		static TemplateProjectInfo()
 		{
-			MergeResults();
+			ScanCoreFramework();
 		}
 
 		/// <summary>
-		/// <para>根据当前文档的路径设置扫描目标</para>
+		/// <para>根据当前文档的路径设置扫描目标，并激活它所属的项目范围</para>
 		/// <para>从文档所在目录向上查找包含 .csproj 的目录，把它当作当前项目</para>
+		/// <para>不同项目的数据各自保存，切换文档不会互相影响</para>
+		/// <para>同时打开多个模板文件时，每个文件的操作都要调用一次，</para>
+		/// <para>避免「后打开的项目覆盖先打开的项目」造成同名类型串扰</para>
 		/// </summary>
 		/// <param name="filePath">当前文档的路径</param>
 		public static void SetDocumentPath(string filePath)
@@ -186,11 +238,94 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(filePath)) return;
 			lock (_sync)
 			{
-				if (string.Equals(_documentPath, filePath, StringComparison.OrdinalIgnoreCase)) return;
-				_documentPath = filePath;
-				_sourceScanTime = DateTime.MinValue;
-				_assemblyScanTime = DateTime.MinValue;
-				MergeResults();
+				ScopeData scope = GetOrCreateScope(filePath);
+				_currentScope = scope;
+				// 线程级的范围：补全可能在其它线程上执行，用它保证同一份文档的操作看到同一份数据
+				_ambientScope = scope;
+			}
+		}
+
+		/// <summary>
+		/// 取得（必要时创建）文档所属的项目范围
+		/// </summary>
+		private static ScopeData GetOrCreateScope(string filePath)
+		{
+			string key = GetScopeKey(filePath);
+			if (string.IsNullOrEmpty(key)) key = filePath;
+
+			ScopeData scope;
+			if (_scopes.TryGetValue(key, out scope)) return scope;
+
+			scope = new ScopeData { Key = key, DocumentPath = filePath };
+			_scopes[key] = scope;
+			return scope;
+		}
+
+		/// <summary>
+		/// <para>项目范围的标识：文档所在的项目目录</para>
+		/// <para>同一个项目里的所有文件共享一个范围，不同项目互相隔离</para>
+		/// </summary>
+		private static string GetScopeKey(string filePath)
+		{
+			string directory;
+			try
+			{
+				directory = Path.GetDirectoryName(filePath);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			if (string.IsNullOrEmpty(directory)) return null;
+
+			string current = directory;
+			for (int i = 0; i < 10 && !string.IsNullOrEmpty(current); i++)
+			{
+				try
+				{
+					string[] files = Directory.GetFiles(current, "*.csproj");
+					if (files.Length > 0)
+					{
+						return Path.GetFullPath(current);
+					}
+				}
+				catch (Exception)
+				{
+					// 忽略无权限的目录
+				}
+				DirectoryInfo parent = Directory.GetParent(current);
+				if (parent == null) break;
+				current = parent.FullName;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 当前生效的项目范围（优先使用线程级的范围）
+		/// </summary>
+		private static ScopeData ActiveScope
+		{
+			get
+			{
+				ScopeData scope = _ambientScope;
+				if (scope != null) return scope;
+				return _currentScope;
+			}
+		}
+
+		/// <summary>
+		/// <para>当前生效的项目范围标识</para>
+		/// <para>用于按项目范围缓存数据（例如扩展方法），避免不同项目之间串扰</para>
+		/// </summary>
+		internal static string CurrentScopeKey
+		{
+			get
+			{
+				lock (_sync)
+				{
+					ScopeData scope = ActiveScope;
+					return scope == null ? string.Empty : scope.Key;
+				}
 			}
 		}
 
@@ -225,7 +360,8 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					return _namespaces;
+					ScopeData scope = ActiveScope;
+					return scope == null ? (IReadOnlyList<string>)new string[0] : scope.Namespaces;
 				}
 			}
 		}
@@ -240,7 +376,8 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					return _typeNames;
+					ScopeData scope = ActiveScope;
+					return scope == null ? (IReadOnlyList<string>)new string[0] : scope.TypeNames;
 				}
 			}
 		}
@@ -255,7 +392,8 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					return _typeFullNames;
+					ScopeData scope = ActiveScope;
+					return scope == null ? (IReadOnlyList<string>)new string[0] : scope.TypeFullNames;
 				}
 			}
 		}
@@ -272,9 +410,11 @@ namespace AScriptToolkit.TemplateLanguage
 			EnsureScanned();
 			lock (_sync)
 			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return result;
 				string start = prefix.Length == 0 ? string.Empty : prefix + ".";
 				var seen = new HashSet<string>(StringComparer.Ordinal);
-				foreach (string ns in _namespaces)
+				foreach (string ns in scope.Namespaces)
 				{
 					if (ns.Length <= start.Length) continue;
 					if (!ns.StartsWith(start, StringComparison.Ordinal)) continue;
@@ -297,10 +437,14 @@ namespace AScriptToolkit.TemplateLanguage
 			EnsureScanned();
 			lock (_sync)
 			{
-				List<string> list;
-				if (ns != null && _typesByNamespace.TryGetValue(ns, out list))
+				ScopeData scope = ActiveScope;
+				if (scope != null && ns != null)
 				{
-					return list.ToArray();
+					List<string> list;
+					if (scope.TypesByNamespace.TryGetValue(ns, out list))
+					{
+						return list.ToArray();
+					}
 				}
 				return new string[0];
 			}
@@ -316,8 +460,10 @@ namespace AScriptToolkit.TemplateLanguage
 			EnsureScanned();
 			lock (_sync)
 			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return false;
 				string start = prefix + ".";
-				foreach (string ns in _namespaces)
+				foreach (string ns in scope.Namespaces)
 				{
 					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
 					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
@@ -337,7 +483,8 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					return _currentNamespace;
+					ScopeData scope = ActiveScope;
+					return scope == null ? null : scope.CurrentNamespace;
 				}
 			}
 		}
@@ -352,7 +499,8 @@ namespace AScriptToolkit.TemplateLanguage
 				EnsureScanned();
 				lock (_sync)
 				{
-					return _sourceNamespaces;
+					ScopeData scope = ActiveScope;
+					return scope == null ? (IReadOnlyList<string>)new string[0] : scope.SourceNamespaces;
 				}
 			}
 		}
@@ -369,8 +517,10 @@ namespace AScriptToolkit.TemplateLanguage
 			EnsureScanned();
 			lock (_sync)
 			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return result;
 				List<Type> list;
-				if (_clrTypesByNamespace.TryGetValue(ns, out list)) result.AddRange(list);
+				if (scope.ClrTypesByNamespace.TryGetValue(ns, out list)) result.AddRange(list);
 			}
 			return result;
 		}
@@ -385,8 +535,10 @@ namespace AScriptToolkit.TemplateLanguage
 			EnsureSourceScanned();
 			lock (_sync)
 			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return null;
 				string full;
-				if (_typeFullNameBySimpleName.TryGetValue(simpleName, out full)) return full;
+				if (scope.TypeFullNameBySimpleName.TryGetValue(simpleName, out full)) return full;
 			}
 			return null;
 		}
@@ -402,12 +554,14 @@ namespace AScriptToolkit.TemplateLanguage
 			EnsureSourceScanned();
 			lock (_sync)
 			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return new SourceMemberInfo[0];
 				List<SourceMemberInfo> list;
-				if (_sourceMembersByFullName.TryGetValue(typeName, out list)) return list;
+				if (scope.SourceMembersByFullName.TryGetValue(typeName, out list)) return list;
 				string simpleName = typeName;
 				int dot = simpleName.LastIndexOf('.');
 				if (dot > 0 && dot < simpleName.Length - 1) simpleName = simpleName.Substring(dot + 1);
-				if (_sourceMembersBySimpleName.TryGetValue(simpleName, out list)) return list;
+				if (scope.SourceMembersBySimpleName.TryGetValue(simpleName, out list)) return list;
 			}
 			return new SourceMemberInfo[0];
 		}
@@ -427,10 +581,15 @@ namespace AScriptToolkit.TemplateLanguage
 			lock (_sync)
 			{
 				Type type;
-				if (_assemblyTypesByFullName.TryGetValue(key, out type)) return type;
-				if (_assemblyTypesBySimpleName.TryGetValue(key, out type)) return type;
-				if (_runtimeTypesByFullName.TryGetValue(key, out type)) return type;
-				if (_runtimeTypesBySimpleName.TryGetValue(key, out type)) return type;
+				ScopeData scope = ActiveScope;
+				if (scope != null)
+				{
+					// 当前项目的程序集与进程内程序集（已排除其它项目的产物）
+					if (scope.AssemblyTypesByFullName.TryGetValue(key, out type)) return type;
+					if (scope.AssemblyTypesBySimpleName.TryGetValue(key, out type)) return type;
+					if (scope.RuntimeTypesByFullName.TryGetValue(key, out type)) return type;
+					if (scope.RuntimeTypesBySimpleName.TryGetValue(key, out type)) return type;
+				}
 				if (_coreTypesByFullName.TryGetValue(key, out type)) return type;
 				if (_coreTypesBySimpleName.TryGetValue(key, out type)) return type;
 			}
@@ -519,16 +678,16 @@ namespace AScriptToolkit.TemplateLanguage
 			// 核心程序集扫描很快，先同步完成，保证点号补全立即可用
 			ScanCoreFramework();
 
-			string documentPath;
+			ScopeData scope;
 			bool needSource = false;
 			lock (_sync)
 			{
-				documentPath = _documentPath;
-				if (documentPath == null) return;
-				if (!_sourceScanning
-					&& (_sourceScanTime == DateTime.MinValue || (DateTime.Now - _sourceScanTime).TotalSeconds >= CacheSeconds))
+				scope = ActiveScope;
+				if (scope == null) return;
+				if (!scope.SourceScanning
+					&& (scope.SourceScanTime == DateTime.MinValue || (DateTime.Now - scope.SourceScanTime).TotalSeconds >= CacheSeconds))
 				{
-					_sourceScanning = true;
+					scope.SourceScanning = true;
 					needSource = true;
 				}
 			}
@@ -537,15 +696,15 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				try
 				{
-					ScanSources(documentPath);
+					ScanSources(scope);
 				}
 				finally
 				{
 					lock (_sync)
 					{
-						_sourceScanTime = DateTime.Now;
-						_sourceScanning = false;
-						MergeResults();
+						scope.SourceScanTime = DateTime.Now;
+						scope.SourceScanning = false;
+						MergeResultsCore(scope);
 					}
 				}
 			}
@@ -557,23 +716,23 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static void EnsureAssembliesScanned()
 		{
-			string documentPath;
+			ScopeData scope;
 			bool needAssembly = false;
 			bool needRuntime = false;
 			lock (_sync)
 			{
-				documentPath = _documentPath;
-				if (documentPath == null) return;
-				if (!_assemblyScanning
-					&& (_assemblyScanTime == DateTime.MinValue || (DateTime.Now - _assemblyScanTime).TotalSeconds >= AssemblyCacheSeconds))
+				scope = ActiveScope;
+				if (scope == null) return;
+				if (!scope.AssemblyScanning
+					&& (scope.AssemblyScanTime == DateTime.MinValue || (DateTime.Now - scope.AssemblyScanTime).TotalSeconds >= AssemblyCacheSeconds))
 				{
-					_assemblyScanning = true;
+					scope.AssemblyScanning = true;
 					needAssembly = true;
 				}
-				if (!_runtimeScanning
-					&& (_runtimeScanTime == DateTime.MinValue || (DateTime.Now - _runtimeScanTime).TotalSeconds >= AssemblyCacheSeconds))
+				if (!scope.RuntimeScanning
+					&& (scope.RuntimeScanTime == DateTime.MinValue || (DateTime.Now - scope.RuntimeScanTime).TotalSeconds >= AssemblyCacheSeconds))
 				{
-					_runtimeScanning = true;
+					scope.RuntimeScanning = true;
 					needRuntime = true;
 				}
 			}
@@ -585,7 +744,7 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					try
 					{
-						ScanRuntimeAssemblies();
+						ScanRuntimeAssemblies(scope);
 					}
 					catch (Exception)
 					{
@@ -595,9 +754,9 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						lock (_sync)
 						{
-							_runtimeScanTime = DateTime.Now;
-							_runtimeScanning = false;
-							MergeResults();
+							scope.RuntimeScanTime = DateTime.Now;
+							scope.RuntimeScanning = false;
+							MergeResultsCore(scope);
 						}
 					}
 				});
@@ -609,7 +768,7 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					try
 					{
-						ScanAssemblies(documentPath);
+						ScanAssemblies(scope);
 					}
 					catch (Exception)
 					{
@@ -619,14 +778,14 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						lock (_sync)
 						{
-							_assemblyScanTime = DateTime.Now;
-							_assemblyScanning = false;
-							MergeResults();
+							scope.AssemblyScanTime = DateTime.Now;
+							scope.AssemblyScanning = false;
+							MergeResultsCore(scope);
 						}
 					}
 
 					// XML 文档注释单独后台索引，不影响类型扫描的完成时间
-					_ = System.Threading.Tasks.Task.Run(() => IndexAssemblyDocs());
+					_ = System.Threading.Tasks.Task.Run(() => IndexAssemblyDocs(scope));
 				});
 			}
 		}
@@ -660,7 +819,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 扫描项目源文件中的命名空间与类型
 		/// </summary>
-		private static void ScanSources(string documentPath)
+		private static void ScanSources(ScopeData scope)
 		{
 			var namespaces = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
@@ -668,6 +827,8 @@ namespace AScriptToolkit.TemplateLanguage
 			var typeSet = new HashSet<string>(StringComparer.Ordinal);
 			var membersByFullName = new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
 			var membersBySimpleName = new Dictionary<string, List<SourceMemberInfo>>(StringComparer.Ordinal);
+
+			string documentPath = scope.DocumentPath;
 
 			// 当前项目（文档所在的项目）单独记录，用于确定「当前命名空间」
 			string currentProject = FindNearestProject(documentPath);
@@ -686,11 +847,11 @@ namespace AScriptToolkit.TemplateLanguage
 
 			lock (_sync)
 			{
-				_sourceNamespaces = namespaces;
-				_sourceTypesByNamespace = typesByNamespace;
-				_sourceMembersByFullName = membersByFullName;
-				_sourceMembersBySimpleName = membersBySimpleName;
-				_currentNamespace = currentNamespace;
+				scope.SourceNamespaces = namespaces;
+				scope.SourceTypesByNamespace = typesByNamespace;
+				scope.SourceMembersByFullName = membersByFullName;
+				scope.SourceMembersBySimpleName = membersBySimpleName;
+				scope.CurrentNamespace = currentNamespace;
 			}
 		}
 
@@ -776,7 +937,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 扫描引用程序集中的命名空间与导出类型
 		/// </summary>
-		private static void ScanAssemblies(string documentPath)
+		private static void ScanAssemblies(ScopeData scope)
 		{
 			var namespaces = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
@@ -785,11 +946,15 @@ namespace AScriptToolkit.TemplateLanguage
 			var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
 			var typesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
 			var paths = new List<string>();
+			var outputPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-			foreach (string project in GetProjectScope(documentPath))
+			foreach (string project in GetProjectScope(scope.DocumentPath))
 			{
 				// 项目自己编译出来的程序集：其中的类型可以补全成员
-				paths.AddRange(ResolveProjectOutputs(project));
+				foreach (string output in ResolveProjectOutputs(project))
+				{
+					if (outputPaths.Add(output)) paths.Add(output);
+				}
 				paths.AddRange(ResolveAssemblies(project));
 				// 框架引用程序集不再加载：框架中的类型在进程内本来就已加载，
 				// 全部读进来既慢又会影响 VS 自身的程序集加载
@@ -811,12 +976,44 @@ namespace AScriptToolkit.TemplateLanguage
 
 			lock (_sync)
 			{
-				_assemblyNamespaces = namespaces;
-				_assemblyTypesByNamespace = typesByNamespace;
-				_assemblyTypesByFullName = typesByFullName;
-				_assemblyTypesBySimpleName = typesBySimpleName;
-				_assemblyPaths = paths;
+				scope.AssemblyNamespaces = namespaces;
+				scope.AssemblyTypesByNamespace = typesByNamespace;
+				scope.AssemblyTypesByFullName = typesByFullName;
+				scope.AssemblyTypesBySimpleName = typesBySimpleName;
+				scope.AssemblyPaths = paths;
+				scope.OutputPaths = outputPaths;
+
+				// 记录编译产物的归属：运行时扫描时据此排除其它项目的产物
+				foreach (string output in outputPaths)
+				{
+					RegisterOutputOwner(output, scope);
+				}
 			}
+		}
+
+		/// <summary>
+		/// <para>登记编译产物的归属项目</para>
+		/// <para>某个产物归属发生变化时，其它范围的运行时扫描结果需要重新计算，</para>
+		/// <para>否则它们仍然能看到别人的类型</para>
+		/// </summary>
+		private static void RegisterOutputOwner(string path, ScopeData scope)
+		{
+			string owner;
+			if (_outputOwners.TryGetValue(path, out owner) && !string.Equals(owner, scope.Key, StringComparison.OrdinalIgnoreCase))
+			{
+				// 该产物原来属于别的范围：让那些范围重新扫描运行时程序集
+				foreach (ScopeData other in _scopes.Values)
+				{
+					if (string.Equals(other.Key, scope.Key, StringComparison.OrdinalIgnoreCase)) continue;
+					if (other.OutputPaths.Contains(path)) continue;
+					other.RuntimeScanTime = DateTime.MinValue;
+					other.RuntimeTypesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
+					other.RuntimeTypesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
+					other.RuntimeTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+					other.RuntimeNamespaces = new List<string>();
+				}
+			}
+			_outputOwners[path] = scope.Key;
 		}
 
 		/// <summary>
@@ -871,15 +1068,16 @@ namespace AScriptToolkit.TemplateLanguage
 				_coreTypesByNamespace = typesByNamespace;
 				_coreTypesByFullName = typesByFullName;
 				_coreTypesBySimpleName = typesBySimpleName;
-				MergeResults();
 			}
 		}
 
 		/// <summary>
 		/// <para>扫描进程内已经加载的程序集</para>
 		/// <para>这些程序集不需要读磁盘，可以很快得到 System 等常用命名空间与类型</para>
+		/// <para>其它项目的编译产物不在这里出现：它们由各自范围的程序集扫描负责，</para>
+		/// <para>否则两个项目里同名的类型（例如 Order）会互相串扰</para>
 		/// </summary>
-		private static void ScanRuntimeAssemblies()
+		private static void ScanRuntimeAssemblies(ScopeData scope)
 		{
 			var namespaces = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
@@ -900,16 +1098,47 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (Assembly assembly in assemblies)
 			{
 				if (assembly == null || assembly.IsDynamic) continue;
+				if (!IsVisibleToScope(assembly, scope)) continue;
 				CollectTypes(assembly, namespaces, namespaceSet, typesByNamespace, typeSet, typesByFullName, typesBySimpleName);
 			}
 
 			lock (_sync)
 			{
-				_runtimeNamespaces = namespaces;
-				_runtimeTypesByNamespace = typesByNamespace;
-				_runtimeTypesByFullName = typesByFullName;
-				_runtimeTypesBySimpleName = typesBySimpleName;
+				scope.RuntimeNamespaces = namespaces;
+				scope.RuntimeTypesByNamespace = typesByNamespace;
+				scope.RuntimeTypesByFullName = typesByFullName;
+				scope.RuntimeTypesBySimpleName = typesBySimpleName;
 			}
+		}
+
+		/// <summary>
+		/// <para>判断进程内已加载的程序集是否应该出现在当前范围中</para>
+		/// <para>编译产物（bin / obj 下的 dll）只在它所属的项目范围内可见，</para>
+		/// <para>其它程序集（框架、VS 自身、第三方库）所有范围都可见</para>
+		/// </summary>
+		private static bool IsVisibleToScope(Assembly assembly, ScopeData scope)
+		{
+			if (scope == null) return true;
+
+			string location;
+			try
+			{
+				location = assembly.Location;
+			}
+			catch (Exception)
+			{
+				location = null;
+			}
+			if (string.IsNullOrEmpty(location))
+			{
+				// 从内存加载的程序集没有 Location，用加载时记录的来源路径判断
+				location = AssemblyMemoryLoader.GetSourcePath(assembly);
+			}
+			if (string.IsNullOrEmpty(location)) return true;
+
+			string owner;
+			if (!_outputOwners.TryGetValue(location, out owner)) return true;
+			return string.Equals(owner, scope.Key, StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>
@@ -1186,32 +1415,24 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 合并源文件与程序集两批扫描结果
-		/// </summary>
-		private static void MergeResults()
-		{
-			lock (_sync)
-			{
-				MergeResultsCore();
-			}
-		}
-
-		/// <summary>
 		/// 合并源文件与程序集两批扫描结果（调用方需要持有 _sync 锁）
 		/// </summary>
-		private static void MergeResultsCore()
+		/// <param name="scope">要合并的范围</param>
+		private static void MergeResultsCore(ScopeData scope)
 		{
+			if (scope == null) return;
+
 			var namespaces = new List<string>();
 			var namespaceSet = new HashSet<string>(StringComparer.Ordinal);
-			foreach (string ns in _sourceNamespaces)
+			foreach (string ns in scope.SourceNamespaces)
 			{
 				if (namespaceSet.Add(ns)) namespaces.Add(ns);
 			}
-			foreach (string ns in _assemblyNamespaces)
+			foreach (string ns in scope.AssemblyNamespaces)
 			{
 				if (namespaceSet.Add(ns)) namespaces.Add(ns);
 			}
-			foreach (string ns in _runtimeNamespaces)
+			foreach (string ns in scope.RuntimeNamespaces)
 			{
 				if (namespaceSet.Add(ns)) namespaces.Add(ns);
 			}
@@ -1226,14 +1447,13 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			var typesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-			MergeTypes(typesByNamespace, _sourceTypesByNamespace);
-			MergeTypes(typesByNamespace, _assemblyTypesByNamespace);
-			MergeTypes(typesByNamespace, _runtimeTypesByNamespace);
+			MergeTypes(typesByNamespace, scope.SourceTypesByNamespace);
+			MergeTypes(typesByNamespace, scope.AssemblyTypesByNamespace);
+			MergeTypes(typesByNamespace, scope.RuntimeTypesByNamespace);
 			MergeTypes(typesByNamespace, _coreTypesByNamespace);
 
 			var typeNames = new List<string>();
 			var typeFullNames = new List<string>();
-			var fullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
 			var seenNames = new HashSet<string>(StringComparer.Ordinal);
 			var seenFullNames = new HashSet<string>(StringComparer.Ordinal);
 			foreach (var pair in typesByNamespace)
@@ -1243,22 +1463,30 @@ namespace AScriptToolkit.TemplateLanguage
 					if (seenNames.Add(name)) typeNames.Add(name);
 					string full = pair.Key.Length == 0 ? name : pair.Key + "." + name;
 					if (seenFullNames.Add(full)) typeFullNames.Add(full);
-					if (!fullNameBySimpleName.ContainsKey(name)) fullNameBySimpleName[name] = full;
 				}
 			}
 
-			_namespaces = namespaces;
-			_typesByNamespace = typesByNamespace;
-			_typeNames = typeNames;
-			_typeFullNames = typeFullNames;
-			_typeFullNameBySimpleName = fullNameBySimpleName;
+			// 同名类型的解析：按来源的优先级依次登记，先登记的优先
+			// （项目源文件 → 项目程序集 → 进程内程序集 → 框架），
+			// 不能按命名空间的遍历顺序决定，否则两个项目里都有 Order 时结果不确定
+			var fullNameBySimpleName = new Dictionary<string, string>(StringComparer.Ordinal);
+			MergeSimpleNames(fullNameBySimpleName, scope.SourceTypesByNamespace);
+			MergeSimpleNames(fullNameBySimpleName, scope.AssemblyTypesByNamespace);
+			MergeSimpleNames(fullNameBySimpleName, scope.RuntimeTypesByNamespace);
+			MergeSimpleNames(fullNameBySimpleName, _coreTypesByNamespace);
+
+			scope.Namespaces = namespaces;
+			scope.TypesByNamespace = typesByNamespace;
+			scope.TypeNames = typeNames;
+			scope.TypeFullNames = typeFullNames;
+			scope.TypeFullNameBySimpleName = fullNameBySimpleName;
 
 			// 「命名空间 → CLR 类型」：用于查找扩展方法
 			var clrTypesByNamespace = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
 			MergeClrTypes(clrTypesByNamespace, _coreTypesByFullName);
-			MergeClrTypes(clrTypesByNamespace, _assemblyTypesByFullName);
-			MergeClrTypes(clrTypesByNamespace, _runtimeTypesByFullName);
-			_clrTypesByNamespace = clrTypesByNamespace;
+			MergeClrTypes(clrTypesByNamespace, scope.AssemblyTypesByFullName);
+			MergeClrTypes(clrTypesByNamespace, scope.RuntimeTypesByFullName);
+			scope.ClrTypesByNamespace = clrTypesByNamespace;
 		}
 
 		/// <summary>
@@ -1285,6 +1513,23 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>合并「命名空间 → 类型名」到「类型名 → 类型全名」</para>
+		/// <para>已经登记过的类型名不再覆盖：调用方按优先级依次调用即可</para>
+		/// </summary>
+		private static void MergeSimpleNames(Dictionary<string, string> target, Dictionary<string, List<string>> source)
+		{
+			if (source == null) return;
+			foreach (var pair in source)
+			{
+				foreach (string name in pair.Value)
+				{
+					if (target.ContainsKey(name)) continue;
+					target[name] = pair.Key.Length == 0 ? name : pair.Key + "." + name;
+				}
+			}
+		}
+
+		/// <summary>
 		/// 合并两组「命名空间 → 类型名」
 		/// </summary>
 		private static void MergeTypes(Dictionary<string, List<string>> target, Dictionary<string, List<string>> source)
@@ -1306,12 +1551,12 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>索引程序集旁边的 XML 文档文件，得到类型与成员的注释</para>
 		/// <para>没有 XML 文档的程序集不会产生注释</para>
 		/// </summary>
-		private static void IndexAssemblyDocs()
+		private static void IndexAssemblyDocs(ScopeData scope)
 		{
 			List<string> paths;
 			lock (_sync)
 			{
-				paths = new List<string>(_assemblyPaths);
+				paths = new List<string>(scope.AssemblyPaths);
 			}
 			foreach (string path in paths)
 			{

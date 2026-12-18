@@ -242,10 +242,15 @@ namespace AScriptToolkit.Editor
 				if (document == null) return;
 				string path = document.FilePath;
 				if (string.IsNullOrEmpty(path)) return;
-				if (string.Equals(path, this._documentPath, StringComparison.OrdinalIgnoreCase)) return;
+				bool changed = !string.Equals(path, this._documentPath, StringComparison.OrdinalIgnoreCase);
 				this._documentPath = path;
+				// 每次都激活文档所属的项目范围：多个模板文件同时打开时，
+				// 保证当前文档看到的是自己项目里的类型（不同项目可能有同名类型）
 				TemplateProjectInfo.SetDocumentPath(path);
-				AScriptLog.Write("当前文档：" + path);
+				if (changed)
+				{
+					AScriptLog.Write("当前文档：" + path);
+				}
 			}
 			catch (Exception ex)
 			{

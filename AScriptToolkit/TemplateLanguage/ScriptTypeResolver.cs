@@ -381,10 +381,12 @@ namespace AScriptToolkit.TemplateLanguage
 		public static IReadOnlyList<MethodInfo> GetExtensionMethods(string ns)
 		{
 			if (string.IsNullOrEmpty(ns)) return new MethodInfo[0];
+			// 按项目范围缓存：不同项目里可能有同名的命名空间，其中的扩展方法并不相同
+			string key = TemplateProjectInfo.CurrentScopeKey + "|" + ns;
 			lock (_extensionSync)
 			{
 				List<MethodInfo> list;
-				if (_extensionMethodsByNamespace.TryGetValue(ns, out list)) return list;
+				if (_extensionMethodsByNamespace.TryGetValue(key, out list)) return list;
 
 				list = new List<MethodInfo>();
 				foreach (Type type in TemplateProjectInfo.GetClrTypesInNamespace(ns))
@@ -398,7 +400,7 @@ namespace AScriptToolkit.TemplateLanguage
 						list.Add(method);
 					}
 				}
-				_extensionMethodsByNamespace[ns] = list;
+				_extensionMethodsByNamespace[key] = list;
 				return list;
 			}
 		}
