@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<VSTemplateManifest Version="1.0" xmlns="http://schemas.microsoft.com/developer/vstemplatemanifest/2015">
+  <VSTemplateContainer TemplateType="Item">
+    <RelativePathOnDisk>CSharp\General\A3RuntimeTextTemplate</RelativePathOnDisk>
+    <TemplateFileName>A3RuntimeTextTemplate.vstemplate</TemplateFileName>
+    <VSTemplateHeader>
+      <TemplateData xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+        <DefaultName>A3RuntimeTextTemplate.a3</DefaultName>
+        <Name>A3运行时文本模板</Name>
+        <Description>使用 A3 运行时模板引擎生成运行时代码</Description>
+        <ProjectType>CSharp</ProjectType>
+        <SortOrder>10</SortOrder>
+        <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+      </TemplateData>
+    </VSTemplateHeader>
+  </VSTemplateContainer>
+  <VSTemplateContainer TemplateType="Item">
+    <RelativePathOnDisk>CSharp\General\A3TextTemplate</RelativePathOnDisk>
+    <TemplateFileName>A3TextTemplate.vstemplate</TemplateFileName>
+    <VSTemplateHeader>
+      <TemplateData xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+        <DefaultName>A3TextTemplate.a3</DefaultName>
+        <Name>A3文本模板</Name>
+        <Description>使用 A3 模板引擎在设计时渲染为文本文件</Description>
+        <ProjectType>CSharp</ProjectType>
+        <SortOrder>20</SortOrder>
+        <NumberOfParentCategoriesToRollUp>1</NumberOfParentCategoriesToRollUp>
+      </TemplateData>
+    </VSTemplateHeader>
+  </VSTemplateContainer>
+</VSTemplateManifest>

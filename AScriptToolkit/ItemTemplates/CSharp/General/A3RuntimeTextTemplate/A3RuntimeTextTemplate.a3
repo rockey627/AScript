@@ -1,0 +1,24 @@
+@*
+A3运行时文本模板
+编译时由 A3FilePreprocessor 生成运行时代码（.g.cs），模板在运行时渲染：
+var template = new XxxTemplate();
+template.Context = new Dictionary<string, object>();
+template.Context["title"] = "打招呼";
+template.Context["message"] = "Hello world!";
+string s = template.Render(new { Name = "Tom" });
+*@
+@using System;
+@context title string = "custom title";
+@context message string;
+@{
+	var now = DateTime.Now;
+}
+<html>
+<head>
+	<title>${title}</title>
+</head>
+<body>
+	<h1>当前日期：${now.ToString("yyyy-MM-dd")}</h1>
+	<p>${model.Name}: ${message}</p>
+</body>
+</html>

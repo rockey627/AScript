@@ -91,6 +91,13 @@
       <SubType>Designer</SubType>
     </None>
   </ItemGroup>
+  <!-- 项目项模板：安装 VSIX 后可在“添加新项”窗口中选择 -->
+  <ItemGroup>
+    <Content Include="ItemTemplates\**">
+      <IncludeInVSIX>true</IncludeInVSIX>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.ComponentModel.Composition" />

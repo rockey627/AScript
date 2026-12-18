@@ -1,0 +1,18 @@
+@* A3文本模板 *@
+@* 设计时由 A3FileGenerator 渲染为文本文件，参数 extension 决定生成文件的扩展名 *@
+@parameter extension = ".html";
+@context title string = "custom title";
+@context message string = "Hello world!";
+@context user = new { Name = "Tom" };
+@{
+	var now = DateTime.Now;
+}
+<html>
+<head>
+	<title>${title}</title>
+</head>
+<body>
+	<h1>当前日期：${now.ToString("yyyy-MM-dd")}</h1>
+	<p>${user.Name}: ${message}</p>
+</body>
+</html>
