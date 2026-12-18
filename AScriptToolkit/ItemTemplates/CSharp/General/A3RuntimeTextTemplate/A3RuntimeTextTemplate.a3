@@ -7,6 +7,7 @@ template.message = "Hello world!";
 string s = template.Render(new { Name = "Tom" });
 *@
 @using System;
+@parameter model dynamic;
 @context title string = "custom title";
 @context message string;
 @{
