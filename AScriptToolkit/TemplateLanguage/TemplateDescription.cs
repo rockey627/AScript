@@ -116,10 +116,16 @@ namespace AScriptToolkit.TemplateLanguage
 					continue;
 				}
 
+				// 命名空间部分保持普通文字，只有类型的短名称着色
+				// 例如 AScript.Test.Consoles.Order 中只有 Order 着色
+				if (typeCount > 1)
+				{
+					text.Append(description, starts[0], starts[typeCount - 1] - starts[0]);
+				}
 				Flush(parts, text);
 				parts.Add(new TemplateDescriptionPart
 				{
-					Text = description.Substring(starts[0], ends[typeCount - 1] - starts[0]),
+					Text = description.Substring(starts[typeCount - 1], ends[typeCount - 1] - starts[typeCount - 1]),
 					Kind = kind
 				});
 				i = ends[typeCount - 1];

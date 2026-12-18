@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.Language.StandardClassification;
@@ -13,7 +14,8 @@ namespace AScriptToolkit.Editor
 	internal static class AScriptDescriptionElement
 	{
 		/// <summary>
-		/// 生成说明文字对应的界面元素
+		/// <para>生成说明文字对应的界面元素</para>
+		/// <para>所有文字放在同一个元素里，各段之间不会换行或缩进</para>
 		/// </summary>
 		/// <param name="description">说明文字</param>
 		public static object Create(string description)
@@ -23,26 +25,21 @@ namespace AScriptToolkit.Editor
 			List<TemplateDescriptionPart> parts = TemplateDescription.Split(description);
 			if (parts.Count == 0) return description;
 
-			var elements = new List<object>();
+			var runs = new List<ClassifiedTextRun>();
 			foreach (TemplateDescriptionPart part in parts)
 			{
 				if (string.IsNullOrEmpty(part.Text)) continue;
-				if (part.Kind == TemplateDescriptionPartKind.Plain)
-				{
-					elements.Add(ClassifiedTextElement.CreatePlainText(part.Text));
-					continue;
-				}
 				string classificationName = GetClassificationName(part.Kind);
-				if (classificationName == null)
-				{
-					elements.Add(ClassifiedTextElement.CreatePlainText(part.Text));
-					continue;
-				}
-				elements.Add(new ClassifiedTextElement(new ClassifiedTextRun(classificationName, part.Text)));
+				if (classificationName == null) classificationName = PredefinedClassificationTypeNames.Text;
+				runs.Add(new ClassifiedTextRun(classificationName, part.Text));
 			}
-			if (elements.Count == 0) return description;
-			if (elements.Count == 1) return elements[0];
-			return new ContainerElement(ContainerElementStyle.Wrapped, elements);
+			if (runs.Count == 0) return description;
+			if (runs.Count == 1 && string.Equals(runs[0].ClassificationTypeName,
+				PredefinedClassificationTypeNames.Text, StringComparison.Ordinal))
+			{
+				return ClassifiedTextElement.CreatePlainText(runs[0].Text);
+			}
+			return new ClassifiedTextElement(runs);
 		}
 
 		/// <summary>
