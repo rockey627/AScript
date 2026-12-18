@@ -2,7 +2,7 @@
 A3运行时文本模板
 编译时由 A3FilePreprocessor 生成运行时代码（.g.cs），模板在运行时渲染：
 var template = new XxxTemplate();
-template.title = "打招呼";
+template.title = "hi";
 template.message = "Hello world!";
 string s = template.Render(new { Name = "Tom" });
 *@

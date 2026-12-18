@@ -334,6 +334,13 @@ namespace AScriptToolkit.Editor
 				return;
 			}
 
+			// 光标进入字符串中时关闭补全列表（字符串内部不提供补全）
+			if (IsInStringPosition(change.NewEnd))
+			{
+				DismissCompletion();
+				return;
+			}
+
 			if (!TemplateCompletionEngine.IsCommitCharacter(newText[0])) return;
 
 			// 输入空格、点号、运算符等字符时，把当前选中的补全项上屏
@@ -373,6 +380,32 @@ namespace AScriptToolkit.Editor
 			catch (Exception ex)
 			{
 				AScriptLog.Write("判断是否处于变量声明中失败：" + ex.Message);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// <para>指定位置是否处于字符串（"..."）或字符（'...'）字面量中</para>
+		/// <para>字符串内部不提供智能提示</para>
+		/// </summary>
+		private bool IsInStringPosition(int caret)
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return false;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return false;
+				if (caret < 0 || caret > snapshot.Length) return false;
+
+				string text = snapshot.GetText();
+				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInString(document, caret);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于字符串中失败：" + ex.Message);
 				return false;
 			}
 		}

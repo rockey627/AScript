@@ -62,6 +62,9 @@ namespace AScriptToolkit.TemplateLanguage
 			// 注释中不提供智能提示
 			if (TemplateScript.IsInComment(document, region, caret)) return TemplateCompletionResult.Empty;
 
+			// 字符串（"..."）与字符（'...'）字面量中不提供智能提示
+			if (TemplateScript.IsInString(document, region, caret)) return TemplateCompletionResult.Empty;
+
 			string text = document.Text;
 			// 编辑器给出的触发点可能正好落在刚输入的点号上，此时按点号之后的位置计算，
 			// 成员名才会插入到点号后面
@@ -125,6 +128,20 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+		}
+
+		/// <summary>
+		/// <para>指定位置是否在字符串（"..."）或字符（'...'）字面量中</para>
+		/// <para>字面量中不提供智能提示</para>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsInString(TemplateDocument document, int caret)
+		{
+			if (document == null) return false;
+			if (caret < 0 || caret > document.Text.Length) return false;
+			var region = document.FindRegion(caret);
+			if (!CanComplete(region)) return false;
+			return TemplateScript.IsInString(document, region, caret);
 		}
 
 		/// <summary>
