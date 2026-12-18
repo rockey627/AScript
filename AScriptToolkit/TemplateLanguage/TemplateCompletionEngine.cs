@@ -479,6 +479,27 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>指定位置是否是脚本关键字之后（补全脚本语言）的位置</para>
+		/// <para>例如 @@lang 之后：关键字与光标之间只有空白</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsScriptKeywordValuePosition(TemplateDocument document, int caret)
+		{
+			if (document == null) return false;
+			if (caret < 0 || caret > document.Text.Length) return false;
+			var region = document.FindRegion(caret);
+			if (region == null) return false;
+			if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) return false;
+			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return false;
+			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return false;
+			int keywordEnd = keywordStart + typed.Length;
+			// 关键字之后（关键字与光标之间只有空白）
+			if (caret <= keywordEnd) return false;
+			return document.Text.Substring(keywordEnd, caret - keywordEnd).Trim().Length == 0;
+		}
+
+		/// <summary>
 		/// <para>找到与正在输入的内容最匹配的补全项</para>
 		/// <para>该项作为补全列表中默认选中的项，输入空格或者点号时会被直接上屏</para>
 		/// </summary>

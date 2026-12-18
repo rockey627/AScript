@@ -316,13 +316,24 @@ namespace AScriptToolkit.Editor
 		/// <para>文本发生变化时的处理</para>
 		/// <para>输入点号后，已经显示的补全列表需要按新的上下文重新计算，</para>
 		/// <para>否则会一直停留在输入点号之前的补全内容上；</para>
+		/// <para>删除字符时同样要按新的内容重新计算，否则列表中还是删除之前的内容</para>
+		/// <para>（例如输入 @ 之后删除，列表中仍然显示 @lang）；</para>
 		/// <para>输入空格、点号、运算符等字符时，把补全列表中当前选中的项上屏并关闭列表</para>
 		/// </summary>
 		private void OnTextBufferChanged(object sender, TextContentChangedEventArgs e)
 		{
 			if (e == null || e.Changes.Count != 1) return;
 			ITextChange change = e.Changes[0];
-			if (change.OldLength != 0) return;
+			if (change.OldLength != 0)
+			{
+				// 替换（补全项上屏）不需要处理
+				if (change.NewLength != 0) return;
+				// 删除字符（Backspace 等）：补全列表要按删除之后的内容重新计算，
+				// 否则列表中仍然是删除之前的内容
+				DismissCompletion();
+				ScheduleRecomputeCompletion('@');
+				return;
+			}
 			string newText = change.NewText;
 			if (newText.Length != 1) return;
 
@@ -351,6 +362,13 @@ namespace AScriptToolkit.Editor
 				// 文本变化时界面上的光标可能还没有移动到新位置，
 				// 因此把重新计算推迟到本次输入处理结束之后再做
 				ScheduleRecomputeCompletion();
+			}
+			else if (IsScriptKeywordValuePosition())
+			{
+				// 脚本关键字（例如 @@lang）之后要继续补全脚本语言，
+				// 因此关闭旧的补全列表并重新计算，让列表显示脚本语言
+				DismissCompletion();
+				ScheduleRecomputeCompletion('@');
 			}
 			else
 			{
@@ -407,6 +425,35 @@ namespace AScriptToolkit.Editor
 			catch (Exception ex)
 			{
 				AScriptLog.Write("判断是否处于字符串中失败：" + ex.Message);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// <para>光标处是否是脚本关键字之后（补全脚本语言）的位置</para>
+		/// <para>例如 @@lang 之后（关键字与光标之间只有空白）</para>
+		/// </summary>
+		private bool IsScriptKeywordValuePosition()
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return false;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return false;
+				int caret = view.Caret != null && view.Caret.Position != null
+					? view.Caret.Position.BufferPosition.Position
+					: -1;
+				if (caret < 0 || caret > snapshot.Length) return false;
+
+				string text = snapshot.GetText();
+				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsScriptKeywordValuePosition(document, caret);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否需要补全脚本语言失败：" + ex.Message);
 				return false;
 			}
 		}
@@ -506,7 +553,8 @@ namespace AScriptToolkit.Editor
 		/// <summary>
 		/// 把重新计算补全内容的工作安排到界面线程上稍后执行
 		/// </summary>
-		private void ScheduleRecomputeCompletion()
+		/// <param name="triggerCharacter">触发重新计算的字符（必须是能够触发补全的字符）</param>
+		private void ScheduleRecomputeCompletion(char triggerCharacter = '.')
 		{
 			try
 			{
@@ -516,7 +564,7 @@ namespace AScriptToolkit.Editor
 
 				wpfView.VisualElement.Dispatcher.BeginInvoke(
 					System.Windows.Threading.DispatcherPriority.Input,
-					new Action(() => RecomputeCompletion()));
+					new Action(() => RecomputeCompletion(triggerCharacter)));
 			}
 			catch (Exception ex)
 			{
@@ -528,7 +576,8 @@ namespace AScriptToolkit.Editor
 		/// <para>让当前的补全会话按新的位置重新计算补全内容</para>
 		/// <para>重新计算时会再次调用补全源，从而得到点号之后的内容（成员、扩展方法等）</para>
 		/// </summary>
-		private void RecomputeCompletion()
+		/// <param name="triggerCharacter">触发重新计算的字符</param>
+		private void RecomputeCompletion(char triggerCharacter = '.')
 		{
 			try
 			{
@@ -547,7 +596,7 @@ namespace AScriptToolkit.Editor
 				if (offset < 0 || offset > snapshot.Length) return;
 
 				var location = new SnapshotPoint(snapshot, offset);
-				var trigger = new CompletionTrigger(CompletionTriggerReason.Insertion, snapshot, '.');
+				var trigger = new CompletionTrigger(CompletionTriggerReason.Insertion, snapshot, triggerCharacter);
 
 				IAsyncCompletionSession session = this._session;
 				if (session != null && !session.IsDismissed)
