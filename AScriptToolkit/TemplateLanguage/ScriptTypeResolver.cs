@@ -313,7 +313,7 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var property in type.GetProperties(flags))
 			{
 				yield return new MemberInfoEntry(property.Name, property.PropertyType, MemberInfoEntryKind.Property,
-					Describe(property), TemplateProjectInfo.GetMemberSummary(type, property));
+					Describe(property, type), TemplateProjectInfo.GetMemberSummary(type, property));
 			}
 			foreach (var field in type.GetFields(flags))
 			{
@@ -341,7 +341,7 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var property in type.GetProperties(flags))
 			{
 				yield return new MemberInfoEntry(property.Name, property.PropertyType, MemberInfoEntryKind.Property,
-					Describe(property), TemplateProjectInfo.GetMemberSummary(type, property));
+					Describe(property, type), TemplateProjectInfo.GetMemberSummary(type, property));
 			}
 			foreach (var field in type.GetFields(flags))
 			{
@@ -599,16 +599,30 @@ namespace AScriptToolkit.TemplateLanguage
 			return type.Name;
 		}
 
-		private static string Describe(PropertyInfo property)
+		private static string Describe(PropertyInfo property, Type declaringType)
 		{
 			string accessor = property.CanRead ? "get; " : string.Empty;
 			if (property.CanWrite) accessor += "set; ";
-			return GetShortTypeName(property.PropertyType) + " " + property.Name + " { " + accessor + "}";
+			return GetShortTypeName(property.PropertyType) + " " + GetClassShortName(declaringType) + "."
+				+ property.Name + " { " + accessor + "}";
 		}
 
 		private static string Describe(FieldInfo field)
 		{
 			return GetShortTypeName(field.FieldType) + " " + field.Name;
+		}
+
+		/// <summary>
+		/// <para>类型的短名称（不含命名空间与泛型参数），例如 Order、List</para>
+		/// <para>属性的说明里用它标出属性属于哪个类：string Order.OrderNo</para>
+		/// </summary>
+		private static string GetClassShortName(Type type)
+		{
+			if (type == null) return string.Empty;
+			string name = type.Name;
+			int tick = name.IndexOf('`');
+			if (tick > 0) name = name.Substring(0, tick);
+			return name;
 		}
 	}
 

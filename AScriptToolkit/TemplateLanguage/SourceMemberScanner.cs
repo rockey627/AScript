@@ -20,16 +20,26 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>参数列表（方法才有）</summary>
 		public string Parameters { get; private set; }
 
+		/// <summary>声明该成员的类型的短名称（例如 Order）</summary>
+		public string DeclaringTypeName { get; private set; }
+
 		public SourceMemberInfo(string name, string typeName, string kind, string parameters)
+			: this(name, typeName, kind, parameters, null)
+		{
+		}
+
+		public SourceMemberInfo(string name, string typeName, string kind, string parameters, string declaringTypeName)
 		{
 			this.Name = name;
 			this.TypeName = typeName;
 			this.Kind = kind;
 			this.Parameters = parameters;
+			this.DeclaringTypeName = declaringTypeName;
 		}
 
 		/// <summary>
-		/// 显示文本，例如：属性 string OrderNo、方法 bool customFlag(Order order)
+		/// <para>显示文本，例如：属性 string Order.OrderNo、方法 bool customFlag(Order order)</para>
+		/// <para>属性带上所属类型的短名称，方便区分不同类里的同名属性</para>
 		/// </summary>
 		public string DisplayText
 		{
@@ -41,7 +51,8 @@ namespace AScriptToolkit.TemplateLanguage
 					return type + " " + this.Name + "(" + (this.Parameters ?? string.Empty) + ")";
 				}
 				if (string.IsNullOrEmpty(this.TypeName)) return this.Name;
-				return this.TypeName + " " + this.Name;
+				string prefix = string.IsNullOrEmpty(this.DeclaringTypeName) ? string.Empty : this.DeclaringTypeName + ".";
+				return this.TypeName + " " + prefix + this.Name;
 			}
 		}
 	}
@@ -100,7 +111,7 @@ namespace AScriptToolkit.TemplateLanguage
 				if (string.IsNullOrEmpty(body)) continue;
 
 				var members = new List<SourceMemberInfo>();
-				CollectMembers(body, members);
+				CollectMembers(body, members, typeName);
 				if (members.Count == 0) continue;
 
 				string namespaceName = FindNamespaceAt(namespacePositions, typeMatch.Index);
@@ -163,7 +174,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 收集类型体中的成员
 		/// </summary>
-		private static void CollectMembers(string body, List<SourceMemberInfo> members)
+		private static void CollectMembers(string body, List<SourceMemberInfo> members, string declaringTypeName)
 		{
 			var names = new HashSet<string>(StringComparer.Ordinal);
 
@@ -172,7 +183,7 @@ namespace AScriptToolkit.TemplateLanguage
 				string type = match.Groups[1].Value.Trim();
 				string name = match.Groups[2].Value;
 				if (!IsValidMember(type, name) || !names.Add(name)) continue;
-				members.Add(new SourceMemberInfo(name, type, "属性", null));
+				members.Add(new SourceMemberInfo(name, type, "属性", null, declaringTypeName));
 			}
 
 			foreach (Match match in _methodRegex.Matches(body))
@@ -181,7 +192,7 @@ namespace AScriptToolkit.TemplateLanguage
 				string name = match.Groups[2].Value;
 				string parameters = match.Groups[3].Value.Trim();
 				if (!IsValidMember(type, name) || !names.Add(name)) continue;
-				members.Add(new SourceMemberInfo(name, type, "方法", parameters));
+				members.Add(new SourceMemberInfo(name, type, "方法", parameters, declaringTypeName));
 			}
 
 			foreach (Match match in _fieldRegex.Matches(body))
@@ -189,7 +200,7 @@ namespace AScriptToolkit.TemplateLanguage
 				string type = match.Groups[1].Value.Trim();
 				string name = match.Groups[2].Value;
 				if (!IsValidMember(type, name) || !names.Add(name)) continue;
-				members.Add(new SourceMemberInfo(name, type, "字段", null));
+				members.Add(new SourceMemberInfo(name, type, "字段", null, declaringTypeName));
 			}
 		}
 
