@@ -33,11 +33,9 @@ namespace AScriptToolkit
 
 		public int Generate(string wszInputFilePath, string bstrInputFileContents, string wszDefaultNamespace, IntPtr[] rgbOutputFileContents, out uint pcbOutput, IVsGeneratorProgress pGenerateProgress)
 		{
-			string result;
-			var parameters = new Dictionary<string, GenerateVariable>();
 			try
 			{
-				// 默认已 using 的命名空间
+				var parameters = new Dictionary<string, GenerateVariable>();
 				var usings = new HashSet<string>(TemplateUsingResolver.DefaultNamespaces, StringComparer.Ordinal);
 				var template = new Template(bstrInputFileContents);
 				template.Options.BaseDirectory = Path.GetDirectoryName(wszInputFilePath);
@@ -49,21 +47,23 @@ namespace AScriptToolkit
 					// 只检索已 using 命名空间内的类型，不用检索项目
 					return NamespaceTypeResolver.Resolve(typeName, usings);
 				};
-				result = template.Render(null);
+				var result = template.Render(null);
+				if (parameters.TryGetValue("extension", out var extObj))
+				{
+					_extension = GetExtension(extObj.Value);
+				}
+				var codeBuffer = Encoding.UTF8.GetBytes(result);
+				rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(codeBuffer.Length);
+				Marshal.Copy(codeBuffer, 0, rgbOutputFileContents[0], codeBuffer.Length);
+				pcbOutput = (uint)codeBuffer.Length;
+				return 0;
 			}
 			catch (Exception ex)
 			{
-				result = ex.ToString();
+				// 生成失败：返回错误码，VS 会把这次生成标记为失败
+				pcbOutput = 0;
+				return Marshal.GetHRForException(ex);
 			}
-			if (parameters.TryGetValue("extension", out var extObj))
-			{
-				_extension = GetExtension(extObj.Value);
-			}
-			var codeBuffer = Encoding.UTF8.GetBytes(result);
-			rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(codeBuffer.Length);
-			Marshal.Copy(codeBuffer, 0, rgbOutputFileContents[0], codeBuffer.Length);
-			pcbOutput = (uint)codeBuffer.Length;
-			return 0;
 		}
 
 		private static string GetExtension(object extObj)
