@@ -76,7 +76,82 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// 脚本区域内部的注释与代码块也可以折叠
 			AddScriptFoldingRegions(result, text, document);
+			// @lang 与 @end 配对，中间的内容可以折叠
+			AddLangFoldingRegions(result, text, document);
 			return result;
+		}
+
+		/// <summary>
+		/// <para>添加 @lang ... @end 的折叠区域</para>
+		/// <para>@lang 与之后的 @end 配对，两者之间的内容可以折叠；</para>
+		/// <para>折叠后显示的内容中带上脚本语言（例如 @lang js ... @end）</para>
+		/// </summary>
+		private static void AddLangFoldingRegions(List<TemplateFoldingRegion> result, string text, TemplateDocument document)
+		{
+			var pending = new Stack<ScriptKeywordOccurrence>();
+			foreach (var region in document.Regions)
+			{
+				if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) continue;
+				foreach (var keyword in TemplateScriptKeyword.FindAll(document, region))
+				{
+					if (string.Equals(keyword.Name, "@lang", StringComparison.Ordinal))
+					{
+						pending.Push(keyword);
+						continue;
+					}
+					if (!string.Equals(keyword.Name, "@end", StringComparison.Ordinal)) continue;
+					if (pending.Count == 0) continue;
+
+					ScriptKeywordOccurrence start = pending.Pop();
+					// @lang 之后填写的脚本语言（例如 js）
+					string language = GetLanguage(text, start);
+					// 区域从 @lang 开始（不包含行首的缩进），折叠后缩进保持不变
+					int regionStart = start.Start;
+					int regionEnd = GetLineEnd(text, keyword.Start + keyword.Length);
+					int lines = CountLines(text, regionStart, regionEnd);
+					// 单行时没有可折叠的内容
+					if (lines < 2) continue;
+					string collapsedForm = "@lang" + (language.Length > 0 ? " " + language : "") + " ... @end";
+					string hintForm = "脚本语言" + (language.Length > 0 ? "（" + language + "）" : "")
+						+ "（" + lines + " 行）";
+					result.Add(new TemplateFoldingRegion(regionStart, regionEnd - regionStart,
+						collapsedForm, hintForm));
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>获取 @lang 之后填写的脚本语言</para>
+		/// <para>例如 "@lang js" 中的 js；没有填写语言时返回空字符串</para>
+		/// </summary>
+		private static string GetLanguage(string text, ScriptKeywordOccurrence keyword)
+		{
+			int start = keyword.Start + keyword.Length;
+			if (start > text.Length) return string.Empty;
+			int end = GetLineEnd(text, start);
+			string language = text.Substring(start, end - start).Trim();
+			if (language.Length == 0) return string.Empty;
+			// 只取第一个单词（语言名），后面的内容（注释等）不显示
+			int space = language.IndexOfAny(new[] { ' ', '\t' });
+			if (space > 0) language = language.Substring(0, space);
+			// 后面是注释时没有语言
+			if (language.StartsWith("//", StringComparison.Ordinal)
+				|| language.StartsWith("/*", StringComparison.Ordinal))
+			{
+				return string.Empty;
+			}
+			return language;
+		}
+
+		/// <summary>
+		/// <para>查找指定位置所在行的行尾（不包含换行符）</para>
+		/// </summary>
+		private static int GetLineEnd(string text, int position)
+		{
+			if (position < 0) position = 0;
+			int i = position;
+			while (i < text.Length && text[i] != '\r' && text[i] != '\n') i++;
+			return i;
 		}
 
 		/// <summary>

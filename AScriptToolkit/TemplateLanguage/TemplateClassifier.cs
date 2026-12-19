@@ -76,7 +76,7 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				foreach (var region in document.Regions)
 				{
-					AddScriptSpans(result, document, region, visibleLocals);
+					AddRegionScriptSpans(result, document, region, visibleLocals);
 				}
 				return result;
 			}
@@ -148,6 +148,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>脚本区域中脚本内容的着色</para>
 		/// <para>脚本关键字（例如 @@lang 中的 @lang）与指令名一样着色（蓝色）</para>
+		/// <para>脚本块中间的关键字同样着色</para>
 		/// </summary>
 		/// <param name="result">着色结果</param>
 		/// <param name="document">模板文档</param>
@@ -156,33 +157,19 @@ namespace AScriptToolkit.TemplateLanguage
 		private static void AddRegionScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
 			TemplateRegion region, HashSet<string> visibleLocals)
 		{
-			int keywordLength = GetScriptKeywordLength(document, region, out int keywordStart);
-			if (keywordLength <= 0)
+			IList<ScriptKeywordOccurrence> keywords = TemplateScriptKeyword.FindAll(document, region);
+			if (keywords.Count == 0)
 			{
 				AddScriptSpans(result, document, region, visibleLocals);
 				return;
 			}
-			// 关键字与指令名一样，按关键字着色
-			Add(result, keywordStart, keywordLength, TemplateClassificationKind.Keyword);
-			// 关键字已经着色，脚本内容从关键字之后开始
-			AddScriptSpans(result, document, region, visibleLocals, keywordStart + keywordLength);
-		}
-
-		/// <summary>
-		/// <para>脚本关键字的长度（例如 @lang 的长度）</para>
-		/// <para>脚本行以 @ 开头，因此模板中写作 @@lang：第一个 @ 是脚本行的标记，@lang 才是关键字</para>
-		/// </summary>
-		/// <param name="document">模板文档</param>
-		/// <param name="region">脚本区域</param>
-		/// <param name="start">关键字的起始位置</param>
-		/// <returns>不是脚本关键字时返回 0</returns>
-		private static int GetScriptKeywordLength(TemplateDocument document, TemplateRegion region, out int start)
-		{
-			start = 0;
-			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return 0;
-			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return 0;
-			start = keywordStart;
-			return typed.Length;
+			foreach (var keyword in keywords)
+			{
+				// 关键字与指令名一样，按关键字着色
+				Add(result, keyword.Start, keyword.Length, TemplateClassificationKind.Keyword);
+			}
+			// 关键字已经着色，脚本内容中与关键字重叠的记号不再着色
+			AddScriptSpans(result, document, region, visibleLocals, int.MinValue, false, keywords);
 		}
 
 		/// <summary>
@@ -194,8 +181,10 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="visibleLocals">当前可见的局部变量（包含前面脚本块中声明的变量）</param>
 		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的指令名）</param>
 		/// <param name="isDirective">脚本内容是否是指令（指令中声明的类型也要按类型着色）</param>
+		/// <param name="keywords">脚本中已经着色过的关键字（与关键字重叠的记号不再着色）</param>
 		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, HashSet<string> visibleLocals, int skipUntil = int.MinValue, bool isDirective = false)
+			TemplateRegion region, HashSet<string> visibleLocals, int skipUntil = int.MinValue, bool isDirective = false,
+			IList<ScriptKeywordOccurrence> keywords = null)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
@@ -211,6 +200,8 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				ScriptToken token = tokens[i];
 				if (token.End <= skipUntil) continue;
+				// 与关键字重叠的记号不再着色（关键字已经按关键字着色）
+				if (keywords != null && IsCovered(keywords, token.Start, token.End)) continue;
 				TemplateClassificationKind kind = GetKind(token.Kind);
 				int offset = token.Start - region.ContentStart;
 				if (offset < 0 || offset + token.Length > script.Length) continue;
@@ -390,6 +381,19 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			if (start < 0 || length <= 0) return;
 			result.Add(new TemplateClassificationSpan(start, length, kind));
+		}
+
+		/// <summary>
+		/// <para>记号是否与脚本关键字重叠</para>
+		/// <para>关键字（@lang、@end）已经按关键字着色，其中的记号不再着色</para>
+		/// </summary>
+		private static bool IsCovered(IList<ScriptKeywordOccurrence> keywords, int start, int end)
+		{
+			foreach (var keyword in keywords)
+			{
+				if (start < keyword.Start + keyword.Length && keyword.Start < end) return true;
+			}
+			return false;
 		}
 	}
 }

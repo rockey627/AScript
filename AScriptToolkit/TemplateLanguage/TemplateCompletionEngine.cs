@@ -467,7 +467,7 @@ namespace AScriptToolkit.TemplateLanguage
 			// 脚本关键字：正在输入的是 @lang 这样的关键字，@ 也算在内
 			var region = document.FindRegion(caret);
 			if (region != null && CanComplete(region)
-				&& TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)
+				&& TemplateScriptKeyword.TryGetTyped(document, region, caret, out int keywordStart, out string typed)
 				&& caret > keywordStart && caret <= keywordStart + typed.Length)
 			{
 				return text.Substring(keywordStart, caret - keywordStart);
@@ -491,8 +491,10 @@ namespace AScriptToolkit.TemplateLanguage
 			var region = document.FindRegion(caret);
 			if (region == null) return false;
 			if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) return false;
-			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return false;
+			if (!TemplateScriptKeyword.TryGetTyped(document, region, caret, out int keywordStart, out string typed)) return false;
 			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return false;
+			// 只有 @lang 之后才有脚本语言
+			if (!string.Equals(name, "@lang", StringComparison.Ordinal)) return false;
 			int keywordEnd = keywordStart + typed.Length;
 			// 关键字之后（关键字与光标之间只有空白）
 			if (caret <= keywordEnd) return false;
@@ -623,7 +625,8 @@ namespace AScriptToolkit.TemplateLanguage
 			int wordStart, int wordEnd, int caret, string prefix)
 		{
 			if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) return null;
-			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return null;
+			// 关键字出现在光标所在行的行首（脚本块的中间同样可以输入关键字）
+			if (!TemplateScriptKeyword.TryGetTyped(document, region, caret, out int keywordStart, out string typed)) return null;
 
 			int typedEnd = keywordStart + typed.Length;
 
@@ -641,8 +644,9 @@ namespace AScriptToolkit.TemplateLanguage
 				return new TemplateCompletionResult(keywordStart, wordEnd - keywordStart, items, HasMatch(items, typed));
 			}
 
-			// 关键字之后是脚本语言
+			// 关键字之后是脚本语言（只有 @lang 之后才有）
 			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return null;
+			if (!string.Equals(name, "@lang", StringComparison.Ordinal)) return null;
 			if (wordStart < typedEnd) return null;
 			// 关键字与正在输入的内容之间的文本
 			string between = document.Text.Substring(typedEnd, wordStart - typedEnd);

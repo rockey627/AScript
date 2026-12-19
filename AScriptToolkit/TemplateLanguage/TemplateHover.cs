@@ -203,12 +203,14 @@ namespace AScriptToolkit.TemplateLanguage
 			start = 0;
 			length = 0;
 			if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) return null;
-			if (!TemplateScriptKeyword.TryGetTyped(document, region, out int keywordStart, out string typed)) return null;
-			if (!TemplateScriptKeyword.TryFind(typed, out string name, out string description, false)) return null;
-			if (position < keywordStart || position >= keywordStart + typed.Length) return null;
-			start = keywordStart;
-			length = typed.Length;
-			return name + " " + description + "，例如：" + name + " csharp;（可选 csharp、js、go、lua）";
+			foreach (var keyword in TemplateScriptKeyword.FindAll(document, region))
+			{
+				if (position < keyword.Start || position >= keyword.Start + keyword.Length) continue;
+				start = keyword.Start;
+				length = keyword.Length;
+				return keyword.Name + " " + keyword.Description + "，例如：" + keyword.Example;
+			}
+			return null;
 		}
 
 		/// <summary>
