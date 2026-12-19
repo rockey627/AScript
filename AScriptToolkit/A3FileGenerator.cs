@@ -53,10 +53,7 @@ namespace AScriptToolkit
 				{
 					_extension = GetExtension(extObj.Value);
 				}
-				var codeBuffer = Encoding.UTF8.GetBytes(result);
-				rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(codeBuffer.Length);
-				Marshal.Copy(codeBuffer, 0, rgbOutputFileContents[0], codeBuffer.Length);
-				pcbOutput = (uint)codeBuffer.Length;
+				WriteOutput(result, rgbOutputFileContents, out pcbOutput);
 				return 0;
 			}
 			catch (ScriptException ex)
@@ -67,12 +64,13 @@ namespace AScriptToolkit
 				{
 					return Marshal.GetHRForException(ex);
 				}
+				WriteOutput(ex.Message, rgbOutputFileContents, out pcbOutput);
 				int line = ex.Token.Line;
 				int column = ex.Token.Column;
 				if (line < 1) line = 1;
 				if (column < 1) column = 1;
 				pGenerateProgress.GeneratorError(0, 0, ex.Message, (uint)line, (uint)column);
-				return Marshal.GetHRForException(ex);
+				return 0;
 			}
 			catch (Exception ex)
 			{
@@ -80,6 +78,18 @@ namespace AScriptToolkit
 				pcbOutput = 0;
 				return Marshal.GetHRForException(ex);
 			}
+		}
+
+		/// <summary>
+		/// <para>把内容写入生成器的输出</para>
+		/// <para>生成失败时也要输出内容，否则 VS 会提示「未能对输入文件产生输出」</para>
+		/// </summary>
+		private static void WriteOutput(string content, IntPtr[] rgbOutputFileContents, out uint pcbOutput)
+		{
+			byte[] buffer = Encoding.UTF8.GetBytes(content ?? string.Empty);
+			rgbOutputFileContents[0] = Marshal.AllocCoTaskMem(buffer.Length);
+			Marshal.Copy(buffer, 0, rgbOutputFileContents[0], buffer.Length);
+			pcbOutput = (uint)buffer.Length;
 		}
 
 		private static string GetExtension(object extObj)
