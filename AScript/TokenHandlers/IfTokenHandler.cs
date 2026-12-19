@@ -67,7 +67,13 @@ namespace AScript.TokenHandlers
 				var elseTreeBuilder = TryBuildElse(analyzer, e);
 				if (!e.Ignore)
 				{
-					var ifNode = new IfNode { Condition = conditionBuilder, Body = statementTreeBuilder, Else = elseTreeBuilder };
+					var ifNode = new IfNode
+					{
+						Condition = conditionBuilder,
+						Body = statementTreeBuilder,
+						Else = elseTreeBuilder,
+						Token = e.CurrentToken
+					};
 					e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, ifNode);
 				}
 				return;
@@ -124,7 +130,13 @@ namespace AScript.TokenHandlers
 				var elseTreeBuilder = await TryBuildElseAsync(analyzer, e, cancellationToken: cancellationToken).ConfigureAwait(false);
 				if (!e.Ignore)
 				{
-					var ifNode = new IfNode { Condition = conditionBuilder, Body = statementTreeBuilder, Else = elseTreeBuilder };
+					var ifNode = new IfNode
+					{
+						Condition = conditionBuilder,
+						Body = statementTreeBuilder,
+						Else = elseTreeBuilder,
+						Token = e.CurrentToken
+					};
 					await e.TreeBuilder.AddDataAsync(e.BuildContext, e.ScriptContext, e.Options, e.Control, ifNode, cancellationToken).ConfigureAwait(false);
 				}
 				return;

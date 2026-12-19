@@ -37,7 +37,7 @@ namespace AScript.TokenHandlers
 			analyzer.ValidateNextToken(e.TokenReader, ")");
 			if (!e.Ignore)
 			{
-				var whileNode = new WhileNode { Condition = condition, Body = body, IsDoWhile = true };
+				var whileNode = new WhileNode { Condition = condition, Body = body, IsDoWhile = true, Token = e.CurrentToken };
 				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, whileNode);
 			}
 		}

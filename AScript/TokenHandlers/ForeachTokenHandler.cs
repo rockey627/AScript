@@ -79,7 +79,8 @@ namespace AScript.TokenHandlers
 				VarDefine = items == null ? PoolManage.CreateDefineVarNode(itemName, itemType) : null,
 				VarDefines = items,
 				Collection = listBuilder,
-				Body = bodyBuilder
+				Body = bodyBuilder,
+				Token = e.CurrentToken
 			};
 			e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, foreachNode);
 		}

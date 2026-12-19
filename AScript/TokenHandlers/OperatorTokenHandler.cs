@@ -43,7 +43,8 @@ namespace AScript.TokenHandlers
 			{
 				var op = new OperatorNode(string.IsNullOrEmpty(this.TargetOperator) ? e.CurrentToken.Value : this.TargetOperator, DefaultSyntaxAnalyzer.OperatorPriorities[this.PriorityOperator], this.DataCount)
 				{
-					Prefix = this.Prefix
+					Prefix = this.Prefix,
+					Token = e.CurrentToken
 				};
 				e.TreeBuilder.AddOperator(e.BuildContext, e.ScriptContext, e.Options, e.Control, op);
 			}
@@ -56,7 +57,8 @@ namespace AScript.TokenHandlers
 			{
 				var op = new OperatorNode(string.IsNullOrEmpty(this.TargetOperator) ? e.CurrentToken.Value : this.TargetOperator, DefaultSyntaxAnalyzer.OperatorPriorities[this.PriorityOperator], this.DataCount)
 				{
-					Prefix = this.Prefix
+					Prefix = this.Prefix,
+					Token = e.CurrentToken
 				};
 				await e.TreeBuilder.AddOperatorAsync(e.BuildContext, e.ScriptContext, e.Options, e.Control, op, cancellationToken).ConfigureAwait(false);
 			}

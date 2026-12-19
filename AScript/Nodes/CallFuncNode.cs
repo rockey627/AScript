@@ -246,7 +246,8 @@ namespace AScript.Nodes
 				}
 				catch (ScriptException ex)
 				{
-					throw;
+					if (ex.Token.Line > 0) throw;
+					throw new ScriptRuntimeException(this.Token, ex.Message, ex);
 				}
 				catch (Exception ex)
 				{
@@ -277,7 +278,15 @@ namespace AScript.Nodes
 					}
 				}
 				//var tmpContext = ScriptContext.Create(context);
-				return context.EvalFunc(options, control, this.Name, args, out returnType);
+				try
+				{
+					return context.EvalFunc(options, control, this.Name, args, out returnType);
+				}
+				catch (ScriptException ex)
+				{
+					if (ex.Token.Line > 0) throw;
+					throw new ScriptRuntimeException(this.Token, ex.Message, ex);
+				}
 			}
 			returnType = null;
 			return null;

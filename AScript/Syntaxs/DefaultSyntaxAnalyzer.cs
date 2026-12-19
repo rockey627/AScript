@@ -460,7 +460,8 @@ namespace AScript.Syntaxs
 					{
 						var funcHead = new CallFuncNode
 						{
-							Name = "_"
+							Name = "_",
+							Token = t.Value,
 						};
 						ParseFuncDefine(buildContext, scriptContext, options, tokenReader, control, treeBuilder, funcHead, ignore);
 					}
@@ -469,7 +470,8 @@ namespace AScript.Syntaxs
 						var funcHead = new CallFuncNode
 						{
 							Name = "_",
-							Args = new DefineVarNode[] { defineVarNode }
+							Args = new DefineVarNode[] { defineVarNode },
+							Token = t.Value
 						};
 						ParseFuncDefine(buildContext, scriptContext, options, tokenReader, control, treeBuilder, funcHead, ignore);
 					}
@@ -478,7 +480,8 @@ namespace AScript.Syntaxs
 						var funcHead = new CallFuncNode
 						{
 							Name = "_",
-							Args = new DefineVarNode[] { PoolManage.CreateDefineVarNode(varNode.Name, null, typeof(object)) }
+							Args = new DefineVarNode[] { PoolManage.CreateDefineVarNode(varNode.Name, null, typeof(object)) },
+							Token = t.Value
 						};
 						ParseFuncDefine(buildContext, scriptContext, options, tokenReader, control, treeBuilder, funcHead, ignore);
 					}
@@ -1295,7 +1298,7 @@ namespace AScript.Syntaxs
 			if (nextToken.HasValue && nextToken.Value.IsSymbol("(") && !ScriptUtils.Contains(endTokens, nextToken.Value.Value))
 			{
 				// 函数调用
-				ParseFuncCall(e.BuildContext, e.ScriptContext, e.Options, e.TokenReader, e.Control, e.TreeBuilder, e.CurrentToken.Value, e.Ignore);
+				ParseFuncCall(e.BuildContext, e.ScriptContext, e.Options, e.TokenReader, e.Control, e.TreeBuilder, e.CurrentToken, e.Ignore);
 				//nextToken = tokenReader.Read();
 				nextToken = null;
 			}
@@ -1380,7 +1383,7 @@ namespace AScript.Syntaxs
 			if (nextToken.HasValue && nextToken.Value.IsSymbol("("))
 			{
 				// 函数调用
-				await ParseFuncCallAsync(e.BuildContext, e.ScriptContext, e.Options, e.TokenReader, e.Control, e.TreeBuilder, e.CurrentToken.Value, e.Ignore, cancellationToken).ConfigureAwait(false);
+				await ParseFuncCallAsync(e.BuildContext, e.ScriptContext, e.Options, e.TokenReader, e.Control, e.TreeBuilder, e.CurrentToken, e.Ignore, cancellationToken).ConfigureAwait(false);
 				//nextToken = tokenReader.Read();
 				nextToken = null;
 			}
@@ -1529,7 +1532,7 @@ namespace AScript.Syntaxs
 		/// <summary>
 		/// 解析函数调用
 		/// </summary>
-		protected void ParseFuncCall(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, TokenReader tokenReader, EvalControl control, TreeBuilder treeBuilder, string funcName, bool ignore = false)
+		protected void ParseFuncCall(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, TokenReader tokenReader, EvalControl control, TreeBuilder treeBuilder, Token funcNameToken, bool ignore = false)
 		{
 			var createFullTreeNodeOption = new BuildOptions(options) { CreateFullTreeNode = true };
 			var args = BuildFuncParams(buildContext, scriptContext, createFullTreeNodeOption, tokenReader, null, ignore);
@@ -1541,11 +1544,11 @@ namespace AScript.Syntaxs
 				{
 					var target = operatorNode.Left;
 					treeBuilder.Pop();
-					treeBuilder.Add(buildContext, scriptContext, options, control, new CallFuncNode { Name = funcName, Args = args?.ToArray(), Target = target });
+					treeBuilder.Add(buildContext, scriptContext, options, control, new CallFuncNode { Name = funcNameToken.Value, Args = args?.ToArray(), Target = target, Token = funcNameToken });
 				}
 				else
 				{
-					treeBuilder.Add(buildContext, scriptContext, options, null, new CallFuncNode { Name = funcName, Args = args?.ToArray() });
+					treeBuilder.Add(buildContext, scriptContext, options, null, new CallFuncNode { Name = funcNameToken.Value, Args = args?.ToArray(), Token = funcNameToken });
 				}
 			}
 		}
@@ -1553,7 +1556,7 @@ namespace AScript.Syntaxs
 		/// <summary>
 		/// 解析函数调用
 		/// </summary>
-		protected async Task ParseFuncCallAsync(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, TokenReader tokenReader, EvalControl control, TreeBuilder treeBuilder, string funcName, bool ignore = false, CancellationToken cancellationToken = default)
+		protected async Task ParseFuncCallAsync(BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, TokenReader tokenReader, EvalControl control, TreeBuilder treeBuilder, Token funcNameToken, bool ignore = false, CancellationToken cancellationToken = default)
 		{
 			var createFullTreeNodeOption = new BuildOptions(options) { CreateFullTreeNode = true };
 			var args = await BuildFuncParamsAsync(buildContext, scriptContext, createFullTreeNodeOption, tokenReader, null, ignore, cancellationToken).ConfigureAwait(false);
@@ -1565,11 +1568,11 @@ namespace AScript.Syntaxs
 				{
 					var target = operatorNode.Left;
 					treeBuilder.Pop();
-					await treeBuilder.AddAsync(buildContext, scriptContext, options, control, new CallFuncNode { Name = funcName, Args = args?.ToArray(), Target = target }, cancellationToken).ConfigureAwait(false);
+					await treeBuilder.AddAsync(buildContext, scriptContext, options, control, new CallFuncNode { Name = funcNameToken.Value, Args = args?.ToArray(), Target = target, Token = funcNameToken }, cancellationToken).ConfigureAwait(false);
 				}
 				else
 				{
-					await treeBuilder.AddAsync(buildContext, scriptContext, options, null, new CallFuncNode { Name = funcName, Args = args?.ToArray() }, cancellationToken).ConfigureAwait(false);
+					await treeBuilder.AddAsync(buildContext, scriptContext, options, null, new CallFuncNode { Name = funcNameToken.Value, Args = args?.ToArray(), Token = funcNameToken }, cancellationToken).ConfigureAwait(false);
 				}
 			}
 		}

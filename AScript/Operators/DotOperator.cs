@@ -4,6 +4,7 @@ using System.Data;
 using System.Dynamic;
 using System.Linq.Expressions;
 using System.Reflection;
+using AScript.Exceptions;
 using AScript.Nodes;
 
 namespace AScript.Operators
@@ -304,11 +305,24 @@ namespace AScript.Operators
 				}
 			}
 
-			if (target == null)
+			try
 			{
-				return e.Context.EvalFunc($"{wrapper.Name}_get_{propertyOrFieldName}", null, null, out type);
+				if (target == null)
+				{
+					return e.Context.EvalFunc($"{wrapper.Name}_get_{propertyOrFieldName}", null, null, out type);
+				}
+				return e.Context.EvalFunc($"get_{propertyOrFieldName}", new[] { instance }, new[] { targetType }, out type);
 			}
-			return e.Context.EvalFunc($"get_{propertyOrFieldName}", new[] { instance }, new[] { targetType }, out type);
+			catch (ScriptException ex)
+			{
+				if (ex.Token.Line > 0) throw;
+				if (ex.Message.Contains("unknown function"))
+				{
+					string c = target == null ? wrapper.Name : targetType.Name;
+					throw new ScriptAnalyzingException(e.Args[1].Token, $"unknow field or property '{c}.{propertyOrFieldName}'");
+				}
+				throw new ScriptRuntimeException(e.Args[1].Token, ex.Message, ex);
+			}
 		}
 	}
 }

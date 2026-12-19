@@ -71,7 +71,7 @@ namespace AScript.TokenHandlers
 			}
 			if (!e.Ignore)
 			{
-				var switchNode = new SwitchNode { SwitchValue = switchValue, DefaultBody = defaultBody, Cases = cases };
+				var switchNode = new SwitchNode { SwitchValue = switchValue, DefaultBody = defaultBody, Cases = cases, Token = e.CurrentToken };
 				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, switchNode);
 			}
 		}

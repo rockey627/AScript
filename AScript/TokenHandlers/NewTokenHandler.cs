@@ -21,7 +21,7 @@ namespace AScript.TokenHandlers
 			{
 				// 匿名类型
 				var initProperties0 = ParseInitProperties(analyzer, e);
-				e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, new NewNode { InitProperties = initProperties0 });
+				e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, new NewNode { InitProperties = initProperties0, Token = e.CurrentToken });
 				e.IsHandled = true;
 				return;
 			}
@@ -37,7 +37,7 @@ namespace AScript.TokenHandlers
 				analyzer.ValidateNextToken(e.TokenReader, "{");
 				var initProperties0 = ParseInitProperties(analyzer, e);
 				e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control,
-					new NewNode { ArrayDimension = 1, InitProperties = initProperties0, Args = lengthArgs });
+					new NewNode { ArrayDimension = 1, InitProperties = initProperties0, Args = lengthArgs, Token = e.CurrentToken });
 				e.IsHandled = true;
 				return;
 			}
@@ -122,7 +122,7 @@ namespace AScript.TokenHandlers
 				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 			}
 
-			e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, new NewNode { Name = typeNameToken.Value.Value, GenericTypes = genericTypes, Args = args, ArrayDimension = dimension, InitProperties = initProperties });
+			e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, new NewNode { Name = typeNameToken.Value.Value, GenericTypes = genericTypes, Args = args, ArrayDimension = dimension, InitProperties = initProperties, Token = e.CurrentToken });
 			e.IsHandled = true;
 		}
 

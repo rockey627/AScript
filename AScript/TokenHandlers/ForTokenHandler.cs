@@ -63,11 +63,19 @@ namespace AScript.TokenHandlers
 				// 符合以上格式则创建ForIntNode
 				if (ForIntNode.TryCreateForIntNode(e.BuildContext, e.ScriptContext, e.Options, initBuilder, conditionBuilder, postBuilder, bodyBuilder, out var forIntNode))
 				{
+					forIntNode.Token = e.CurrentToken;
 					e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forIntNode);
 					return;
 				}
 				//
-				var forNode = new ForNode { Init = initBuilder, Condition = conditionBuilder, Body = bodyBuilder, Post = postBuilder };
+				var forNode = new ForNode
+				{
+					Init = initBuilder,
+					Condition = conditionBuilder,
+					Body = bodyBuilder,
+					Post = postBuilder,
+					Token = e.CurrentToken
+				};
 				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, forNode);
 			}
 		}
