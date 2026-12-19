@@ -1,15 +1,16 @@
-﻿using AScript;
+﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using AScript;
+using AScript.Exceptions;
 using AScript.Generation;
 using AScript.Generation.TokenHandlers;
 using AScript.Nodes;
 using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 
 namespace AScriptToolkit
 {
@@ -57,6 +58,21 @@ namespace AScriptToolkit
 				Marshal.Copy(codeBuffer, 0, rgbOutputFileContents[0], codeBuffer.Length);
 				pcbOutput = (uint)codeBuffer.Length;
 				return 0;
+			}
+			catch (ScriptException ex)
+			{
+				pcbOutput = 0;
+				// 生成失败：返回错误码，VS 会把这次生成标记为失败
+				if (pGenerateProgress == null || ex.Token.Line < 1 && ex.Token.Column < 1)
+				{
+					return Marshal.GetHRForException(ex);
+				}
+				int line = ex.Token.Line;
+				int column = ex.Token.Column;
+				if (line < 1) line = 1;
+				if (column < 1) column = 1;
+				pGenerateProgress.GeneratorError(0, 0, ex.Message, (uint)line, (uint)column);
+				return Marshal.GetHRForException(ex);
 			}
 			catch (Exception ex)
 			{
