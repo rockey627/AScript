@@ -92,7 +92,7 @@ namespace AScript.Lang.Lua.Operators
 			//	return;
 			//}
 
-			throw new ScriptAnalyzingException($"unknown function: {target.Type}.{callFuncNode.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
+			throw new ScriptRuntimeException($"unknown function: {target.Type}.{callFuncNode.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
 		}
 
 		public void Eval(FunctionEvalArgs e)

@@ -54,7 +54,7 @@ namespace AScript.Nodes
 			return CreateDefineVarNode(name, type, systemType, 0);
 		}
 
-		public static DefineVarNode CreateDefineVarNode(string name, string type, Type systemType = null, int modifier = 0)
+		public static DefineVarNode CreateDefineVarNode(string name, string type, Type systemType, int modifier = 0)
 		{
 			if (_DefineVarNodePool.TryDequeue(out var d))
 			{
@@ -77,6 +77,18 @@ namespace AScript.Nodes
 				return v;
 			}
 			return new VariableNode(name);
+		}
+
+		public static VariableNode CreateVariableNode(Token token)
+		{
+			if (_VariableDataPool.TryDequeue(out var v))
+			{
+				//objset.Remove(v);
+				v.Name = token.Value;
+				v.Token = token;
+				return v;
+			}
+			return new VariableNode(token.Value) { Token = token };
 		}
 
 		public static OperatorNode CreateOperatorNode(string name, int dataCount, int priority)

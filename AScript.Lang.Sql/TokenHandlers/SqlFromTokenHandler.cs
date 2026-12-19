@@ -217,7 +217,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 		{
 			if (!(condition is OperatorNode opNode))
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression near join on");
+				throw new Exceptions.ScriptAnalyzingException((condition == null) ? Token.Empty : condition.Token, $"invalid expression near join on");
 			}
 			var left = opNode.Left;
 			var right = opNode.Right;

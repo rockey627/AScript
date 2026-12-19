@@ -106,7 +106,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression where");
+				throw new Exceptions.ScriptAnalyzingException((condition ?? this).Token, "invalid expression where");
 			}
 			// _Source.Where(<>h__TransparentIdentifier0 => (<>h__TransparentIdentifier0.a.Age == <>h__TransparentIdentifier0.b.Age))
 			var whereNode = new CallFuncNode
@@ -135,7 +135,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression select");
+				throw new Exceptions.ScriptAnalyzingException((selector ?? this).Token, "invalid expression select");
 			}
 			// _Source.Select(<>h__TransparentIdentifier0 => new <> f__AnonymousType0`2(Name = <> h__TransparentIdentifier0.a.Name, Age = <> h__TransparentIdentifier0.b.Age))
 			var selectNode = new CallFuncNode
@@ -171,7 +171,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression join");
+				throw new Exceptions.ScriptAnalyzingException((source ?? this).Token, "invalid expression join");
 			}
 			if (string.IsNullOrEmpty(intoName))
 			{
@@ -209,7 +209,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression join");
+				throw new Exceptions.ScriptAnalyzingException((key ?? element ?? this).Token, "invalid expression join");
 			}
 			// _Source.GroupBy(a => a.Age, a => a.Name)
 			bool hasElement;
@@ -282,7 +282,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression orderby");
+				throw new Exceptions.ScriptAnalyzingException((key ?? this).Token, "invalid expression orderby");
 			}
 			// _Source.OrderByDescending(a => a.Age)
 			var orderby = new CallFuncNode
@@ -307,7 +307,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression orderby");
+				throw new Exceptions.ScriptAnalyzingException((key ?? this).Token, "invalid expression orderby");
 			}
 			// _Source.OrderByDescending(a => a.Age)
 			var thenby = new CallFuncNode
@@ -448,7 +448,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression orderby");
+				throw new Exceptions.ScriptAnalyzingException((skip ?? this).Token, "invalid expression orderby");
 			}
 			var skipNode = new CallFuncNode
 			{
@@ -467,7 +467,7 @@ namespace AScript.Nodes
 		{
 			if (_Source == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression orderby");
+				throw new Exceptions.ScriptAnalyzingException((take ?? this).Token, "invalid expression orderby");
 			}
 			var takeNode = new CallFuncNode
 			{

@@ -7,7 +7,9 @@ namespace AScript.Exceptions
 	/// </summary>
 	public class ScriptAnalyzingException : ScriptException
 	{
-		public ScriptAnalyzingException() : base() { }
-		public ScriptAnalyzingException(string message) : base(message) { }
+		public ScriptAnalyzingException() : base(Token.Empty) { }
+		public ScriptAnalyzingException(string message) : base(Token.Empty, message) { }
+		public ScriptAnalyzingException(Token token) : base(token) { }
+		public ScriptAnalyzingException(Token token, string message) : base(token, message) { }
 	}
 }

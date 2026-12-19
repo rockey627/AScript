@@ -10,7 +10,7 @@ namespace AScript.Nodes
 		{
 			if (control == null)
 			{
-				throw new ScriptAnalyzingException("invalid break statement");
+				throw new ScriptAnalyzingException(this.Token, "invalid break statement");
 			}
 			control.Break = true;
 			returnType = null;

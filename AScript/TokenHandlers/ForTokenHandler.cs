@@ -41,7 +41,7 @@ namespace AScript.TokenHandlers
 					nextToken = analyzer.ValidateNextToken(e.TokenReader);
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol(")")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect ')'");
+					throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect ')'");
 				}
 				if (postNodes != null)
 				{
@@ -50,7 +50,7 @@ namespace AScript.TokenHandlers
 			}
 			else if (!nextToken.Value.IsSymbol(")"))
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect ')'");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect ')'");
 			}
 			//analyzer.ValidateNextToken(e.TokenReader, ")");
 			// 获取循环体语句

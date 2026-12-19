@@ -171,7 +171,7 @@ namespace AScript
 							int endIndex = s.IndexOf("*@", nextIndex + 1, StringComparison.Ordinal);
 							if (endIndex < 0)
 							{
-								throw new Exceptions.ScriptAnalyzingException("注释块未闭合");
+								throw new Exceptions.ScriptAnalyzingException(Token.Empty, "注释块未闭合");
 							}
 							index = endIndex + 2;
 							// 注释独占一行时，移除该行的换行符
@@ -1690,7 +1690,7 @@ namespace AScript
 			int argNamesCount = argNames == null ? 0 : argNames.Length;
 			if (argTypesCount != argNamesCount)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
+				throw new Exceptions.ScriptAnalyzingException(Token.Empty, $"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
 			var buildContext = new BuildContext
@@ -1716,7 +1716,7 @@ namespace AScript
 			int argNamesCount = argNames == null ? 0 : argNames.Length;
 			if (argTypesCount != argNamesCount)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
+				throw new Exceptions.ScriptAnalyzingException(Token.Empty, $"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
 			var buildContext = new BuildContext
@@ -3497,7 +3497,7 @@ namespace AScript
 			int argNamesCount = argNames == null ? 0 : argNames.Length;
 			if (argTypesCount != argNamesCount)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
+				throw new Exceptions.ScriptAnalyzingException(Token.Empty, $"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
 			var buildContext = new BuildContext(null)
@@ -3524,7 +3524,7 @@ namespace AScript
 			int argNamesCount = argNames == null ? 0 : argNames.Length;
 			if (argTypesCount != argNamesCount)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
+				throw new Exceptions.ScriptAnalyzingException(Token.Empty, $"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
 			var buildContext = new BuildContext(null)
@@ -3556,7 +3556,7 @@ namespace AScript
 			int argNamesCount = argNames == null ? 0 : argNames.Length;
 			if (argTypesCount != argNamesCount)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
+				throw new Exceptions.ScriptAnalyzingException(Token.Empty, $"argTypes数量[{argTypesCount}]与argNames数量[{argNamesCount}]不一致");
 			}
 
 			if (delegateType == typeof(Delegate))

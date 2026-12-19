@@ -21,11 +21,11 @@ namespace AScript.Nodes
 		{
 			if (this.VarDefine == null && this.VarDefines == null)
 			{
-				throw new ScriptAnalyzingException("require variable define in foreach statement");
+				throw new ScriptAnalyzingException(this.Token, "require variable define in foreach statement");
 			}
 			if (this.Collection == null)
 			{
-				throw new ScriptAnalyzingException("require collection in foreach statement");
+				throw new ScriptAnalyzingException(this.Token, "require collection in foreach statement");
 			}
 			var mode = options.CompileMode;
 			if (mode.HasValue && ((mode.Value & ECompileMode.Loop) == ECompileMode.Loop))
@@ -63,7 +63,7 @@ namespace AScript.Nodes
 			}
 			if (!(listResult is IEnumerable en))
 			{
-				throw new ScriptAnalyzingException($"invalid foreach collection {listType}");
+				throw new ScriptAnalyzingException(this.Token, $"invalid foreach collection {listType}");
 			}
 			//
 			object bodyResult = null;
@@ -357,11 +357,11 @@ namespace AScript.Nodes
 		{
 			if (this.VarDefine == null && this.VarDefines == null)
 			{
-				throw new ScriptAnalyzingException("require variable define in foreach statement");
+				throw new ScriptAnalyzingException(this.Token, "require variable define in foreach statement");
 			}
 			if (this.Collection == null)
 			{
-				throw new ScriptAnalyzingException("require collection in foreach statement");
+				throw new ScriptAnalyzingException(this.Token, "require collection in foreach statement");
 			}
 			var mode = options.CompileMode;
 			if (mode.HasValue && ((mode.Value & ECompileMode.Loop) == ECompileMode.Loop))
@@ -398,7 +398,7 @@ namespace AScript.Nodes
 			}
 			if (!(listResult is IEnumerable en))
 			{
-				throw new ScriptAnalyzingException($"invalid foreach collection {listType}");
+				throw new ScriptAnalyzingException(this.Token, $"invalid foreach collection {listType}");
 			}
 			//
 			EvalResult bodyResult = default;

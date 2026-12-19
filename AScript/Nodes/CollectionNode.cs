@@ -38,7 +38,7 @@ namespace AScript.Nodes
 		{
 			if (this.CollectionType == null)
 			{
-				throw new ScriptAnalyzingException("unknown collection type");
+				throw new ScriptAnalyzingException(this.Token, "unknown collection type");
 			}
 
 			Expression[] itemExprs;
@@ -175,7 +175,7 @@ namespace AScript.Nodes
 				var addMethod = listType.GetMethod("Add");
 				if (addMethod == null)
 				{
-					throw new ScriptAnalyzingException($"type {listType.Name} does not have an Add method");
+					throw new ScriptAnalyzingException(this.Token, $"type {listType.Name} does not have an Add method");
 				}
 
 				// Create instance variable
@@ -264,7 +264,7 @@ namespace AScript.Nodes
 		{
 			if (this.CollectionType == null)
 			{
-				throw new ScriptAnalyzingException("unknown collection type");
+				throw new ScriptAnalyzingException(this.Token, "unknown collection type");
 			}
 
 			object[] itemValues;
@@ -297,11 +297,11 @@ namespace AScript.Nodes
 				var listResult = this.ForeachNode.Collection.Eval(context, options, control, out var collectionType2);
 				if (listResult == null)
 				{
-					throw new NullReferenceException("foreach collection is null");
+					throw new ScriptRuntimeException(this.Token, "foreach collection is null");
 				}
 				if (!(listResult is IEnumerable en))
 				{
-					throw new ScriptAnalyzingException($"invalid foreach collection {collectionType2}");
+					throw new ScriptAnalyzingException(this.Token, $"invalid foreach collection {collectionType2}");
 				}
 
 				var tempContext = ScriptContext.Create(context);

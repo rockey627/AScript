@@ -4,12 +4,17 @@ namespace AScript
 {
 	public readonly struct Token
 	{
+		public static readonly Token Empty = new Token();
+
 		public readonly ETokenType Type;
 		public readonly string Value;// => (string)this.Data;
 		public readonly int Line;
 		public readonly int Column;
 		public readonly object Data;
 
+		public Token(int line, int column) : this(null, ETokenType.None, line, column)
+		{
+		}
 		public Token(string value, ETokenType type) : this(value, type, 0, 0)
 		{
 		}
@@ -45,7 +50,7 @@ namespace AScript
 		{
 			if (!IsSymbol(w))
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{this.Value}' at {this.Line},{this.Column}, expect {w}");
+				throw new Exceptions.ScriptAnalyzingException(this, $"invalid expression '{this.Value}' at {this.Line},{this.Column}, expect {w}");
 			}
 		}
 	}

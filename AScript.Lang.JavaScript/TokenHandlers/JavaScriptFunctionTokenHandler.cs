@@ -29,7 +29,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			string funcName;
 			if (!funcNameToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid function at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid function at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 			}
 			if (funcNameToken.Value.IsSymbol("(")) funcName = null;
 			else if (funcNameToken.Value.Type == ETokenType.Word)
@@ -39,13 +39,13 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			}
 			else
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid function '{funcNameToken.Value.Value}' at ({funcNameToken.Value.Line},{funcNameToken.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(funcNameToken.Value, $"invalid function '{funcNameToken.Value.Value}' at ({funcNameToken.Value.Line},{funcNameToken.Value.Column})");
 			}
 			// 参数
 			var nextToken = e.TokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid function {funcName} at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid function {funcName} at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 			}
 			List<DefineVarNode> args = null;
 			if (!nextToken.Value.IsSymbol(")"))
@@ -63,11 +63,11 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 					nextToken = e.TokenReader.Read();
 					if (!nextToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid function {funcName} at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+						throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid function {funcName} at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 					}
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol(")")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid argument name '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid argument name '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 				}
 			}
 			// 函数体

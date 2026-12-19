@@ -112,7 +112,7 @@ namespace AScript.Lang.Sql.Nodes
 			else
 			{
 				addMethod = sourceExpr.Type.GetMethod("Add");
-				if (addMethod == null) throw new Exceptions.ScriptAnalyzingException("insert target must have AddRange or Add method");
+				if (addMethod == null) throw new Exceptions.ScriptAnalyzingException(this.Token, "insert target must have AddRange or Add method");
 				if (elementType == null)
 				{
 					elementType = addMethod.GetParameters()[0].ParameterType;
@@ -121,7 +121,7 @@ namespace AScript.Lang.Sql.Nodes
 
 			if (elementType == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("insert target must have AddRange or Add method");
+				throw new Exceptions.ScriptAnalyzingException(this.Token, "insert target must have AddRange or Add method");
 			}
 
 			// 创建数组存储新元素表达式

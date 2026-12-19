@@ -856,7 +856,7 @@ namespace AScript
 			var output = context.EvalVar(outputVar) as IOutput;
 			if (output == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"output variable '{outputVar}' is not exists");
+				throw new Exceptions.ScriptAnalyzingException(Token.Empty, $"output variable '{outputVar}' is not exists");
 			}
 			// 子模板使用运行时的上下文，否则编译后的委托被复用时会读到首次渲染时的变量
 			var child = new Template(context, template.ResolveFile(path))

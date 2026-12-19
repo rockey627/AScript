@@ -37,7 +37,7 @@ namespace AScript.Lang.Go
 				_buffer.Append(c.Value);
 				c = CharReader.Read();
 			}
-			throw new Exceptions.ScriptAnalyzingException($"invalid string at ({CharReader.CurrentLine},{CharReader.CurrentColumn}), expect `");
+			throw new Exceptions.ScriptAnalyzingException(new Token(CharReader.CurrentLine, CharReader.CurrentColumn), $"invalid string at ({CharReader.CurrentLine},{CharReader.CurrentColumn}), expect `");
 		}
 	}
 }

@@ -23,7 +23,7 @@ namespace AScript.TokenHandlers
 			}
 			if (e.CurrentToken.Value == this.ElseToken)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{this.ElseToken}' at {e.CurrentToken.Line},{e.CurrentToken.Column}");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression '{this.ElseToken}' at {e.CurrentToken.Line},{e.CurrentToken.Column}");
 			}
 			BuildIf(analyzer, e);
 		}
@@ -39,7 +39,7 @@ namespace AScript.TokenHandlers
 			}
 			if (e.CurrentToken.Value == this.ElseToken)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{this.ElseToken}' at {e.CurrentToken.Line},{e.CurrentToken.Column}");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression '{this.ElseToken}' at {e.CurrentToken.Line},{e.CurrentToken.Column}");
 			}
 			await BuildIfAsync(analyzer, e, cancellationToken).ConfigureAwait(false);
 		}

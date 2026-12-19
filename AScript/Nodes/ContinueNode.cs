@@ -10,7 +10,7 @@ namespace AScript.Nodes
 		{
 			if (control == null)
 			{
-				throw new ScriptAnalyzingException("invalid continue statement");
+				throw new ScriptAnalyzingException(this.Token, "invalid continue statement");
 			}
 			control.Continue = true;
 			returnType = null;

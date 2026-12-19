@@ -22,7 +22,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			var c = _reader.Read();
 			if (!c.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({_reader.CurrentLine},{_reader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(new Token(_reader.CurrentLine, _reader.CurrentColumn), $"invalid expression at ({_reader.CurrentLine},{_reader.CurrentColumn})");
 			}
 			if (c.Value == '`')
 			{
@@ -73,7 +73,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 					var nextC = _reader.Read();
 					if (!nextC.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({_reader.CurrentLine},{_reader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(new Token(_reader.CurrentLine, _reader.CurrentColumn), $"invalid expression at ({_reader.CurrentLine},{_reader.CurrentColumn})");
 					}
 					if (nextC.Value == '\\')
 					{
@@ -166,7 +166,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 
 			if (!c.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid string at ({_reader.CurrentLine},{_reader.CurrentColumn}), expect {startChar}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(_reader.CurrentLine, _reader.CurrentColumn), $"invalid string at ({_reader.CurrentLine},{_reader.CurrentColumn}), expect {startChar}");
 			}
 
 			if (e.Options.CreateFullTreeNode ?? false)

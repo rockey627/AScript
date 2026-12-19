@@ -77,7 +77,7 @@ namespace AScript.TokenHandlers
 				}
 				else
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression near from, unknow {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression near from, unknow {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
 				}
 			}
 			// 将LINQ语句添加到语法树中

@@ -250,10 +250,10 @@ namespace AScript.Nodes
 				}
 				catch (Exception ex)
 				{
-					throw new ScriptRuntimeException(ex.Message, ex);
+					throw new ScriptRuntimeException(this.Token, ex.Message, ex);
 				}
 
-				throw new ScriptAnalyzingException($"unknown function: {t0}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
+				throw new ScriptAnalyzingException(this.Token, $"unknown function: {t0}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
 			}
 			else
 			{
@@ -496,10 +496,10 @@ namespace AScript.Nodes
 				}
 				catch (Exception ex)
 				{
-					throw new ScriptRuntimeException(ex.Message, ex);
+					throw new ScriptRuntimeException(this.Token, ex.Message, ex);
 				}
 
-				throw new ScriptAnalyzingException($"unknown function: {t0}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
+				throw new ScriptAnalyzingException(this.Token, $"unknown function: {t0}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
 			}
 			else
 			{
@@ -633,9 +633,9 @@ namespace AScript.Nodes
 					if (result != null) return result;
 					if (argTypes == null || argTypes.Length == 0)
 					{
-						throw new ScriptAnalyzingException($"unknown function: {wrapper.Name}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
+						throw new ScriptAnalyzingException(this.Token, $"unknown function: {wrapper.Name}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
 					}
-					throw new ScriptAnalyzingException($"unknown function: {wrapper.Name}.{this.Name}()");
+					throw new ScriptAnalyzingException(this.Token, $"unknown function: {wrapper.Name}.{this.Name}()");
 				}
 
 				if (typeof(ExpandoObject).IsAssignableFrom(v0.Type))
@@ -718,7 +718,7 @@ namespace AScript.Nodes
 				{
 				}
 
-				throw new ScriptAnalyzingException($"unknown function: {v0.Type}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
+				throw new ScriptAnalyzingException(this.Token, $"unknown function: {v0.Type}.{this.Name}({string.Join(", ", argTypes.Select(t => t?.Name))})");
 				//var parameters = methodInfo.GetParameters();
 				//var convertedArgs = Syntaxs.DefaultSyntaxAnalyzer.ConvertArguments(argExprs, parameters, expressionStartIndex: methodInfo.IsStatic ? 1 : 0);
 				//if (methodInfo.IsStatic) convertedArgs[0] = v0;

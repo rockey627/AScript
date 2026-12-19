@@ -26,7 +26,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 			if (!e.Ignore)
 			{
 				var op = PoolManage.CreateOperatorNode("=", 2, DefaultSyntaxAnalyzer.OperatorPriorities["="]);
-				op.Left = PoolManage.CreateVariableNode(varToken.Value.Value);
+				op.Left = PoolManage.CreateVariableNode(varToken.Value);
 				op.Right = statement;
 				e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, op);
 			}

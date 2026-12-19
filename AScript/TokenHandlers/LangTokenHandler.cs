@@ -35,7 +35,7 @@ namespace AScript.TokenHandlers
 			{
 				if (token.Value.Type != ETokenType.Word && token.Value.Type != ETokenType.String)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid {e.CurrentToken} '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid {e.CurrentToken.Value} '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 				}
 				langList.Add(token.Value.Value);
 				var c = charReader.Read();
@@ -80,7 +80,7 @@ namespace AScript.TokenHandlers
 			{
 				if (token.Value.Type != ETokenType.Word && token.Value.Type != ETokenType.String)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid {e.CurrentToken} '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid {e.CurrentToken} '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 				}
 				langList.Add(token.Value.Value);
 				var c = await charReader.ReadAsync(cancellationToken).ConfigureAwait(false);

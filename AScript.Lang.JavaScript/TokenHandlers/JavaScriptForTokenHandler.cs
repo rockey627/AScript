@@ -33,7 +33,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			var token1 = e.TokenReader.Read();
 			if (!token1.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid for expression at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid for expression at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 			}
 			if (token1.Value.Type != ETokenType.Word)
 			{
@@ -45,7 +45,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			var token2 = e.TokenReader.Read();
 			if (!token2.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid for expression at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid for expression at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 			}
 			if (token2.Value.Type != ETokenType.Word)
 			{
@@ -58,7 +58,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 			var token3 = e.TokenReader.Read();
 			if (!token3.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid for expression at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid for expression at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 			}
 			if (token3.Value.IsSymbol("in"))
 			{

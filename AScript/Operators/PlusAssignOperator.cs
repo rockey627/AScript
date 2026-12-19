@@ -24,7 +24,7 @@ namespace AScript.Operators
 				left = leftVar.BuildForAssign(e.BuildContext, e.ScriptContext, e.Options, out _, out lastType);
 				if (left == null)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression: {leftVar.Name} is not exists");
+					throw new Exceptions.ScriptAnalyzingException(leftVar.Token, $"invalid expression: {leftVar.Name} is not exists");
 				}
 			}
 			else
@@ -73,7 +73,7 @@ namespace AScript.Operators
 					//e.Result = Expression.AddAssign(left, del);
 					return;
 				}
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression near event +=, expect Delegate");
+				throw new Exceptions.ScriptAnalyzingException((arg1Node ?? arg0).Token, $"invalid expression near event +=, expect Delegate");
 			}
 			var right = e.Args[1].Build(e.BuildContext, e.ScriptContext, e.Options);
 			e.Result = ExpressionUtils.PlusAssign(left, right, lastType);
@@ -160,7 +160,7 @@ namespace AScript.Operators
 									var argTypes = t.GetMethod("Invoke").GetParameters().Select(a => a.ParameterType).ToArray();
 									d = customFunctionObject.Compile(t, e.Options, argTypes, typeof(void));
 								}
-								else throw new Exceptions.ScriptAnalyzingException($"invalid expression near {opRightNode.Name}+=, expect Delegate");
+								else throw new Exceptions.ScriptAnalyzingException(e.Args[1].Token, $"invalid expression near {opRightNode.Name}+=, expect Delegate");
 							}
 							eventInfo.AddEventHandler(opLeftValue is TypeWrapper ? null : opLeftValue, d);
 							return d;

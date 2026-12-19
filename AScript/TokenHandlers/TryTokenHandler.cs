@@ -57,7 +57,7 @@ namespace AScript.TokenHandlers
 
 			if (catchNodes.Count == 0 && finallyBody == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression near try at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn}), expect catch/finally");
+				throw new Exceptions.ScriptAnalyzingException(new Token(e.TokenReader.CharReader.CurrentLine, e.TokenReader.CharReader.CurrentColumn), $"invalid expression near try at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn}), expect catch/finally");
 			}
 
 			if (!e.Ignore)
@@ -84,7 +84,7 @@ namespace AScript.TokenHandlers
 				nextToken = e.TokenReader.Peek();
 				if (!nextToken.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid catch expression at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn}), expect ')' or exception type");
+					throw new Exceptions.ScriptAnalyzingException(new Token(e.TokenReader.CharReader.CurrentLine, e.TokenReader.CharReader.CurrentColumn), $"invalid catch expression at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn}), expect ')' or exception type");
 				}
 
 				if (!nextToken.Value.IsSymbol(")"))

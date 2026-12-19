@@ -34,7 +34,7 @@ namespace AScript.Nodes
 			}
 			if (options.ThrowIfVariableNotExists ?? false)
 			{
-				throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
+				throw new ScriptAnalyzingException(this.Token, $"variable {this.Name} is not exists");
 			}
 			returnType = null;
 			return null;
@@ -45,7 +45,7 @@ namespace AScript.Nodes
 			var v1 = context.GetVar(this.Name);
 			if (v1 == null)
 			{
-				throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
+				throw new ScriptAnalyzingException(this.Token, $"variable {this.Name} is not exists");
 			}
 			return v1;
 			//var value = context.EvalVarWithOwner(this.Name, out returnType, out ownerContext);
@@ -86,7 +86,7 @@ namespace AScript.Nodes
 				}
 				if (options.ThrowIfVariableNotExists ?? false)
 				{
-					throw new ScriptAnalyzingException($"variable {this.Name} is not exists");
+					throw new ScriptAnalyzingException(this.Token, $"variable {this.Name} is not exists");
 				}
 				type = typeof(object);
 			}

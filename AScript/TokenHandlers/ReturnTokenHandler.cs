@@ -60,7 +60,7 @@ namespace AScript.TokenHandlers
 
 			if (e.Control == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("unsupport return");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, "unsupport return");
 			}
 			e.Control.Terminal = true;
 			e.TreeBuilder.AddData(e.BuildContext, e.ScriptContext, e.Options, e.Control, statement);
@@ -92,7 +92,7 @@ namespace AScript.TokenHandlers
 
 			if (e.Control == null)
 			{
-				throw new Exceptions.ScriptAnalyzingException("unsupport return");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, "unsupport return");
 			}
 			e.Control.Terminal = true;
 			await e.TreeBuilder.AddDataAsync(e.BuildContext, e.ScriptContext, e.Options, e.Control, returnBuilder, cancellationToken).ConfigureAwait(false);

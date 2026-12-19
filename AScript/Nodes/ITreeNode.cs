@@ -15,6 +15,8 @@ namespace AScript.Nodes
 		/// </summary>
 		OperatorNode Parent { get; set; }
 
+		Token Token { get; set; }
+
 		/// <summary>
 		/// 清空节点
 		/// </summary>

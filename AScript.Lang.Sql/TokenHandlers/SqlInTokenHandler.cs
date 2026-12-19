@@ -19,7 +19,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 			var nextToken = e.TokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 			}
 
 			if (!e.Ignore)
@@ -33,7 +33,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				var token = e.TokenReader.Read();
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 				}
 				if (token.Value.IsSymbol("select", StringComparison.OrdinalIgnoreCase))
 				{
@@ -57,11 +57,11 @@ namespace AScript.Lang.Sql.TokenHandlers
 						var token2 = e.TokenReader.Read();
 						if (!token2.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 						if (token2.Value.IsSymbol(")")) break;
 						if (token2.Value.IsSymbol(",")) continue;
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token2.Value}' at ({token2.Value.Line},{token2.Value.Column})");
+						throw new Exceptions.ScriptAnalyzingException(token2.Value, $"invalid expression '{token2.Value.Value}' at ({token2.Value.Line},{token2.Value.Column})");
 					}
 					if (!e.Ignore)
 					{

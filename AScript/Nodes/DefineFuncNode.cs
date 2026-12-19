@@ -26,7 +26,7 @@ namespace AScript.Nodes
 				funcReturnType = context.EvalType(this.ReturnType);
 				if (funcReturnType == null)
 				{
-					throw new ScriptAnalyzingException($"unknown type {this.ReturnType}");
+					throw new ScriptAnalyzingException(this.Token, $"unknown type {this.ReturnType}");
 				}
 			}
 			var compileMode = (options ?? Script.DefaultOptions).CompileMode ?? ECompileMode.None;
@@ -47,7 +47,7 @@ namespace AScript.Nodes
 						var type = arg.SystemType ?? context.EvalType(arg.Type);
 						if (type == null)
 						{
-							throw new ScriptAnalyzingException($"unknown parameter type {arg.Type} in function {this.Name}");
+							throw new ScriptAnalyzingException(this.Token, $"unknown parameter type {arg.Type} in function {this.Name}");
 						}
 						if (type is ClassDefine) type = typeof(ClassObject);
 						else if (type.IsGenericType 
@@ -87,7 +87,7 @@ namespace AScript.Nodes
 						var type = arg.SystemType ?? context.EvalType(arg.Type);
 						if (type == null)
 						{
-							throw new ScriptAnalyzingException($"unknown parameter type {arg.Type} in function {this.Name}");
+							throw new ScriptAnalyzingException(this.Token, $"unknown parameter type {arg.Type} in function {this.Name}");
 						}
 						argNames[i] = arg.Name;
 						argTypes[i] = type;
@@ -116,7 +116,7 @@ namespace AScript.Nodes
 				funcReturnType = scriptContext.EvalType(this.ReturnType);
 				if (funcReturnType == null)
 				{
-					throw new ScriptAnalyzingException($"unknown type {this.ReturnType}");
+					throw new ScriptAnalyzingException(this.Token, $"unknown type {this.ReturnType}");
 				}
 			}
 			if (!string.IsNullOrEmpty(this.ReturnVarName))
@@ -146,7 +146,7 @@ namespace AScript.Nodes
 					var type = arg.SystemType ?? scriptContext.EvalType(arg.Type);
 					if (type == null)
 					{
-						throw new ScriptAnalyzingException($"unknown parameter type {arg.Type} in function {this.Name}");
+						throw new ScriptAnalyzingException(this.Token, $"unknown parameter type {arg.Type} in function {this.Name}");
 					}
 					if (type is ClassDefine) type = typeof(ClassObject);
 					else if (type.IsGenericType

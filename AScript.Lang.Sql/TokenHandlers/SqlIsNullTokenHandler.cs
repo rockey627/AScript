@@ -38,7 +38,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				}
 				return;
 			}
-			throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+			throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 		}
 	}
 }

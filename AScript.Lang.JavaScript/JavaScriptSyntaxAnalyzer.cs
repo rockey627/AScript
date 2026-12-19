@@ -104,7 +104,7 @@ namespace AScript.Lang.JavaScript
 					if (!nextToken.HasValue) break;
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol("}")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 				}
 				nextToken = tokenReader.Read();
 				if (!nextToken.HasValue || nextToken.Value.IsSymbol("}"))
@@ -139,7 +139,7 @@ namespace AScript.Lang.JavaScript
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol("}")) break;
 				}
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 			}
 			if (ignore) return null;
 			return new NewNode { SystemType = typeof(ExpandoObject), InitProperties = initProperties };

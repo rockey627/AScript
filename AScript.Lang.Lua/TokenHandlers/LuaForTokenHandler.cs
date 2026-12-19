@@ -53,7 +53,7 @@ namespace AScript.Lang.Lua.TokenHandlers
 				return;
 			}
 
-			throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+			throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 		}
 
 		private void BuildNumberFor(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e, string varName)

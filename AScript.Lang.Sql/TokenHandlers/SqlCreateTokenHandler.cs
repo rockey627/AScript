@@ -43,7 +43,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				return;
 			}
 
-			throw new Exceptions.ScriptAnalyzingException($"invalid expression '{actionToken.Value.Value}' at ({actionToken.Value.Line},{actionToken.Value.Column})");
+			throw new Exceptions.ScriptAnalyzingException(actionToken.Value, $"invalid expression '{actionToken.Value.Value}' at ({actionToken.Value.Line},{actionToken.Value.Column})");
 		}
 
 		/// <summary>
@@ -60,7 +60,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 			var nextToken = e.TokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 			}
 			var args = e.Ignore ? null : new List<DefineVarNode>();
 			if (nextToken.Value.IsSymbol("("))
@@ -87,7 +87,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 						if (nextToken.Value.IsSymbol(",")) continue;
 						if (nextToken.Value.IsSymbol(")"))
@@ -95,11 +95,11 @@ namespace AScript.Lang.Sql.TokenHandlers
 							nextToken = e.TokenReader.Read();
 							if (!nextToken.HasValue)
 							{
-								throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+								throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 							}
 							break;
 						}
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+						throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 					}
 				}
 			}
@@ -111,7 +111,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 					nextToken = e.TokenReader.Read();
 					if (!nextToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 					}
 				}
 				else
@@ -132,7 +132,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						}
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 						if (nextToken.Value.IsSymbol(",")) continue;
 						if (nextToken.Value.IsSymbol("as", StringComparison.OrdinalIgnoreCase))
@@ -140,7 +140,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 							nextToken = e.TokenReader.Read();
 							break;
 						}
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+						throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 					}
 				}
 			}
@@ -199,7 +199,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 					nextToken = e.TokenReader.Read();
 					if (!nextToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 					}
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol(")"))
@@ -211,7 +211,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						//}
 						break;
 					}
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 				}
 			}
 			// 
@@ -222,14 +222,14 @@ namespace AScript.Lang.Sql.TokenHandlers
 			nextToken = e.TokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 			}
 			if (nextToken.Value.IsSymbol("as", StringComparison.OrdinalIgnoreCase))
 			{
 				nextToken = e.TokenReader.Read();
 				if (!nextToken.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 				}
 			}
 			var createFullOptions = (e.Options.CreateFullTreeNode ?? false) ? e.Options : new BuildOptions(e.Options) { CreateFullTreeNode = true };
@@ -273,7 +273,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 			{
 				var nameToken = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
 				var typeToken = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
-				var type = e.ScriptContext.EvalType(typeToken.Value.Value) ?? throw new Exceptions.ScriptAnalyzingException($"unkown type '{typeToken.Value.Value}'");
+				var type = e.ScriptContext.EvalType(typeToken.Value.Value) ?? throw new Exceptions.ScriptAnalyzingException(typeToken.Value, $"unkown type '{typeToken.Value.Value}'");
 				int? length = null;
 				bool autoIncrement = false;
 				long? autoIncrementSeed = null;
@@ -284,7 +284,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				var nextToken = e.TokenReader.Read();
 				if (!nextToken.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 				}
 				if (nextToken.Value.IsSymbol("("))
 				{
@@ -294,7 +294,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 					nextToken = e.TokenReader.Read();
 					if (!nextToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 					}
 				}
 				while (true)
@@ -305,7 +305,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 						nullable = false;
 					}
@@ -314,7 +314,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 					}
 					else if (nextToken.Value.IsSymbol("AUTO_INCREMENT", StringComparison.OrdinalIgnoreCase))
@@ -324,7 +324,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 					}
 					else if (nextToken.Value.IsSymbol("IDENTITY", StringComparison.OrdinalIgnoreCase))
@@ -333,7 +333,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 						if (nextToken.Value.IsSymbol("("))
 						{
@@ -344,7 +344,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 							nextToken = e.TokenReader.Read();
 							if (!nextToken.HasValue)
 							{
-								throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+								throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 							}
 						}
 					}
@@ -354,7 +354,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 						unique = true;
 					}
@@ -369,12 +369,12 @@ namespace AScript.Lang.Sql.TokenHandlers
 						nextToken = e.TokenReader.Read();
 						if (!nextToken.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+							throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near '{e.CurrentToken.Value}' at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 						}
 					}
 					else if (nextToken.Value.IsSymbol(",")) break;
 					else if (nextToken.Value.IsSymbol(")")) break;
-					else throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+					else throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 				}
 				// 
 				if (columns != null)
@@ -394,7 +394,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				}
 				if (nextToken.Value.IsSymbol(",")) continue;
 				if (nextToken.Value.IsSymbol(")")) break;
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 			}
 
 			if (!e.Ignore)

@@ -17,7 +17,7 @@ namespace AScript.Lang.Sql.Nodes
 		{
 			var source = this.Source.Build(buildContext, scriptContext, options);
 			var itemType = GetItemType(source.Type);
-			if (itemType == null) throw new Exceptions.ScriptAnalyzingException("unkown item type of source");
+			if (itemType == null) throw new Exceptions.ScriptAnalyzingException(this.Token, "unkown item type of source");
 
 			ITreeNode sourceNode = new ExpressionNode(source);
 			if (this.Condition != null)

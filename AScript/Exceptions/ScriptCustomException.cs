@@ -6,7 +6,7 @@ namespace AScript.Exceptions
 	{
 		public object Data { get; private set; }
 
-		public ScriptCustomException(object data) : base(data?.ToString())
+		public ScriptCustomException(object data) : base(Token.Empty, data?.ToString())
 		{
 			this.Data = data;
 		}

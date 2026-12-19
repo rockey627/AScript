@@ -636,7 +636,7 @@ namespace AScript.Operators
 				int arg1FieldCount = isValueTuple ? arg1Type.GetFields().Length : arg1Type.GetProperties().Length;
 				if (item.Items.Count > arg1FieldCount)
 				{
-					throw new ScriptAnalyzingException("invalid expression near =, tuple length not matched");
+					throw new ScriptAnalyzingException(item.Token, "invalid expression near =, tuple length not matched");
 				}
 				//var itemValues = arg0Items.Count == arg1FieldCount ? null : new object[arg0Items.Count];
 				//var itemTypes = arg0Items.Count == arg1FieldCount ? null : new Type[arg0Items.Count];
@@ -809,12 +809,12 @@ namespace AScript.Operators
 			}
 			if (value == null)
 			{
-				throw new ScriptAnalyzingException("invalid expression near =, right side is null");
+				throw new ScriptAnalyzingException(item.Token, "invalid expression near =, right side is null");
 			}
 
 			if (!(value is IList list))
 			{
-				throw new ScriptAnalyzingException("invalid expression near =, right side is not a list");
+				throw new ScriptAnalyzingException(item.Token, "invalid expression near =, right side is not a list");
 			}
 
 			for (int i = 0; i < item.Items.Count; i++)
@@ -1025,12 +1025,12 @@ namespace AScript.Operators
 				bool isTuple = !isValueTuple && rightTypeName.StartsWith("Tuple`");
 				if (!isValueTuple && !isTuple)
 				{
-					throw new ScriptAnalyzingException("invalid expression near =, right side is not a tuple");
+					throw new ScriptAnalyzingException(tupleNode.Token, "invalid expression near =, right side is not a tuple");
 				}
 				int rightFieldCount = isValueTuple ? rightType.GetFields().Length : rightType.GetProperties().Length;
 				if (tupleNode.Items.Count > rightFieldCount)
 				{
-					throw new ScriptAnalyzingException("invalid expression near =, tuple length not matched");
+					throw new ScriptAnalyzingException(tupleNode.Token, "invalid expression near =, tuple length not matched");
 				}
 				var expressions = new List<Expression>(tupleNode.Items.Count);
 				for (int i = 0; i < tupleNode.Items.Count; i++)
@@ -1120,7 +1120,7 @@ namespace AScript.Operators
 				}
 				else
 				{
-					throw new ScriptAnalyzingException("invalid expression near =, expected variable name");
+					throw new ScriptAnalyzingException(collectionNode.Token, "invalid expression near =, expected variable name");
 				}
 			}
 			return Expression.Block(typeof(void), expressions);
@@ -1149,7 +1149,7 @@ namespace AScript.Operators
 			}
 			if (!isArray && !isList)
 			{
-				throw new ScriptAnalyzingException("invalid expression near =, right side is not a list");
+				throw new ScriptAnalyzingException(collectionNode.Token, "invalid expression near =, right side is not a list");
 			}
 			// 获取集合长度
 			Expression countExpr;

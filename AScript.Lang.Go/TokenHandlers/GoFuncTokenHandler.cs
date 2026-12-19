@@ -48,7 +48,7 @@ namespace AScript.Lang.Go.TokenHandlers
 			}
 			else
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid function token '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid function token '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 			}
 
 			List<GoDefineVarNode> args;
@@ -100,7 +100,7 @@ namespace AScript.Lang.Go.TokenHandlers
 						token = analyzer.ValidateNextToken(e.TokenReader);
 						if (token.Value.IsSymbol(",")) continue;
 						if (token.Value.IsSymbol(")")) break;
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' near func {funcName} at ({token.Value.Line},{token.Value.Column})");
+						throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' near func {funcName} at ({token.Value.Line},{token.Value.Column})");
 					}
 					returnType = $"({string.Join(",", returnTypes.Select(a => a.Name))})";
 					returnSystemType = ScriptUtils.GetTupleType(returnTypes.Select(a => a.RealType).ToArray());
@@ -168,7 +168,7 @@ namespace AScript.Lang.Go.TokenHandlers
 							token = analyzer.ValidateNextToken(e.TokenReader);
 							if (token.Value.IsSymbol(",")) continue;
 							if (token.Value.IsSymbol(")")) break;
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' near func {funcName} at ({token.Value.Line},{token.Value.Column})");
+							throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' near func {funcName} at ({token.Value.Line},{token.Value.Column})");
 						}
 						returnType = $"({string.Join(",", returnTypes.Select(a => a.Name))})";
 						returnSystemType = ScriptUtils.GetTupleType(returnTypes.Select(a => a.RealType).ToArray());

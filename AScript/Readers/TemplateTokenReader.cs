@@ -293,7 +293,7 @@ namespace AScript.Readers
 			var t = base.ReadTokenFromStream();
 			if (!t.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"模板表达式未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(new Token(this.CharReader.CurrentLine, this.CharReader.CurrentColumn), $"模板表达式未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
 			}
 			if (t.Value.IsSymbol("}"))
 			{
@@ -460,8 +460,9 @@ namespace AScript.Readers
 				var c = this.CharReader.Read();
 				if (!c.HasValue)
 				{
+					break;
 					// 注释未闭合
-					throw new Exceptions.ScriptAnalyzingException($"模板注释未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
+					//throw new Exceptions.ScriptAnalyzingException($"模板注释未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
 				}
 				if (c.Value != '*') continue;
 				var next = this.CharReader.Peek();
@@ -682,7 +683,7 @@ namespace AScript.Readers
 			var file = new FileInfo(path);
 			if (!file.Exists)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"包含的模板文件不存在：{path}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(this.CharReader.CurrentLine, this.CharReader.CurrentColumn), $"包含的模板文件不存在：{path}");
 			}
 			// 包含的模板文件会输出内容
 			_lineHasOutput = true;
@@ -1082,7 +1083,7 @@ namespace AScript.Readers
 			var t = await base.ReadTokenFromStreamAsync(cancellationToken).ConfigureAwait(false);
 			if (!t.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"模板表达式未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(new Token(this.CharReader.CurrentLine, this.CharReader.CurrentColumn), $"模板表达式未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
 			}
 			if (t.Value.IsSymbol("}"))
 			{
@@ -1231,8 +1232,9 @@ namespace AScript.Readers
 				var c = await this.CharReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 				if (!c.HasValue)
 				{
+					break;
 					// 注释未闭合
-					throw new Exceptions.ScriptAnalyzingException($"模板注释未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
+					//throw new Exceptions.ScriptAnalyzingException($"模板注释未闭合 ({this.CharReader.CurrentLine},{this.CharReader.CurrentColumn})");
 				}
 				if (c.Value != '*') continue;
 				var next = await this.CharReader.PeekAsync(cancellationToken).ConfigureAwait(false);

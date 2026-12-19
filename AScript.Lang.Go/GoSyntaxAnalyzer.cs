@@ -126,10 +126,8 @@ namespace AScript.Lang.Go
 				// 字段名
 				if (token.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid token '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column}), expect field name");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid token '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column}), expect field name");
 				}
-
-				string fieldName = token.Value.Value;
 
 				// 跳过冒号（Go 语法中的 : 分隔符）
 				ValidateNextToken(e.TokenReader, ":");
@@ -141,7 +139,7 @@ namespace AScript.Lang.Go
 				if (initProperties != null)
 				{
 					var assignNode = PoolManage.CreateOperatorNode("=", 2, ASSIGN);
-					assignNode.Left = PoolManage.CreateVariableNode(fieldName);
+					assignNode.Left = PoolManage.CreateVariableNode(token.Value);
 					assignNode.Right = valueNode;
 					initProperties.Add(assignNode);
 				}
@@ -171,7 +169,7 @@ namespace AScript.Lang.Go
 				{
 					if (list.Count > 0)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
 					}
 					return false;
 				}
@@ -179,7 +177,7 @@ namespace AScript.Lang.Go
 				{
 					if (list.Count > 0)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '{wordToken.Value.Value}' at ({wordToken.Value.Line},{wordToken.Value.Column})");
+						throw new Exceptions.ScriptAnalyzingException(wordToken.Value, $"invalid expression '{wordToken.Value.Value}' at ({wordToken.Value.Line},{wordToken.Value.Column})");
 					}
 					tokenReader.Push(wordToken.Value);
 					return false;

@@ -62,7 +62,7 @@ namespace AScript.Nodes
 							}
 							else
 							{
-								throw new ScriptAnalyzingException("invalid expression near new");
+								throw new ScriptAnalyzingException((opNode.Left ?? opNode).Token, "invalid expression near new");
 							}
 						}
 						else if (propInit is OperatorNode dotNode && (dotNode.Name == "." || dotNode.Name == "?."))
@@ -76,7 +76,7 @@ namespace AScript.Nodes
 							}
 							else
 							{
-								throw new ScriptAnalyzingException("invalid expression near new");
+								throw new ScriptAnalyzingException((dotNode.Right ?? dotNode).Token, "invalid expression near new");
 							}
 						}
 						else if (propInit is VariableNode varNode)
@@ -86,7 +86,7 @@ namespace AScript.Nodes
 						}
 						else
 						{
-							throw new ScriptAnalyzingException("invalid expression near new");
+							throw new ScriptAnalyzingException((propInit ?? this).Token, "invalid expression near new");
 						}
 					}
 
@@ -110,7 +110,7 @@ namespace AScript.Nodes
 				type = scriptContext.EvalType(name);
 				if (type == null)
 				{
-					throw new ScriptAnalyzingException($"unknow type {this.Name}");
+					throw new ScriptAnalyzingException(this.Token, $"unknow type {this.Name}");
 				}
 				if (this.GenericTypes != null && this.GenericTypes.Count > 0)
 				{
@@ -121,7 +121,7 @@ namespace AScript.Nodes
 						var type0 = scriptContext.EvalType(typeName);
 						if (type0 == null)
 						{
-							throw new ScriptAnalyzingException($"unknown type '{typeName}'");
+							throw new ScriptAnalyzingException(this.Token, $"unknown type '{typeName}'");
 						}
 						genericTypes[i] = type0;
 					}
@@ -527,7 +527,7 @@ namespace AScript.Nodes
 							}
 							else
 							{
-								throw new ScriptAnalyzingException("invalid expression near new");
+								throw new ScriptAnalyzingException((opNode.Left ?? opNode).Token, "invalid expression near new");
 							}
 						}
 						else if (propInit is OperatorNode dotNode && dotNode.Name == ".")
@@ -541,7 +541,7 @@ namespace AScript.Nodes
 							}
 							else
 							{
-								throw new ScriptAnalyzingException("invalid expression near new");
+								throw new ScriptAnalyzingException((dotNode.Right ?? dotNode).Token, "invalid expression near new");
 							}
 						}
 						else if (propInit is VariableNode varNode)
@@ -552,7 +552,7 @@ namespace AScript.Nodes
 						}
 						else
 						{
-							throw new ScriptAnalyzingException("invalid expression near new");
+							throw new ScriptAnalyzingException((propInit ?? this).Token, "invalid expression near new");
 						}
 					}
 				}
@@ -576,7 +576,7 @@ namespace AScript.Nodes
 				type = context.EvalType(name);
 				if (type == null)
 				{
-					throw new ScriptAnalyzingException($"unknow type {name}");
+					throw new ScriptAnalyzingException(this.Token, $"unknow type {name}");
 				}
 				if (this.GenericTypes != null && this.GenericTypes.Count > 0)
 				{
@@ -587,7 +587,7 @@ namespace AScript.Nodes
 						var type0 = context.EvalType(typeName);
 						if (type0 == null)
 						{
-							throw new ScriptAnalyzingException($"unknown type '{typeName}'");
+							throw new ScriptAnalyzingException(this.Token, $"unknown type '{typeName}'");
 						}
 						genericTypes[i] = type0;
 					}

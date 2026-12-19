@@ -34,7 +34,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				var token = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
 				if (token.Value.Value.Equals("when", StringComparison.OrdinalIgnoreCase))
 				{
-					if (hasElse) throw new Exceptions.ScriptAnalyzingException($"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
+					if (hasElse) throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
 					hasWhen = true;
 					var test = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore, _WhenEndTokens);
 					analyzer.ValidateNextToken(e.TokenReader, "then", StringComparison.OrdinalIgnoreCase);
@@ -44,7 +44,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				}
 				else if (token.Value.Value.Equals("else", StringComparison.OrdinalIgnoreCase))
 				{
-					if (!hasWhen) throw new Exceptions.ScriptAnalyzingException($"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
+					if (!hasWhen) throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
 					hasElse = true;
 					defaultBody = analyzer.BuildOneStatement(e.BuildContext, e.ScriptContext, createFullOptions, e.TokenReader, e.Control, e.Ignore, _ElseEndTokens);
 				}
@@ -54,7 +54,7 @@ namespace AScript.Lang.Sql.TokenHandlers
 				}
 				else
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
 				}
 			}
 

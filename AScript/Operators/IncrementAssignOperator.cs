@@ -23,7 +23,7 @@ namespace AScript.Operators
 				left = leftVar.BuildForAssign(e.BuildContext, e.ScriptContext, e.Options, out _, out lastType);
 				if (left == null)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression: {leftVar.Name} is not exists");
+					throw new Exceptions.ScriptAnalyzingException(leftVar.Token, $"invalid expression: {leftVar.Name} is not exists");
 				}
 			}
 			else

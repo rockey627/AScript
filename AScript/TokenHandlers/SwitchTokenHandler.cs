@@ -62,12 +62,12 @@ namespace AScript.TokenHandlers
 				}
 				else
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 				}
 			}
 			if (!hasCase)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression switch at ({e.CurrentToken.Line},{e.CurrentToken.Column}), expect case");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression switch at ({e.CurrentToken.Line},{e.CurrentToken.Column}), expect case");
 			}
 			if (!e.Ignore)
 			{

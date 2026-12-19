@@ -36,14 +36,14 @@ namespace AScript.Lang.Sql.TokenHandlers
 				token = e.TokenReader.Read();
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression near insert at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near insert at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 				}
 				if (token.Value.IsSymbol(","))
 				{
 					continue;
 				}
 				if (token.Value.IsSymbol(")")) break;
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
 			}
 
 			analyzer.ValidateNextToken(e.TokenReader, "values", StringComparison.OrdinalIgnoreCase);
@@ -59,14 +59,14 @@ namespace AScript.Lang.Sql.TokenHandlers
 					var token = e.TokenReader.Read();
 					if (!token.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression near insert at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid expression near insert at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn})");
 					}
 					if (token.Value.IsSymbol(","))
 					{
 						continue;
 					}
 					if (token.Value.IsSymbol(")")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression {token.Value.Value} at ({token.Value.Line},{token.Value.Column})");
 				}
 				values.Add(rowValues);
 

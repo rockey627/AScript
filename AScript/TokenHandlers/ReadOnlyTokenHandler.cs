@@ -33,7 +33,7 @@ namespace AScript.TokenHandlers
 					varType = e.ScriptContext.EvalType(nextToken.Value.Value);
 					if (varType == null)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"unknown type '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+						throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"unknown type '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 					}
 					varName = nextToken2.Value.Value;
 					nextToken = e.TokenReader.Read();
@@ -82,7 +82,7 @@ namespace AScript.TokenHandlers
 					nextToken = analyzer.ValidateNextToken(e.TokenReader);
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol(")")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 				}
 				if (!e.Ignore)
 				{
@@ -129,7 +129,7 @@ namespace AScript.TokenHandlers
 				return;
 			}
 
-			throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+			throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 		}
 
 		private List<ITreeNode> BuildList(DefaultSyntaxAnalyzer analyzer, TokenAnalyzingArgs e, string endToken)
@@ -167,7 +167,7 @@ namespace AScript.TokenHandlers
 				{
 					if (nextToken.Value.Type != ETokenType.Word)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({nextToken.Value.Line},{nextToken.Value.Column}), expect Word");
+						throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression at ({nextToken.Value.Line},{nextToken.Value.Column}), expect Word");
 					}
 					string varName = nextToken.Value.Value;
 					nextToken = analyzer.ValidateNextToken(e.TokenReader);
@@ -214,7 +214,7 @@ namespace AScript.TokenHandlers
 						}
 						else
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+							throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 						}
 						nextToken = analyzer.ValidateNextToken(e.TokenReader);
 					}
@@ -225,7 +225,7 @@ namespace AScript.TokenHandlers
 				}
 				if (nextToken.Value.IsSymbol(",")) continue;
 				if (nextToken.Value.IsSymbol(endToken)) break;
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 			}
 			return list;
 		}

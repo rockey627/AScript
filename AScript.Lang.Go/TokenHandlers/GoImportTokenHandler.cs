@@ -67,7 +67,7 @@ namespace AScript.Lang.Go.TokenHandlers
 			}
 			else
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid '{nextToken.Value.Value}' near '{e.CurrentToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid '{nextToken.Value.Value}' near '{e.CurrentToken.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 			}
 			if (!e.Ignore)
 			{

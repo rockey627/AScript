@@ -273,17 +273,13 @@ namespace AScript.Syntaxs
 						break;
 					}
 					// 判断类型转换语法：(int?)v (string)(x+b) (long)5
-					var typeToken = tokenReader.Read();
-					if (!typeToken.HasValue)
-					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
-					}
+					var typeToken = ValidateNextToken(tokenReader);
 					if (typeToken.Value.Type == ETokenType.Word)
 					{
 						var nextToken2 = tokenReader.Read();
 						if (!nextToken2.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+							throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 						}
 						Token? nextToken3 = null;
 						if (nextToken2.Value.IsSymbol("?"))
@@ -291,29 +287,29 @@ namespace AScript.Syntaxs
 							nextToken3 = tokenReader.Read();
 							if (!nextToken3.HasValue)
 							{
-								throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+								throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 							}
 							if (nextToken3.Value.IsSymbol(")"))
 							{
 								var valueToken = tokenReader.Read();
 								if (!valueToken.HasValue)
 								{
-									throw new Exceptions.ScriptAnalyzingException($"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
+									throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
 								}
 								else if (valueToken.Value.Type == ETokenType.Operator)
 								{
-									throw new Exceptions.ScriptAnalyzingException($"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
+									throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
 								}
 								else
 								{
 									var type0 = scriptContext.EvalType(typeToken.Value.Value);
 									if (type0 == null)
 									{
-										throw new Exceptions.ScriptAnalyzingException($"unkown type '{typeToken.Value.Value}'");
+										throw new Exceptions.ScriptAnalyzingException(typeToken.Value, $"unkown type '{typeToken.Value.Value}'");
 									}
 									if (!type0.IsValueType)
 									{
-										throw new Exceptions.ScriptAnalyzingException($"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
+										throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
 									}
 									if (!ignore)
 									{
@@ -353,7 +349,7 @@ namespace AScript.Syntaxs
 								var type = scriptContext.EvalType(typeToken.Value.Value);
 								if (type == null)
 								{
-									throw new Exceptions.ScriptAnalyzingException($"unkown type '{typeToken.Value.Value}'");
+									throw new Exceptions.ScriptAnalyzingException(typeToken.Value, $"unkown type '{typeToken.Value.Value}'");
 								}
 								if (!ignore)
 								{
@@ -397,11 +393,11 @@ namespace AScript.Syntaxs
 					var nextToken = tokenReader.Read();
 					if (!nextToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 					}
 					if (nextToken.Value.Type == ETokenType.String)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
+						throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
 					}
 					// 元组解析：括号内有逗号分隔的多个表达式
 					if (nextToken.Value.Value == ",")
@@ -412,13 +408,13 @@ namespace AScript.Syntaxs
 							var item = BuildOneStatement(buildContext, scriptContext, buildOptions, tokenReader, control, ignore);
 							if (!ignore) items.Add(item);
 							var tok = tokenReader.Read();
-							if (!tok.HasValue) throw new Exceptions.ScriptAnalyzingException("invalid tuple expression, expect ')'");
+							if (!tok.HasValue) throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid tuple expression, expect ')'");
 							if (tok.Value.Type == ETokenType.String)
 							{
-								throw new Exceptions.ScriptAnalyzingException($"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ')'");
+								throw new Exceptions.ScriptAnalyzingException(tok.Value, $"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ')'");
 							}
 							if (tok.Value.Value == ")") break;
-							if (tok.Value.Value != ",") throw new Exceptions.ScriptAnalyzingException($"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ',' or ')'");
+							if (tok.Value.Value != ",") throw new Exceptions.ScriptAnalyzingException(tok.Value, $"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ',' or ')'");
 						}
 						if (!ignore)
 						{
@@ -431,7 +427,7 @@ namespace AScript.Syntaxs
 					{
 						if (nextToken.Value.Value != ")")
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
+							throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
 						}
 						if (!ignore)
 						{
@@ -503,7 +499,7 @@ namespace AScript.Syntaxs
 					}
 					else
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '=>' at {t.Value.Line},{t.Value.Column}");
+						throw new Exceptions.ScriptAnalyzingException(t.Value, $"invalid expression '=>' at {t.Value.Line},{t.Value.Column}");
 					}
 					break;
 				}
@@ -540,7 +536,7 @@ namespace AScript.Syntaxs
 			if (treeBuilder == null) return null;
 			if (treeBuilder.Current is OperatorNode operatorNode && operatorNode.Name != ";" && !operatorNode.IsFull())
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
 			}
 			var result = treeBuilder.EvalRoot(buildContext, scriptContext, options, control);
 			PoolManage.Return(treeBuilder);
@@ -647,14 +643,14 @@ namespace AScript.Syntaxs
 					var typeToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 					if (!typeToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 					}
 					if (typeToken.Value.Type == ETokenType.Word)
 					{
 						var nextToken2 = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 						if (!nextToken2.HasValue)
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+							throw new Exceptions.ScriptAnalyzingException(typeToken.Value, $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 						}
 						Token? nextToken3 = null;
 						if (nextToken2.Value.IsSymbol("?"))
@@ -662,29 +658,29 @@ namespace AScript.Syntaxs
 							nextToken3 = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 							if (!nextToken3.HasValue)
 							{
-								throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+								throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 							}
 							if (nextToken3.Value.IsSymbol(")"))
 							{
 								var valueToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 								if (!valueToken.HasValue)
 								{
-									throw new Exceptions.ScriptAnalyzingException($"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
+									throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
 								}
 								else if (valueToken.Value.Type == ETokenType.Operator)
 								{
-									throw new Exceptions.ScriptAnalyzingException($"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
+									throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
 								}
 								else
 								{
 									var type0 = scriptContext.EvalType(typeToken.Value.Value);
 									if (type0 == null)
 									{
-										throw new Exceptions.ScriptAnalyzingException($"unkown type '{typeToken.Value.Value}'");
+										throw new Exceptions.ScriptAnalyzingException(typeToken.Value, $"unkown type '{typeToken.Value.Value}'");
 									}
 									if (!type0.IsValueType)
 									{
-										throw new Exceptions.ScriptAnalyzingException($"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
+										throw new Exceptions.ScriptAnalyzingException(nextToken2.Value, $"invalid expression '?' at ({nextToken2.Value.Line},{nextToken2.Value.Column})");
 									}
 									if (!ignore)
 									{
@@ -724,7 +720,7 @@ namespace AScript.Syntaxs
 								var type = scriptContext.EvalType(typeToken.Value.Value);
 								if (type == null)
 								{
-									throw new Exceptions.ScriptAnalyzingException($"unkown type '{typeToken.Value.Value}'");
+									throw new Exceptions.ScriptAnalyzingException(typeToken.Value, $"unkown type '{typeToken.Value.Value}'");
 								}
 								if (!ignore)
 								{
@@ -768,11 +764,11 @@ namespace AScript.Syntaxs
 					var nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 					if (!nextToken.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}), expect ')'");
 					}
 					if (nextToken.Value.Type == ETokenType.String)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
+						throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
 					}
 					// 元组解析：括号内有逗号分隔的多个表达式
 					if (nextToken.Value.Value == ",")
@@ -783,13 +779,13 @@ namespace AScript.Syntaxs
 							var item = await BuildOneStatementAsync(buildContext, scriptContext, buildOptions, tokenReader, control, ignore, cancellationToken: cancellationToken).ConfigureAwait(false);
 							if (!ignore) items.Add(item);
 							var tok = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
-							if (!tok.HasValue) throw new Exceptions.ScriptAnalyzingException("invalid tuple expression, expect ')'");
+							if (!tok.HasValue) throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid tuple expression, expect ')'");
 							if (tok.Value.Type == ETokenType.String)
 							{
-								throw new Exceptions.ScriptAnalyzingException($"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ')'");
+								throw new Exceptions.ScriptAnalyzingException(tok.Value, $"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ')'");
 							}
 							if (tok.Value.Value == ")") break;
-							if (tok.Value.Value != ",") throw new Exceptions.ScriptAnalyzingException($"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ',' or ')'");
+							if (tok.Value.Value != ",") throw new Exceptions.ScriptAnalyzingException(tok.Value, $"invalid tuple expression near '{tok.Value.Value}' at ({tok.Value.Line},{tok.Value.Column}), expect ',' or ')'");
 						}
 						if (!ignore)
 						{
@@ -802,7 +798,7 @@ namespace AScript.Syntaxs
 					{
 						if (nextToken.Value.Value != ")")
 						{
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
+							throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression near '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ')'");
 						}
 						if (!ignore)
 						{
@@ -815,7 +811,7 @@ namespace AScript.Syntaxs
 				{
 					if (treeBuilder == null || treeBuilder.Current == null)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '=>' at {t.Value.Line},{t.Value.Column}");
+						throw new Exceptions.ScriptAnalyzingException(t.Value, $"invalid expression '=>' at {t.Value.Line},{t.Value.Column}");
 					}
 					//BuildOptions buildOptions;
 					//if (options.CreateFullTreeNode ?? false)
@@ -866,7 +862,7 @@ namespace AScript.Syntaxs
 					}
 					else
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid expression '=>' at {t.Value.Line},{t.Value.Column}");
+						throw new Exceptions.ScriptAnalyzingException(t.Value, $"invalid expression '=>' at {t.Value.Line},{t.Value.Column}");
 					}
 					break;
 				}
@@ -903,7 +899,7 @@ namespace AScript.Syntaxs
 			if (treeBuilder == null) return null;
 			if (treeBuilder.Current is OperatorNode operatorNode && operatorNode.Name != ";" && !operatorNode.IsFull())
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
 			}
 			var result = await treeBuilder.EvalRootAsync(buildContext, scriptContext, options, control, cancellationToken).ConfigureAwait(false);
 			PoolManage.Return(treeBuilder);
@@ -951,13 +947,13 @@ namespace AScript.Syntaxs
 			var nextToken = tokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
 			}
-			if (nextToken.Value.Type == ETokenType.String 
+			if (nextToken.Value.Type == ETokenType.String
 				|| nextToken.Value.Type == ETokenType.Object
 				|| nextToken.Value.Value != nextTokenForValid)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
 			}
 			return nextToken;
 		}
@@ -983,25 +979,21 @@ namespace AScript.Syntaxs
 			var nextToken = tokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
 			}
 			if (nextToken.Value.Type == ETokenType.String || !nextTokenForValid.Equals(nextToken.Value.Value, comparisonType))
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
 			}
 			return nextToken;
 		}
 
 		public virtual async Task<Token?> ValidateNextTokenAsync(TokenReader tokenReader, string nextTokenForValid, CancellationToken cancellationToken = default)
 		{
-			var nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
-			if (!nextToken.HasValue)
-			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
-			}
+			var nextToken = await ValidateNextTokenAsync(tokenReader, cancellationToken).ConfigureAwait(false);
 			if (nextToken.Value.Type == ETokenType.String || nextToken.Value.Value != nextTokenForValid)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
 			}
 			return nextToken;
 		}
@@ -1011,11 +1003,11 @@ namespace AScript.Syntaxs
 			var nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenForValid}");
 			}
 			if (nextToken.Value.Type == ETokenType.String || !nextTokenForValid.Equals(nextToken.Value.Value, comparisonType))
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenForValid}");
 			}
 			return nextToken;
 		}
@@ -1025,11 +1017,11 @@ namespace AScript.Syntaxs
 			var nextToken = tokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenTypeForValid}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenTypeForValid}");
 			}
 			if ((nextToken.Value.Type & nextTokenTypeForValid) == ETokenType.None)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenTypeForValid}");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenTypeForValid}");
 			}
 			return nextToken;
 		}
@@ -1039,11 +1031,11 @@ namespace AScript.Syntaxs
 			var nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenTypeForValid}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}, expect {nextTokenTypeForValid}");
 			}
 			if ((nextToken.Value.Type & nextTokenTypeForValid) == ETokenType.None)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenTypeForValid}");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression at {nextToken.Value.Line},{nextToken.Value.Column}, expect {nextTokenTypeForValid}");
 			}
 			return nextToken;
 		}
@@ -1053,7 +1045,7 @@ namespace AScript.Syntaxs
 			var nextToken = tokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}");
 			}
 			return nextToken;
 		}
@@ -1063,7 +1055,7 @@ namespace AScript.Syntaxs
 			var nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression at {tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn}");
 			}
 			return nextToken;
 		}
@@ -1118,7 +1110,7 @@ namespace AScript.Syntaxs
 			var nextToken = tokenReader.Read();
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression, expect ')'");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid expression, expect ')'");
 			}
 			if (nextToken.Value.IsSymbol(")")) return null;
 			tokenReader.Push(nextToken.Value);
@@ -1133,11 +1125,11 @@ namespace AScript.Syntaxs
 				nextToken = tokenReader.Read();
 				if (!nextToken.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression, expect ')' at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
+					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression, expect ')' at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
 				}
 				if (nextToken.Value.IsSymbol(")")) break;
 				if (nextToken.Value.IsSymbol(",")) continue;
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression {nextToken.Value.Value} at {nextToken.Value.Line},{nextToken.Value.Column} expect ')'");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression {nextToken.Value.Value} at {nextToken.Value.Line},{nextToken.Value.Column} expect ')'");
 			}
 			return list;
 		}
@@ -1156,7 +1148,7 @@ namespace AScript.Syntaxs
 			var nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 			if (!nextToken.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid expression, expect ')'");
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid expression, expect ')'");
 			}
 			if (nextToken.Value.IsSymbol(")")) return null;
 			tokenReader.Push(nextToken.Value);
@@ -1171,11 +1163,11 @@ namespace AScript.Syntaxs
 				nextToken = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 				if (!nextToken.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid expression, expect ')'");
+					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid expression, expect ')'");
 				}
 				if (nextToken.Value.IsSymbol(")")) break;
 				if (nextToken.Value.IsSymbol(",")) continue;
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression {nextToken.Value.Value} at {nextToken.Value.Line},{nextToken.Value.Column} expect ')'");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression {nextToken.Value.Value} at {nextToken.Value.Line},{nextToken.Value.Column} expect ')'");
 			}
 			return list;
 		}
@@ -1322,7 +1314,7 @@ namespace AScript.Syntaxs
 					// 变量引用
 					if (!e.Ignore)
 					{
-						e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, PoolManage.CreateVariableNode(e.CurrentToken.Value));
+						e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, PoolManage.CreateVariableNode(e.CurrentToken));
 					}
 				}
 				else
@@ -1353,7 +1345,7 @@ namespace AScript.Syntaxs
 				// 变量引用
 				if (!e.Ignore)
 				{
-					e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, PoolManage.CreateVariableNode(e.CurrentToken.Value));
+					e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, PoolManage.CreateVariableNode(e.CurrentToken));
 				}
 			}
 
@@ -1403,7 +1395,7 @@ namespace AScript.Syntaxs
 				var definedType = e.ScriptContext.EvalType(definedTypeName);
 				if (definedType == null)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"unknown type '{definedTypeName}' at {currentToken.Line},{currentToken.Column}");
+					throw new Exceptions.ScriptAnalyzingException(currentToken, $"unknown type '{definedTypeName}' at {currentToken.Line},{currentToken.Column}");
 				}
 				currentToken = nextToken.Value;
 				nextToken = await e.TokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
@@ -1430,7 +1422,7 @@ namespace AScript.Syntaxs
 				// 变量引用
 				if (!e.Ignore)
 				{
-					await e.TreeBuilder.AddAsync(e.BuildContext, e.ScriptContext, e.Options, e.Control, PoolManage.CreateVariableNode(e.CurrentToken.Value), cancellationToken).ConfigureAwait(false);
+					await e.TreeBuilder.AddAsync(e.BuildContext, e.ScriptContext, e.Options, e.Control, PoolManage.CreateVariableNode(e.CurrentToken), cancellationToken).ConfigureAwait(false);
 				}
 			}
 
@@ -1453,7 +1445,7 @@ namespace AScript.Syntaxs
 			}
 			if (e.CurrentToken.Value.Length == 1)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"unknown operator '{e.CurrentToken.Value}'");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"unknown operator '{e.CurrentToken.Value}'");
 			}
 			// 拆分运算符
 			string s0 = e.CurrentToken.Value;
@@ -1482,7 +1474,7 @@ namespace AScript.Syntaxs
 				cc--;
 				if (cc == 0)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"unknown operator '{e.CurrentToken.Value}'");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"unknown operator '{e.CurrentToken.Value}'");
 				}
 			}
 		}
@@ -1500,7 +1492,7 @@ namespace AScript.Syntaxs
 			}
 			if (e.CurrentToken.Value.Length == 1)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"unknown operator '{e.CurrentToken.Value}'");
+				throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"unknown operator '{e.CurrentToken.Value}'");
 			}
 			// 拆分运算符
 			string s0 = e.CurrentToken.Value;
@@ -1529,7 +1521,7 @@ namespace AScript.Syntaxs
 				cc--;
 				if (cc == 0)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"unknown operator '{e.CurrentToken.Value}'");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"unknown operator '{e.CurrentToken.Value}'");
 				}
 			}
 		}
@@ -1595,14 +1587,14 @@ namespace AScript.Syntaxs
 				// 参数类型
 				if (token.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid arg type:" + funcName + "->" + token.Value.Value);
+					throw new Exceptions.ScriptAnalyzingException(token.Value, "invalid arg type:" + funcName + "->" + token.Value.Value);
 				}
 				var argType = token.Value.Value;
 				// 参数名
 				token = tokenReader.Read();
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 				}
 				if (token.Value.IsSymbol("["))
 				{
@@ -1610,22 +1602,22 @@ namespace AScript.Syntaxs
 					token = tokenReader.Read();
 					if (!token.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 					}
 					if (!token.Value.IsSymbol("]"))
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid function define:{funcName} -> '{token.Value.Value}', expect ']'");
+						throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid function define:{funcName} -> '{token.Value.Value}', expect ']'");
 					}
 					argType += "[]";
 					token = tokenReader.Read();
 					if (!token.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 					}
 				}
 				if (token.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid arg name:" + funcName + "->" + token.Value.Value);
+					throw new Exceptions.ScriptAnalyzingException(token.Value, "invalid arg name:" + funcName + "->" + token.Value.Value);
 				}
 				string argName = token.Value.Value;
 				if (!ignore)
@@ -1636,33 +1628,33 @@ namespace AScript.Syntaxs
 				token = tokenReader.Read();
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 				}
 				if (token.Value.IsSymbol(")")) break;
 				if (!token.Value.IsSymbol(","))
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+					throw new Exceptions.ScriptAnalyzingException(token.Value, "invalid function define:" + funcName);
 				}
 				token = tokenReader.Read();
 			}
 			//
 			if (!token.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define, no body:" + funcName);
 			}
 			token = tokenReader.Read();
 			// 函数体
 			if (!token.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define, no body:" + funcName);
 			}
 			if (token.Value.IsSymbol("=>"))
 			{
-				//token = tokenReader.Read();
-				if (!token.HasValue)
-				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
-				}
+				////token = tokenReader.Read();
+				//if (!token.HasValue)
+				//{
+				//	throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define, no body:" + funcName);
+				//}
 			}
 			else
 			{
@@ -1708,14 +1700,14 @@ namespace AScript.Syntaxs
 				// 参数类型
 				if (token.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid arg type:" + funcName + "->" + token.Value.Value);
+					throw new Exceptions.ScriptAnalyzingException(token.Value, "invalid arg type:" + funcName + "->" + token.Value.Value);
 				}
 				var argType = token.Value.Value;
 				// 参数名
 				token = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 				}
 				if (token.Value.IsSymbol("["))
 				{
@@ -1723,22 +1715,22 @@ namespace AScript.Syntaxs
 					token = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 					if (!token.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 					}
 					if (!token.Value.IsSymbol("]"))
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid function define:{funcName} -> '{token.Value.Value}', expect ']'");
+						throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid function define:{funcName} -> '{token.Value.Value}', expect ']'");
 					}
 					argType += "[]";
 					token = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 					if (!token.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+						throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 					}
 				}
 				if (token.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid arg name:" + funcName + "->" + token.Value.Value);
+					throw new Exceptions.ScriptAnalyzingException(token.Value, "invalid arg name:" + funcName + "->" + token.Value.Value);
 				}
 				string argName = token.Value.Value;
 				if (!ignore)
@@ -1749,33 +1741,33 @@ namespace AScript.Syntaxs
 				token = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define:" + funcName);
 				}
 				if (token.Value.IsSymbol(")")) break;
 				if (!token.Value.IsSymbol(","))
 				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define:" + funcName);
+					throw new Exceptions.ScriptAnalyzingException(token.Value, "invalid function define:" + funcName);
 				}
 				token = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 			}
 			//
 			if (!token.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define, no body:" + funcName);
 			}
 			token = await tokenReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 			// 函数体
 			if (!token.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
+				throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), "invalid function define, no body:" + funcName);
 			}
 			if (token.Value.IsSymbol("=>"))
 			{
-				//token = tokenReader.Read();
-				if (!token.HasValue)
-				{
-					throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
-				}
+				////token = tokenReader.Read();
+				//if (!token.HasValue)
+				//{
+				//	throw new Exceptions.ScriptAnalyzingException("invalid function define, no body:" + funcName);
+				//}
 			}
 			else
 			{

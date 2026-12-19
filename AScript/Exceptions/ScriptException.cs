@@ -7,8 +7,19 @@ namespace AScript.Exceptions
 	/// </summary>
 	public class ScriptException : Exception
 	{
-		public ScriptException() : base() { }
-		public ScriptException(string message) : base(message) { }
-		public ScriptException(string message, Exception innerException):base(message, innerException) { }
+		public Token Token { get; private set; }
+
+		public ScriptException(Token token) : base()
+		{
+			this.Token = token;
+		}
+		public ScriptException(Token token, string message) : base(message)
+		{
+			this.Token = token;
+		}
+		public ScriptException(Token token, string message, Exception innerException) : base(message, innerException)
+		{
+			this.Token = token;
+		}
 	}
 }

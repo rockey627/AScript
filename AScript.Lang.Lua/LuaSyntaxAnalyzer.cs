@@ -27,7 +27,7 @@ namespace AScript.Lang.Lua
 					token = ValidateNextToken(tokenReader);
 					if (token.Value.IsSymbol(",")) continue;
 					if (token.Value.IsSymbol("}")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid table syntax at {token.Value.Line},{token.Value.Column}, expect ',' or '}}'");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid table syntax at {token.Value.Line},{token.Value.Column}, expect ',' or '}}'");
 				}
 			}
 			if (ignore) return null;

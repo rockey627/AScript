@@ -24,7 +24,7 @@ namespace AScript.Nodes
 			if (this.Body == null) return Expression.Empty();
 			if (this.Var == null)
 			{
-				throw new ScriptAnalyzingException("require variable in for statement");
+				throw new ScriptAnalyzingException(this.Token, "require variable in for statement");
 			}
 			var tempBuildContext = new BuildContext(buildContext);
 			var breakLabel = Expression.Label();
@@ -93,7 +93,7 @@ namespace AScript.Nodes
 			if (this.Body == null) return null;
 			if (this.Var == null)
 			{
-				throw new ScriptAnalyzingException("require variable in for statement");
+				throw new ScriptAnalyzingException(this.Token, "require variable in for statement");
 			}
 
 			var mode = options.CompileMode;
@@ -209,7 +209,7 @@ namespace AScript.Nodes
 			if (this.Body == null) return new EvalResult(null, typeof(void));
 			if (this.Var == null)
 			{
-				throw new ScriptAnalyzingException("require variable in for statement");
+				throw new ScriptAnalyzingException(this.Token, "require variable in for statement");
 			}
 
 			var mode = options.CompileMode;

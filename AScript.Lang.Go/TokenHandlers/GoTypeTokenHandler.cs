@@ -49,7 +49,7 @@ namespace AScript.Lang.Go.TokenHandlers
 
 				if (fieldToken.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid token '{fieldToken.Value.Value}' at ({fieldToken.Value.Line},{fieldToken.Value.Column}), expect field name");
+					throw new Exceptions.ScriptAnalyzingException(fieldToken.Value, $"invalid token '{fieldToken.Value.Value}' at ({fieldToken.Value.Line},{fieldToken.Value.Column}), expect field name");
 				}
 
 				string fieldName = fieldToken.Value.Value;

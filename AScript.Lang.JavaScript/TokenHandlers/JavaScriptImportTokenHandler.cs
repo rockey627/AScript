@@ -44,7 +44,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 				nextToken = analyzer.ValidateNextToken(e.TokenReader);
 				if (nextToken.Value.IsSymbol(",")) continue;
 				if (nextToken.Value.IsSymbol("from")) break;
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression '{nextToken.Value.Value}' near 'import' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect from");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' near 'import' at ({nextToken.Value.Line},{nextToken.Value.Column}), expect from");
 			}
 
 			var module = analyzer.ValidateNextToken(e.TokenReader, ETokenType.String);
@@ -132,7 +132,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 				{
 					break;
 				}
-				throw new Exceptions.ScriptAnalyzingException($"invalid expression at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ',' or '}}'");
+				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression at ({nextToken.Value.Line},{nextToken.Value.Column}), expect ',' or '}}'");
 			}
 
 			//// 验证 from 关键字

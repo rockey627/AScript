@@ -152,7 +152,7 @@ namespace AScript.TokenHandlers
 
 			if (!c.HasValue)
 			{
-				throw new Exceptions.ScriptAnalyzingException($"invalid string at ({_reader.CurrentLine},{_reader.CurrentColumn}), expect {startChar}");
+				throw new Exceptions.ScriptAnalyzingException(new Token(_reader.CurrentLine, _reader.CurrentColumn), $"invalid string at ({_reader.CurrentLine},{_reader.CurrentColumn}), expect {startChar}");
 			}
 
 			if (e.Options.CreateFullTreeNode ?? false)

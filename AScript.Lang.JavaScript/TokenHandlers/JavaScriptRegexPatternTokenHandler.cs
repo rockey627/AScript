@@ -47,7 +47,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 					c = charReader.Read();
 					if (!c.HasValue)
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid regex pattern at ({charReader.CurrentLine},{charReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(new Token(charReader.CurrentLine, charReader.CurrentColumn), $"invalid regex pattern at ({charReader.CurrentLine},{charReader.CurrentColumn})");
 					}
 					if (c.Value == '\\') sb.Append(c.Value);
 					else if (c.Value == 'n') sb.Append('\n');
@@ -56,12 +56,12 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 					else if (c.Value == '/') sb.Append('/');
 					else
 					{
-						throw new Exceptions.ScriptAnalyzingException($"invalid regex pattern '\\{c.Value}' at ({charReader.CurrentLine},{charReader.CurrentColumn})");
+						throw new Exceptions.ScriptAnalyzingException(new Token(charReader.CurrentLine, charReader.CurrentColumn), $"invalid regex pattern '\\{c.Value}' at ({charReader.CurrentLine},{charReader.CurrentColumn})");
 					}
 				}
 				if (c.Value == '\n' && !success)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid regex pattern at ({charReader.CurrentLine},{charReader.CurrentColumn})");
+					throw new Exceptions.ScriptAnalyzingException(new Token(charReader.CurrentLine, charReader.CurrentColumn), $"invalid regex pattern at ({charReader.CurrentLine},{charReader.CurrentColumn})");
 				}
 				if (IsSpaceOrOperator(c.Value, tokenStream) && success)
 				{

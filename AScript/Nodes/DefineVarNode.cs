@@ -60,7 +60,7 @@ namespace AScript.Nodes
 					this.SystemType = context.EvalType(this.Type);
 					if (this.SystemType == null)
 					{
-						throw new ScriptAnalyzingException("unknown type:" + this.Type);
+						throw new ScriptAnalyzingException(this.Token, "unknown type:" + this.Type);
 					}
 				}
 			}

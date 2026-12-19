@@ -9,6 +9,8 @@ namespace AScript.Nodes
 	{
 		public OperatorNode Parent { get; set; }
 
+		public Token Token { get; set; }
+
 		//public object Eval(ScriptContext context, BuildOptions options, out Type returnType)
 		//{
 		//	return Eval(context, options, null, out returnType);
@@ -26,6 +28,7 @@ namespace AScript.Nodes
 		public virtual void Clear()
 		{
 			this.Parent = null;
+			this.Token = Token.Empty;
 		}
 
 		public virtual bool IsFull() => true;

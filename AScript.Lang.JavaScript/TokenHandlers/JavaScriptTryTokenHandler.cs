@@ -26,7 +26,7 @@ namespace AScript.Lang.JavaScript.TokenHandlers
 				nextToken = e.TokenReader.Peek();
 				if (!nextToken.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid catch expression at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn}), expect ')' or exception type");
+					throw new Exceptions.ScriptAnalyzingException(new Token(e.TokenReader.CharReader.CurrentLine, e.TokenReader.CharReader.CurrentColumn), $"invalid catch expression at ({e.TokenReader.CharReader.CurrentLine},{e.TokenReader.CharReader.CurrentColumn}), expect ')' or exception type");
 				}
 
 				if (!nextToken.Value.IsSymbol(")"))

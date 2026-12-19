@@ -64,7 +64,7 @@ namespace AScript.Nodes
 					{
 						if (!(conditionResult is bool b))
 						{
-							throw new ScriptAnalyzingException($"invalid for condition [{conditionType}], must be bool");
+							throw new ScriptAnalyzingException(this.Condition.Token, $"invalid for condition [{conditionType}], must be bool");
 						}
 						if (!b) break;
 					}
@@ -146,7 +146,7 @@ namespace AScript.Nodes
 					{
 						if (!(conditionResult is bool b))
 						{
-							throw new ScriptAnalyzingException($"invalid for condition [{conditionType}], must be bool");
+							throw new ScriptAnalyzingException(this.Condition.Token, $"invalid for condition [{conditionType}], must be bool");
 						}
 						if (!b) break;
 					}

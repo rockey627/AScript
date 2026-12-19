@@ -341,7 +341,7 @@ namespace AScript.Lang.Go
 				return ParseWordType(analyzer, buildContext, scriptContext, options, tokenReader, token.Value);
 			}
 
-			throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column}), expect type");
+			throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column}), expect type");
 		}
 
 		public static bool TryParseWordType(DefaultSyntaxAnalyzer analyzer, BuildContext buildContext, ScriptContext scriptContext, BuildOptions options, TokenReader tokenReader, Token word, out GoType type)
@@ -389,7 +389,7 @@ namespace AScript.Lang.Go
 		{
 			if (!TryParseWordType(analyzer, buildContext, scriptContext, options, tokenReader, word, out var type))
 			{
-				throw new Exceptions.ScriptAnalyzingException($"unknown type '{word.Value}' at ({word.Line},{word.Column})");
+				throw new Exceptions.ScriptAnalyzingException(word, $"unknown type '{word.Value}' at ({word.Line},{word.Column})");
 			}
 			return type;
 		}
@@ -409,7 +409,7 @@ namespace AScript.Lang.Go
 			analyzer.ValidateNextToken(tokenReader, "[");
 			var keyTypeToken = analyzer.ValidateNextToken(tokenReader, ETokenType.Word);
 			var keyType = scriptContext.EvalType(keyTypeToken.Value.Value);
-			if (keyType == null) throw new Exceptions.ScriptAnalyzingException($"unknown type '{keyTypeToken.Value.Value}' at ({keyTypeToken.Value.Line},{keyTypeToken.Value.Column})");
+			if (keyType == null) throw new Exceptions.ScriptAnalyzingException(keyTypeToken.Value, $"unknown type '{keyTypeToken.Value.Value}' at ({keyTypeToken.Value.Line},{keyTypeToken.Value.Column})");
 			analyzer.ValidateNextToken(tokenReader, "]");
 			var valueType = ParseType(analyzer, buildContext, scriptContext, options, tokenReader, ignore);
 			return new GoMapType(keyTypeToken.Value.Value, keyType, valueType);
@@ -443,7 +443,7 @@ namespace AScript.Lang.Go
 					token = analyzer.ValidateNextToken(tokenReader);
 					if (token.Value.IsSymbol(",")) continue;
 					if (token.Value.IsSymbol(")")) break;
-					throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' near func at ({token.Value.Line},{token.Value.Column}), expect type");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' near func at ({token.Value.Line},{token.Value.Column}), expect type");
 				}
 			}
 			// 返回类型
@@ -541,7 +541,7 @@ namespace AScript.Lang.Go
 							token = analyzer.ValidateNextToken(tokenReader);
 							if (token.Value.IsSymbol(",")) continue;
 							if (token.Value.IsSymbol("}")) break;
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+							throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 						}
 					}
 					if (ignore) return null;
@@ -587,7 +587,7 @@ namespace AScript.Lang.Go
 							token = analyzer.ValidateNextToken(tokenReader);
 							if (token.Value.IsSymbol(",")) continue;
 							if (token.Value.IsSymbol("}")) break;
-							throw new Exceptions.ScriptAnalyzingException($"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+							throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid expression '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 						}
 					}
 					if (ignore) return null;

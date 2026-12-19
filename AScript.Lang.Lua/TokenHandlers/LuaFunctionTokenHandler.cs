@@ -99,11 +99,11 @@ namespace AScript.Lang.Lua.TokenHandlers
 			{
 				if (!token.HasValue)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid function {funcName} at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
+					throw new Exceptions.ScriptAnalyzingException(e.CurrentToken, $"invalid function {funcName} at ({e.CurrentToken.Line},{e.CurrentToken.Column})");
 				}
 				if (token.Value.Type == ETokenType.String)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid argument name '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid argument name '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 				}
 				if (token.Value.Value == ")") break;
 				if (token.Value.Value == ",")
@@ -113,7 +113,7 @@ namespace AScript.Lang.Lua.TokenHandlers
 				}
 				if (token.Value.Type != ETokenType.Word)
 				{
-					throw new Exceptions.ScriptAnalyzingException($"invalid argument name '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
+					throw new Exceptions.ScriptAnalyzingException(token.Value, $"invalid argument name '{token.Value.Value}' at ({token.Value.Line},{token.Value.Column})");
 				}
 				if (!e.Ignore)
 				{
