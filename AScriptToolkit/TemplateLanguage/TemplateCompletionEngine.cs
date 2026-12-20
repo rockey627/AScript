@@ -111,6 +111,17 @@ namespace AScriptToolkit.TemplateLanguage
 				return CompleteDirective(document, region, wordStart, prefix, chain, visibleNamespaces);
 			}
 
+			// 对象初始化器中的属性名（new Order { 属性 = 值 }）
+			TemplateObjectInitializer.Context initializer;
+			if (TemplateObjectInitializer.TryGetContext(document, region, effectiveCaret, out initializer))
+			{
+				// 值的位置是普通的表达式，按常规补全处理
+				if (!initializer.ValuePosition)
+				{
+					return GetInitializerItems(initializer, wordStart, wordEnd, prefix);
+				}
+			}
+
 			// 有限定符：命名空间、类型或变量的成员
 			if (qualified)
 			{
@@ -416,6 +427,62 @@ namespace AScriptToolkit.TemplateLanguage
 
 			int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
 			return new TemplateCompletionResult(start, wordEnd - start, items, HasMatch(items, prefix));
+		}
+
+		/// <summary>
+		/// <para>对象初始化器中的属性补全</para>
+		/// <para>new { ... } 创建的是匿名对象，属性名由用户自己指定，不提供属性名补全；</para>
+		/// <para>new 类型 { ... } 创建的是指定类型的实例，补全给出该类型的属性列表；</para>
+		/// <para>数组、列表、集合、字典等使用的是元素初始化器，也不提供属性名补全。</para>
+		/// </summary>
+		private static TemplateCompletionResult GetInitializerItems(TemplateObjectInitializer.Context context,
+			int wordStart, int wordEnd, string prefix)
+		{
+			// 匿名对象：属性名是用户自己定的
+			if (context.Kind == TemplateObjectInitializer.InitializerKind.Anonymous)
+			{
+				return TemplateCompletionResult.Empty;
+			}
+
+			// 数组、集合、字典等使用的是元素初始化器
+			if (context.IsArray || IsCollectionType(context)) return TemplateCompletionResult.Empty;
+
+			var items = new List<TemplateCompletionEntry>();
+			Type clrType = ScriptTypeResolver.Resolve(context.TypeName);
+			if (clrType != null)
+			{
+				items.AddRange(ToEntries(ScriptTypeResolver.GetWritableProperties(clrType)));
+			}
+			else
+			{
+				// 项目自身的类型（VS 中无法加载程序集）：成员信息来自源代码
+				foreach (var member in TemplateProjectInfo.GetSourceMembers(context.BaseTypeName))
+				{
+					if (member.Kind != "属性") continue;
+					string description = member.Kind + " " + member.DisplayText;
+					if (!string.IsNullOrEmpty(member.Summary)) description += "\n" + member.Summary.Trim();
+					items.Add(new TemplateCompletionEntry(member.Name, member.Name, description,
+						TemplateCompletionKind.Property));
+				}
+			}
+			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, items, HasMatch(items, prefix));
+		}
+
+		/// <summary>
+		/// <para>是否是集合类型（数组、列表、集合、字典、ExpandoObject 等）</para>
+		/// <para>这些类型使用的是元素初始化器，初始化器中写的是元素而不是属性</para>
+		/// </summary>
+		private static bool IsCollectionType(TemplateObjectInitializer.Context context)
+		{
+			if (context == null) return false;
+			Type clrType = ScriptTypeResolver.Resolve(context.TypeName);
+			if (clrType != null)
+			{
+				if (clrType.IsArray) return true;
+				if (clrType == typeof(string)) return false;
+				return typeof(System.Collections.IEnumerable).IsAssignableFrom(clrType);
+			}
+			return TemplateObjectInitializer.IsCollectionTypeName(context.BaseTypeName);
 		}
 
 		/// <summary>

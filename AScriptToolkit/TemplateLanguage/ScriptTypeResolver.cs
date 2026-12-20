@@ -352,6 +352,26 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取类型的可写实例属性</para>
+		/// <para>对象初始化器中只能给属性赋值（字段不能赋值），因此只返回有公开 setter 的属性，</para>
+		/// <para>索引器（this[...]）不算属性</para>
+		/// </summary>
+		/// <param name="type"></param>
+		public static IEnumerable<MemberInfoEntry> GetWritableProperties(Type type)
+		{
+			if (type == null) yield break;
+
+			const BindingFlags flags = BindingFlags.Public | BindingFlags.Instance;
+			foreach (var property in type.GetProperties(flags))
+			{
+				if (property.GetIndexParameters().Length > 0) continue;
+				if (property.GetSetMethod(false) == null) continue;
+				yield return new MemberInfoEntry(property.Name, property.PropertyType, MemberInfoEntryKind.Property,
+					Describe(property, type), TemplateProjectInfo.GetMemberSummary(type, property));
+			}
+		}
+
+		/// <summary>
 		/// 获取类型的内部类型（嵌套类）
 		/// </summary>
 		/// <param name="type"></param>
