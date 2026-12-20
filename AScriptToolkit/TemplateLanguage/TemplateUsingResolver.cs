@@ -9,7 +9,8 @@ namespace AScriptToolkit.TemplateLanguage
 	/// <para>与 C# 的规则一致：</para>
 	/// <para>1、默认引入 System、System.Collections.Generic、System.Linq；</para>
 	/// <para>2、加上模板中 @using 声明的命名空间；</para>
-	/// <para>3、加上当前项目的命名空间及其上级命名空间。</para>
+	/// <para>3、加上当前文件所在目录的命名空间；</para>
+	/// <para>4、加上当前项目的命名空间及其上级命名空间。</para>
 	/// </summary>
 	public static class TemplateUsingResolver
 	{
@@ -36,6 +37,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>获取模板中可见的命名空间</para>
 		/// <para>类型补全、扩展方法补全都只使用这些命名空间中的类型</para>
+		/// <para>与 C# 一致：默认引入的命名空间 + 模板中 @using 的命名空间 +</para>
+		/// <para>当前文件所在目录的命名空间 + 当前命名空间及其上级命名空间</para>
 		/// </summary>
 		/// <param name="document">模板文档</param>
 		public static List<string> GetVisibleNamespaces(TemplateDocument document)
@@ -54,17 +57,9 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				Add(result, seen, ns);
 			}
-			// 当前项目中的子命名空间
-			if (!string.IsNullOrEmpty(current))
-			{
-				foreach (string ns in TemplateProjectInfo.SourceNamespaces)
-				{
-					if (!string.IsNullOrEmpty(ns) && ns.StartsWith(current, StringComparison.Ordinal))
-					{
-						Add(result, seen, ns);
-					}
-				}
-			}
+
+			// 当前文件所在目录的命名空间（该目录中的类型不需要 using 就能使用）
+			Add(result, seen, TemplateProjectInfo.CurrentDirectoryNamespace);
 
 			// 模板中 @using 声明的命名空间
 			foreach (string ns in GetDeclaredNamespaces(document))
@@ -106,12 +101,13 @@ namespace AScriptToolkit.TemplateLanguage
 			var result = new List<string>();
 			if (string.IsNullOrEmpty(ns)) return result;
 			result.Add(ns);
-			int index = ns.IndexOf('.');
+			// 从最后一个点号截断，依次得到上一级命名空间
+			int index = ns.LastIndexOf('.');
 			while (index > 0)
 			{
 				ns = ns.Substring(0, index);
 				result.Add(ns);
-				index = ns.IndexOf('.');
+				index = ns.LastIndexOf('.');
 			}
 			return result;
 		}

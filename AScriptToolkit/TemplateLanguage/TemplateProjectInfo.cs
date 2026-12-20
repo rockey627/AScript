@@ -69,6 +69,14 @@ namespace AScriptToolkit.TemplateLanguage
 		private static ScopeData _ambientScope;
 
 		/// <summary>
+		/// <para>当前线程正在编辑的文档路径</para>
+		/// <para>同一个项目里的多个模板文件共享一份扫描结果，但它们所在的目录可能不同，</para>
+		/// <para>因此「当前文件所在目录的命名空间」要按当前文档来算</para>
+		/// </summary>
+		[ThreadStatic]
+		private static string _ambientDocumentPath;
+
+		/// <summary>
 		/// <para>编译产物（bin / obj 下的 dll）→ 所属项目范围</para>
 		/// <para>运行时扫描时据此排除其它项目的产物，避免同名类型互相串扰</para>
 		/// </summary>
@@ -250,6 +258,8 @@ namespace AScriptToolkit.TemplateLanguage
 				_currentScope = scope;
 				// 线程级的范围：补全可能在其它线程上执行，用它保证同一份文档的操作看到同一份数据
 				_ambientScope = scope;
+				// 线程级的文档路径：同一个项目里的文件目录可能不同
+				_ambientDocumentPath = filePath;
 			}
 		}
 
@@ -495,6 +505,88 @@ namespace AScriptToolkit.TemplateLanguage
 					return scope == null ? null : scope.CurrentNamespace;
 				}
 			}
+		}
+
+		/// <summary>
+		/// <para>当前文件所在目录对应的命名空间</para>
+		/// <para>例如文件在「项目目录/Benchmarks/TemplateTest」下，当前命名空间是 "AScript.Test.Consoles" 时，</para>
+		/// <para>得到 "AScript.Test.Consoles.Benchmarks.TemplateTest"</para>
+		/// <para>该目录中的类型不需要 using 就能直接使用</para>
+		/// </summary>
+		public static string CurrentDirectoryNamespace
+		{
+			get
+			{
+				EnsureScanned();
+				lock (_sync)
+				{
+					ScopeData scope = ActiveScope;
+					return scope == null ? null : ResolveDirectoryNamespace(scope);
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>根据当前文件所在目录计算它对应的命名空间</para>
+		/// <para>目录在项目目录之下时，在当前命名空间后面追加目录名；</para>
+		/// <para>目录名不是合法标识符时只使用当前命名空间</para>
+		/// </summary>
+		private static string ResolveDirectoryNamespace(ScopeData scope)
+		{
+			string current = scope.CurrentNamespace;
+			if (string.IsNullOrEmpty(current)) return null;
+			if (string.IsNullOrEmpty(scope.Key)) return current;
+
+			// 优先用当前线程正在编辑的文档，同一个项目里的文件目录可能不同
+			string documentPath = _ambientDocumentPath;
+			if (string.IsNullOrEmpty(documentPath)) documentPath = scope.DocumentPath;
+			if (string.IsNullOrEmpty(documentPath)) return current;
+
+			string directory;
+			try
+			{
+				directory = Path.GetDirectoryName(documentPath);
+			}
+			catch (Exception)
+			{
+				return current;
+			}
+			if (string.IsNullOrEmpty(directory)) return current;
+
+			string root = scope.Key;
+			string prefix = root.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+				? root
+				: root + Path.DirectorySeparatorChar;
+			if (!directory.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return current;
+
+			string relative = directory.Substring(prefix.Length);
+			if (relative.Length == 0) return current;
+
+			string[] parts = relative.Split(
+				new char[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar },
+				StringSplitOptions.RemoveEmptyEntries);
+			StringBuilder builder = new StringBuilder(current);
+			foreach (string part in parts)
+			{
+				if (!IsIdentifier(part)) return current;
+				builder.Append('.').Append(part);
+			}
+			return builder.ToString();
+		}
+
+		/// <summary>
+		/// 是否是合法的标识符（目录名要能作为命名空间的一部分）
+		/// </summary>
+		private static bool IsIdentifier(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return false;
+			if (!char.IsLetter(text[0]) && text[0] != '_') return false;
+			for (int i = 1; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (!char.IsLetterOrDigit(c) && c != '_') return false;
+			}
+			return true;
 		}
 
 		/// <summary>
@@ -945,6 +1037,11 @@ namespace AScriptToolkit.TemplateLanguage
 					string assembly = GetProjectProperty(document, "AssemblyName");
 					if (!string.IsNullOrEmpty(assembly)) return assembly;
 				}
+
+				// 项目文件里没有写 RootNamespace / AssemblyName 时，默认使用项目名
+				// （与 MSBuild 的默认行为一致），但前提是项目中的命名空间确实以它开头
+				string name = GetProjectName(projectFile);
+				if (!string.IsNullOrEmpty(name) && HasNamespacePrefix(projectNamespaces, name)) return name;
 			}
 			if (projectNamespaces == null || projectNamespaces.Count == 0) return null;
 
@@ -966,6 +1063,38 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 			return best;
+		}
+
+		/// <summary>
+		/// 项目名（去掉扩展名），MSBuild 默认用它作为程序集名与根命名空间
+		/// </summary>
+		private static string GetProjectName(string projectFile)
+		{
+			try
+			{
+				return Path.GetFileNameWithoutExtension(projectFile);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// <para>项目中的命名空间是否以指定命名空间开头</para>
+		/// <para>例如项目名是 "AScript.Test.Consoles"，项目中有 "AScript.Test.Consoles.Benchmarks"，返回 true</para>
+		/// </summary>
+		private static bool HasNamespacePrefix(List<string> namespaces, string prefix)
+		{
+			if (namespaces == null || string.IsNullOrEmpty(prefix)) return false;
+			string start = prefix + ".";
+			foreach (string ns in namespaces)
+			{
+				if (string.IsNullOrEmpty(ns)) continue;
+				if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
+				if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
+			}
+			return false;
 		}
 
 		/// <summary>
