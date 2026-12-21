@@ -133,9 +133,9 @@ namespace AScriptToolkit.Editor
 			if (IsDeletion(trigger)) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 输入空格、=、; 等不能构成标识符的字符时，不再参与补全，补全列表随之隐藏
-			// （初始化器中按空格时除外，此时要弹出属性列表）
+			// （初始化器中按空格或回车时除外，此时要弹出属性列表）
 			if (!CanTrigger(trigger.Character)
-				&& !(trigger.Character == ' ' && IsInInitializerPropertyPosition(triggerLocation.Position)))
+				&& !IsInitializerPropertyTrigger(trigger.Character, triggerLocation.Position))
 			{
 				return CompletionStartData.DoesNotParticipateInCompletion;
 			}
@@ -170,9 +170,9 @@ namespace AScriptToolkit.Editor
 			bool deletion = IsDeletion(trigger);
 
 			// 触发字符为空格、=、; 等时不再提供补全项，正在显示的补全列表随之消失
-			// （初始化器中按空格时除外，此时要弹出属性列表）
+			// （初始化器中按空格或回车时除外，此时要弹出属性列表）
 			if (!deletion && !CanTrigger(trigger.Character)
-				&& !(trigger.Character == ' ' && IsInInitializerPropertyPosition(GetCaretPosition())))
+				&& !IsInitializerPropertyTrigger(trigger.Character, GetCaretPosition(), triggerLocation.Position))
 			{
 				return Task.FromResult(CompletionContext.Empty);
 			}
@@ -322,8 +322,25 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
+		/// <para>是否是初始化器中应该弹出属性列表的触发</para>
+		/// <para>初始化器中按空格或回车时都要弹出属性列表</para>
+		/// </summary>
+		/// <param name="triggerChar">触发补全的字符</param>
+		/// <param name="positions">可能的光标位置（依次尝试）</param>
+		private bool IsInitializerPropertyTrigger(char triggerChar, params int[] positions)
+		{
+			if (triggerChar != ' ' && triggerChar != '\r' && triggerChar != '\n') return false;
+			if (positions == null) return false;
+			foreach (int position in positions)
+			{
+				if (position >= 0 && IsInInitializerPropertyPosition(position)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
 		/// <para>指定位置是否是对象初始化器中的属性名位置</para>
-		/// <para>初始化器中按空格时要弹出属性列表</para>
+		/// <para>初始化器中按空格或回车时要弹出属性列表</para>
 		/// </summary>
 		/// <param name="position">位置</param>
 		private bool IsInInitializerPropertyPosition(int position)
@@ -404,6 +421,16 @@ namespace AScriptToolkit.Editor
 				return;
 			}
 			string newText = change.NewText;
+			if (newText.Length == 0) return;
+
+			// 初始化器中按回车：弹出属性列表补全提示
+			// （不上屏当前的补全项，由补全源按新的位置重新计算）
+			if (IsNewLine(newText) && IsInInitializerPropertyPosition(change.NewEnd))
+			{
+				ScheduleRecomputeCompletion('@');
+				return;
+			}
+
 			if (newText.Length != 1) return;
 
 			// 初始化器中按空格：弹出属性列表补全提示
@@ -726,6 +753,19 @@ namespace AScriptToolkit.Editor
 		private static bool IsIdentifierChar(char c)
 		{
 			return char.IsLetterOrDigit(c) || c == '_';
+		}
+
+		/// <summary>
+		/// 插入的文字中是否包含换行（回车键）
+		/// </summary>
+		private static bool IsNewLine(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return false;
+			foreach (char c in text)
+			{
+				if (c == '\r' || c == '\n') return true;
+			}
+			return false;
 		}
 
 		private static ImageElement GetIcon(TemplateCompletionKind kind)
