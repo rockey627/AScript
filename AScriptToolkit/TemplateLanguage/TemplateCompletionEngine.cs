@@ -428,10 +428,18 @@ namespace AScriptToolkit.TemplateLanguage
 				// 字符串常量
 				return IsStringLiteralEnd(text, i, limit) ? DotContext.String : DotContext.Invalid;
 			}
-			if (char.IsDigit(c)) return DotContext.Invalid;
+			// 标识符（可能带数字结尾，如 order2）：向前扫描整个标识符，
+			// 只有整个都是数字（数字常量）时才算不能取成员
+			if (c == '_' || char.IsLetterOrDigit(c))
+			{
+				int start = i;
+				while (start > limit && IsIdentifierChar(text[start - 1])) start--;
+				// 标识符不能以数字开头，否则是数字常量
+				if (IsIdentifierStart(text[start])) return DotContext.Identifier;
+				return DotContext.Invalid;
+			}
 			// 方法调用或下标的结果：orders.ToList(). 、orders[0].
 			if (c == ')' || c == ']') return DotContext.Identifier;
-			if (c == '_' || char.IsLetter(c)) return DotContext.Identifier;
 			return DotContext.Invalid;
 		}
 
