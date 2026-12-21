@@ -178,6 +178,10 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetSymbolDescription(TemplateDocument document, TemplateRegion region, int position,
 			int wordStart, string word)
 		{
+			// 对象初始化器中的属性名按属性给出（new Order { OrderNo = "A" } 中的 OrderNo）
+			string propertyDescription = GetInitializerPropertyDescription(document, region, wordStart, word);
+			if (propertyDescription != null) return propertyDescription;
+
 			// 变量优先于类型：变量名可能与类型名相似（例如变量 list 与类型 List），
 			// 此时提示的应该是变量而不是类型
 			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
@@ -258,6 +262,66 @@ namespace AScriptToolkit.TemplateLanguage
 				return "(命名空间) " + word;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取对象初始化器中属性名的说明</para>
+		/// <para>new Order { OrderNo = "A" } 中的 OrderNo 是 Order 的属性，</para>
+		/// <para>因此按属性给出，并显示属性的文档注释</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="wordStart">属性名的起始位置（文档偏移）</param>
+		/// <param name="word">属性名</param>
+		private static string GetInitializerPropertyDescription(TemplateDocument document, TemplateRegion region,
+			int wordStart, string word)
+		{
+			// 取到单词结束处：此时还没有读到赋值号，光标仍然在属性名的位置
+			TemplateObjectInitializer.Context context;
+			if (!TemplateObjectInitializer.TryGetContext(document, region, wordStart + word.Length, out context)) return null;
+			// 匿名对象的属性名由用户自己指定
+			if (context.Kind != TemplateObjectInitializer.InitializerKind.Typed) return null;
+			// 值的位置是普通的表达式
+			if (context.ValuePosition) return null;
+			// 集合、数组、字典的初始化器中写的是元素，不是属性
+			if (context.IsArray || TemplateObjectInitializer.IsCollectionTypeName(context.BaseTypeName)) return null;
+
+			// 程序集中的类型
+			Type type = ScriptTypeResolver.Resolve(context.TypeName);
+			if (type != null)
+			{
+				foreach (var member in ScriptTypeResolver.GetWritableProperties(type))
+				{
+					if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
+					return "(属性) " + member.Description + GetSummaryText(member.Summary);
+				}
+			}
+
+			// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
+			foreach (var member in TemplateProjectInfo.GetSourceMembers(context.BaseTypeName))
+			{
+				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
+				if (member.Kind != "属性") continue;
+				return "(属性) " + member.DisplayText + GetSummaryText(member.Summary);
+			}
+
+			// 找不到属性的定义时，仍然按属性给出
+			if (type != null || !string.IsNullOrEmpty(TemplateProjectInfo.GetTypeFullName(context.BaseTypeName)))
+			{
+				return "(属性) " + context.BaseTypeName + "." + word;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>取注释文本，注释为空时返回空字符串</para>
+		/// <para>注释文本两边的空白要去掉</para>
+		/// </summary>
+		/// <param name="summary">注释文本</param>
+		private static string GetSummaryText(string summary)
+		{
+			if (string.IsNullOrEmpty(summary)) return string.Empty;
+			return "\n" + summary.Trim();
 		}
 
 		/// <summary>

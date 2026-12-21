@@ -934,7 +934,7 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				items.Add(new TemplateCompletionEntry("using", "using", "using 引入命名空间", TemplateCompletionKind.Keyword));
 				items.Add(new TemplateCompletionEntry("parameter", "parameter", "parameter 声明模板参数", TemplateCompletionKind.Keyword));
-				items.Add(new TemplateCompletionEntry("context", "context", "context 声明模板上下文对象", TemplateCompletionKind.Keyword));
+				items.Add(new TemplateCompletionEntry("context", "context", "context 声明模板上下文变量", TemplateCompletionKind.Keyword));
 				return new TemplateCompletionResult(wordStart, prefix.Length, items, HasMatch(items, prefix));
 			}
 
