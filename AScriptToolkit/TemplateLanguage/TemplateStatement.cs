@@ -50,13 +50,19 @@ namespace AScriptToolkit.TemplateLanguage
 		public string TypeName { get; private set; }
 		/// <summary>类型名最后一段在脚本内容中的位置（没有类型时为 -1）</summary>
 		public int TypeStart { get; private set; }
+		/// <summary>
+		/// <para>类型名第一段在脚本内容中的位置（没有类型时为 -1）</para>
+		/// <para>命名空间限定的类型（System.Text.StringBuilder）中第一段是 System</para>
+		/// </summary>
+		public int TypeExpressionStart { get; private set; }
 		/// <summary>using 引入的命名空间</summary>
 		public string Namespace { get; private set; }
 		/// <summary>命名空间最后一段在脚本内容中的位置（没有命名空间时为 -1）</summary>
 		public int NamespaceStart { get; private set; }
 
 		public TemplateStatementOccurrence(int start, int length, int end, TemplateStatementKind kind,
-			string name, int nameStart, string typeName, int typeStart, string ns, int nsStart)
+			string name, int nameStart, string typeName, int typeStart, int typeExpressionStart,
+			string ns, int nsStart)
 		{
 			this.Start = start;
 			this.Length = length;
@@ -66,6 +72,7 @@ namespace AScriptToolkit.TemplateLanguage
 			this.NameStart = nameStart;
 			this.TypeName = typeName;
 			this.TypeStart = typeStart;
+			this.TypeExpressionStart = typeExpressionStart;
 			this.Namespace = ns;
 			this.NamespaceStart = nsStart;
 		}
@@ -306,6 +313,7 @@ namespace AScriptToolkit.TemplateLanguage
 			int nameStart = -1;
 			string typeName = null;
 			int typeStart = -1;
+			int typeExpressionStart = -1;
 			string ns = null;
 			int nsStart = -1;
 
@@ -381,6 +389,7 @@ namespace AScriptToolkit.TemplateLanguage
 						}
 						typeName = script.Substring(typeBegin, typeEnd - typeBegin).Trim();
 						typeStart = lastSegment;
+						typeExpressionStart = typeBegin;
 						i = typeEnd;
 					}
 				}
@@ -391,7 +400,7 @@ namespace AScriptToolkit.TemplateLanguage
 			while (end < masked.Length && masked[end] != ';' && masked[end] != '\n' && masked[end] != '\r') end++;
 
 			return new TemplateStatementOccurrence(keywordStart, keywordEnd - keywordStart, end, kind,
-				name, nameStart, typeName, typeStart, ns, nsStart);
+				name, nameStart, typeName, typeStart, typeExpressionStart, ns, nsStart);
 		}
 
 		/// <summary>

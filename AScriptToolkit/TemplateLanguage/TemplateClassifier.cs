@@ -177,7 +177,8 @@ namespace AScriptToolkit.TemplateLanguage
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
-			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart);
+			// 作为类型使用的名称
+			Dictionary<int, TemplateClassificationKind> namePositions = CollectTypePositions(script, region.ContentStart);
 			// 语句关键字的位置（只有 using 命名空间、parameter 变量名、context 变量名 这种形式才算）
 			HashSet<int> statementKeywords = TemplateStatement.GetStatementKeywordPositions(script);
 			// 当前区域中声明的局部变量同样加入可见集合
@@ -215,10 +216,11 @@ namespace AScriptToolkit.TemplateLanguage
 						// 基本类型与 C# 一致，是关键字（蓝色）
 						kind = TemplateClassificationKind.Keyword;
 					}
-					else if (typePositions.Contains(token.Start))
+					else if (namePositions.TryGetValue(token.Start, out TemplateClassificationKind nameKind))
 					{
-						// 方法的返回类型、参数类型、catch 的异常类型
-						kind = TemplateClassificationKind.Type;
+						// 类型：new 之后的对象类型、方法的返回类型、参数类型、catch 的异常类型；
+						// 命名空间限定的名称中，只有最后一段是类型，其余各段是命名空间
+						kind = nameKind;
 					}
 					else if (AScriptSymbols.IsType(word))
 					{
@@ -290,13 +292,16 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
+		/// <para>收集脚本中作为类型使用的名称</para>
 		/// <para>包括自定义方法的返回类型、方法参数的类型、catch 的异常类型，</para>
 		/// <para>以及 new 之后的对象类型、泛型类型及其类型参数、语句中声明的类型</para>
 		/// </summary>
-		private static HashSet<int> CollectTypePositions(string script, int contentStart)
+		/// <param name="script">脚本内容</param>
+		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <returns>名称的起始位置与着色种类</returns>
+		private static Dictionary<int, TemplateClassificationKind> CollectTypePositions(string script, int contentStart)
 		{
-			var result = new HashSet<int>();
+			var result = new Dictionary<int, TemplateClassificationKind>();
 			foreach (Match match in _methodRegex.Matches(script))
 			{
 				// 返回类型与方法名都不能是关键字，否则说明这是 else if(...) 之类的语句而不是方法声明
@@ -306,7 +311,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 				// 返回类型
 				Group typeGroup = match.Groups["type"];
-				if (typeGroup.Success) result.Add(contentStart + typeGroup.Index);
+				if (typeGroup.Success) AddNameSegments(result, script, contentStart, typeGroup.Index);
 				// 参数类型
 				Group argsGroup = match.Groups["args"];
 				if (!argsGroup.Success) continue;
@@ -317,7 +322,8 @@ namespace AScriptToolkit.TemplateLanguage
 					Match typeMatch = _parameterTypeRegex.Match(part);
 					if (typeMatch.Success)
 					{
-						result.Add(contentStart + argsGroup.Index + offset + typeMatch.Groups["type"].Index);
+						AddNameSegments(result, script, contentStart,
+							argsGroup.Index + offset + typeMatch.Groups["type"].Index);
 					}
 					offset += part.Length + 1;
 				}
@@ -326,15 +332,66 @@ namespace AScriptToolkit.TemplateLanguage
 			// catch (Exception ex)
 			foreach (Match match in _catchRegex.Matches(script))
 			{
-				result.Add(contentStart + match.Groups["type"].Index);
+				AddNameSegments(result, script, contentStart, match.Groups["type"].Index);
 			}
 
 			// new 之后的对象类型、泛型类型及其类型参数、语句中声明的类型
 			foreach (int position in ScriptTypePositionScanner.Collect(script, contentStart))
 			{
-				result.Add(position);
+				AddNameSegments(result, script, contentStart, position - contentStart);
 			}
 			return result;
+		}
+
+		/// <summary>
+		/// <para>把一个名称（例如 System.Text.StringBuilder）拆成若干段并记录着色种类</para>
+		/// <para>最后一段是类型，前面各段是命名空间，命名空间不按类型着色</para>
+		/// </summary>
+		/// <param name="result">着色结果</param>
+		/// <param name="script">脚本内容</param>
+		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <param name="offset">名称在脚本内容中的起始位置</param>
+		private static void AddNameSegments(Dictionary<int, TemplateClassificationKind> result, string script,
+			int contentStart, int offset)
+		{
+			if (offset < 0 || offset >= script.Length) return;
+
+			// 读取以点号连接的名称
+			var starts = new List<int>();
+			int i = offset;
+			while (i < script.Length && IsIdentifierStart(script[i]))
+			{
+				int start = i;
+				while (i < script.Length && IsIdentifierChar(script[i])) i++;
+				starts.Add(start);
+				// 点号后面还有标识符时，继续读下去
+				if (i < script.Length && script[i] == '.' && i + 1 < script.Length && IsIdentifierStart(script[i + 1]))
+				{
+					i++;
+					continue;
+				}
+				break;
+			}
+			if (starts.Count == 0) return;
+
+			for (int k = 0; k < starts.Count; k++)
+			{
+				// 最后一段是类型，前面各段是命名空间（不按类型着色）
+				TemplateClassificationKind kind = k == starts.Count - 1
+					? TemplateClassificationKind.Type
+					: TemplateClassificationKind.Identifier;
+				result[contentStart + starts[k]] = kind;
+			}
+		}
+
+		private static bool IsIdentifierStart(char c)
+		{
+			return char.IsLetter(c) || c == '_';
+		}
+
+		private static bool IsIdentifierChar(char c)
+		{
+			return char.IsLetterOrDigit(c) || c == '_';
 		}
 
 		/// <summary>
@@ -342,7 +399,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>形如：返回类型 方法名(参数列表) { ... }</para>
 		/// </summary>
 		private static readonly Regex _methodRegex = new Regex(
-			@"(?<type>[A-Za-z_]\w*)\s+(?<name>[A-Za-z_]\w*)\s*(?:<[^<>]*>)?\s*\((?<args>[^()]*)\)\s*\{",
+			@"(?<type>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s+(?<name>[A-Za-z_]\w*)\s*(?:<[^<>]*>)?\s*\((?<args>[^()]*)\)\s*\{",
 			RegexOptions.Compiled);
 
 		/// <summary>
@@ -351,14 +408,14 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>避免把 else if (xxx == 2) 这样的表达式误判为参数列表</para>
 		/// </summary>
 		private static readonly Regex _parameterTypeRegex = new Regex(
-			@"^\s*(?:(?:params|ref|out|in|this)\s+)*(?<type>[A-Za-z_]\w*(?:\s*<[^<>]*>)?)\s*(?:\[\s*\])*\s*(?:(?<name>[A-Za-z_]\w*)\s*(?:=[^,]*)?)?$",
+			@"^\s*(?:(?:params|ref|out|in|this)\s+)*(?<type>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\s*<[^<>]*>)?)\s*(?:\[\s*\])*\s*(?:(?<name>[A-Za-z_]\w*)\s*(?:=[^,]*)?)?$",
 			RegexOptions.Compiled);
 
 		/// <summary>
 		/// catch 子句中的异常类型
 		/// </summary>
 		private static readonly Regex _catchRegex = new Regex(
-			@"\bcatch\s*\(\s*(?<type>[A-Za-z_]\w*)",
+			@"\bcatch\s*\(\s*(?<type>[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)",
 			RegexOptions.Compiled);
 
 		/// <summary>

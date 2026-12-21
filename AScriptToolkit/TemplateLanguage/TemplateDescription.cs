@@ -72,6 +72,7 @@ namespace AScriptToolkit.TemplateLanguage
 				// 读取以点号连接的标识符（命名空间限定的类型名）
 				var starts = new List<int>();
 				var ends = new List<int>();
+				var names = new List<string>();
 				int end = i;
 				while (end < limit)
 				{
@@ -80,6 +81,7 @@ namespace AScriptToolkit.TemplateLanguage
 					if (end == start) break;
 					starts.Add(start);
 					ends.Add(end);
+					names.Add(description.Substring(start, end - start));
 					// 点号后面还有标识符时，继续读下去
 					if (end + 1 < limit && description[end] == '.' && IsIdentifierStart(description[end + 1]))
 					{
@@ -95,13 +97,17 @@ namespace AScriptToolkit.TemplateLanguage
 					continue;
 				}
 
+				// 名称中属于命名空间的段数（System.Text.StringBuilder 中前两段是命名空间）
+				string fullName = description.Substring(starts[0], ends[starts.Count - 1] - starts[0]);
+				int namespaceCount = TemplateProjectInfo.GetNamespaceSegmentCount(fullName);
+
 				// 找出最长的、能够识别为类型的前缀
 				// 例如 Order.OrderNo 中只有 Order 是类型，OrderNo 是成员名
 				int typeCount = 0;
 				TemplateDescriptionPartKind kind = TemplateDescriptionPartKind.Plain;
-				for (int k = starts.Count; k >= 1; k--)
+				for (int k = starts.Count; k > namespaceCount; k--)
 				{
-					string candidate = description.Substring(starts[0], ends[k - 1] - starts[0]);
+					string candidate = string.Join(".", names.ToArray(), 0, k);
 					TemplateDescriptionPartKind candidateKind = GetTypeKind(candidate, kinds);
 					if (candidateKind == TemplateDescriptionPartKind.Plain) continue;
 					typeCount = k;
@@ -111,17 +117,15 @@ namespace AScriptToolkit.TemplateLanguage
 
 				if (typeCount == 0)
 				{
-					text.Append(description, starts[0], ends[0] - starts[0]);
-					i = ends[0];
+					// 没有类型：命名空间与普通文字一样，后面可能还有类型（abc.Def 中 Def 可能是类型）
+					int plainEnd = namespaceCount > 0 ? ends[namespaceCount - 1] : ends[0];
+					text.Append(description, i, plainEnd - i);
+					i = plainEnd;
 					continue;
 				}
 
-				// 命名空间部分保持普通文字，只有类型的短名称着色
-				// 例如 AScript.Test.Consoles.Order 中只有 Order 着色
-				if (typeCount > 1)
-				{
-					text.Append(description, starts[0], starts[typeCount - 1] - starts[0]);
-				}
+				// 命名空间与点号都是普通文字，只有类型单独成段
+				text.Append(description, i, starts[typeCount - 1] - i);
 				Flush(parts, text);
 				parts.Add(new TemplateDescriptionPart
 				{
@@ -174,19 +178,16 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>判断一个名称是不是类型名</para>
-		/// <para>与编辑器中给类型着色时使用同样的依据：内置的类型表、项目中的类型、加载得到的类型</para>
+		/// <para>与编辑器中给类型着色时使用同样的依据：内置的类型表、项目中的类型、加载得到的类型；</para>
+		/// <para>限定名的命名空间前缀必须与类型所在的命名空间一致，</para>
+		/// <para>这样命名空间（例如 System.Text）中的名称不会被当成类型</para>
 		/// </summary>
 		private static bool IsTypeName(string name)
 		{
-			if (AScriptSymbols.IsType(name)) return true;
+			if (string.IsNullOrEmpty(name)) return false;
 			// 类型名一般以大写字母开头，小写的多半是变量名或参数名，不必再查
 			if (!char.IsUpper(name[0]) && name.IndexOf('.') < 0) return false;
-			if (TemplateProjectInfo.ResolveType(name) != null) return true;
-			// 项目中的类型未必能加载成 CLR 类型，这时用源文件扫描到的类型名判断
-			string simple = name;
-			int dot = simple.LastIndexOf('.');
-			if (dot >= 0) simple = simple.Substring(dot + 1);
-			return !string.IsNullOrEmpty(TemplateProjectInfo.GetTypeFullName(simple));
+			return TemplateProjectInfo.IsTypeName(name);
 		}
 
 		private static bool IsIdentifierStart(char c)

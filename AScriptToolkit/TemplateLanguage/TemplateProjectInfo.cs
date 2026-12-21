@@ -88,6 +88,15 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>核心程序集（框架基础库）扫描得到的命名空间</summary>
 		private static List<string> _coreNamespaces = new List<string>();
 
+		/// <summary>
+		/// <para>核心程序集扫描得到的命名空间前缀</para>
+		/// <para>包含各段前缀：System.Text.RegularExpressions 的前缀有 System、System.Text、System.Text.RegularExpressions</para>
+		/// </summary>
+		private static HashSet<string> _coreNamespacePrefixes = new HashSet<string>(StringComparer.Ordinal);
+
+		/// <summary>核心程序集扫描得到的命名空间（名称与命名空间完全相同）</summary>
+		private static HashSet<string> _coreNamespaceSet = new HashSet<string>(StringComparer.Ordinal);
+
 		/// <summary>核心程序集扫描得到的「命名空间 → 类型名」</summary>
 		private static Dictionary<string, List<string>> _coreTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
@@ -161,6 +170,18 @@ namespace AScriptToolkit.TemplateLanguage
 
 			/// <summary>源文件扫描得到的命名空间</summary>
 			public List<string> SourceNamespaces = new List<string>();
+
+			/// <summary>
+			/// <para>合并后的命名空间前缀</para>
+			/// <para>包含各段前缀，用来快速判断某个名称是不是命名空间</para>
+			/// </summary>
+			public HashSet<string> NamespacePrefixes = new HashSet<string>(StringComparer.Ordinal);
+
+			/// <summary>
+			/// <para>合并后的命名空间（名称与命名空间完全相同）</para>
+			/// <para>用来判断某个名称本身是不是命名空间</para>
+			/// </summary>
+			public HashSet<string> NamespaceSet = new HashSet<string>(StringComparer.Ordinal);
 
 			/// <summary>源文件扫描得到的「命名空间 → 类型名」</summary>
 			public Dictionary<string, List<string>> SourceTypesByNamespace = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -500,27 +521,85 @@ namespace AScriptToolkit.TemplateLanguage
 			lock (_sync)
 			{
 				ScopeData scope = ActiveScope;
-				if (scope == null) return false;
-				string start = prefix + ".";
-				foreach (string ns in scope.Namespaces)
-				{
-					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
-					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
-				}
-				// 项目源文件中的命名空间
-				foreach (string ns in scope.SourceNamespaces)
-				{
-					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
-					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
-				}
+				if (scope != null && scope.NamespacePrefixes.Contains(prefix)) return true;
 				// 核心程序集中的命名空间
-				foreach (string ns in _coreNamespaces)
-				{
-					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
-					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
-				}
+				if (_coreNamespacePrefixes.Contains(prefix)) return true;
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// <para>名称本身是不是命名空间</para>
+		/// <para>与 IsNamespacePrefix 不同：这里要求名称与某个命名空间完全相同</para>
+		/// </summary>
+		/// <param name="name">名称</param>
+		public static bool IsNamespace(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return false;
+			EnsureScanned();
+			lock (_sync)
+			{
+				ScopeData scope = ActiveScope;
+				if (scope != null && scope.NamespaceSet.Contains(name)) return true;
+				if (_coreNamespaceSet.Contains(name)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// <para>取限定名中属于命名空间的段数</para>
+		/// <para>例如 System.Text.StringBuilder 中有 2 段是命名空间，最后一段是类型；</para>
+		/// <para>名称本身就是命名空间时整段都是命名空间，</para>
+		/// <para>名称能解析成类型时按类型名处理，否则取最长的、确实是命名空间的前缀</para>
+		/// </summary>
+		/// <param name="name">限定名</param>
+		/// <returns>属于命名空间的段数</returns>
+		public static int GetNamespaceSegmentCount(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return 0;
+			string[] parts = name.Split('.');
+			if (parts.Length < 2) return 0;
+
+			// 整段都是命名空间（System.Text）
+			if (IsNamespace(name)) return parts.Length;
+
+			// 名称本身就是类型时，最后一段是类型，其余都是命名空间
+			if (ResolveType(name) != null) return parts.Length - 1;
+
+			// 名称是某个命名空间的前缀（System.Text 是 System.Text.RegularExpressions 的前缀）
+			if (IsNamespacePrefix(name)) return parts.Length;
+
+			// 否则取最长的、确实是命名空间的前缀
+			for (int k = parts.Length - 1; k >= 1; k--)
+			{
+				if (IsNamespacePrefix(string.Join(".", parts, 0, k))) return k;
+			}
+			return 0;
+		}
+
+		/// <summary>
+		/// <para>名称（可能是命名空间限定的）是不是类型</para>
+		/// <para>限定名要求命名空间前缀与类型所在的命名空间一致，</para>
+		/// <para>这样 System.Text（命名空间）中的 Text 不会被当成 System.Net.Mime.Text 类型</para>
+		/// </summary>
+		/// <param name="name">名称</param>
+		public static bool IsTypeName(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return false;
+			if (AScriptSymbols.IsType(name)) return true;
+			if (ResolveType(name) != null) return true;
+
+			int dot = name.LastIndexOf('.');
+			string simple = dot >= 0 ? name.Substring(dot + 1) : name;
+			// 项目源文件中的类型未必能加载成 CLR 类型，这时用扫描到的类型名判断
+			string full = GetTypeFullName(simple);
+			if (string.IsNullOrEmpty(full)) return false;
+			if (dot < 0) return true;
+
+			// 限定名：类型所在的命名空间要与名称的命名空间前缀一致
+			string ns = full.Substring(0, full.Length - simple.Length - 1);
+			string prefix = name.Substring(0, dot);
+			return string.Equals(ns, prefix, StringComparison.Ordinal);
 		}
 
 		/// <summary>
@@ -1261,10 +1340,36 @@ namespace AScriptToolkit.TemplateLanguage
 			lock (_sync)
 			{
 				_coreNamespaces = namespaces;
+				_coreNamespacePrefixes = BuildNamespacePrefixes(namespaces);
+				_coreNamespaceSet = new HashSet<string>(namespaces, StringComparer.Ordinal);
 				_coreTypesByNamespace = typesByNamespace;
 				_coreTypesByFullName = typesByFullName;
 				_coreTypesBySimpleName = typesBySimpleName;
 			}
+		}
+
+		/// <summary>
+		/// <para>收集命名空间的前缀</para>
+		/// <para>命名空间 System.Text.RegularExpressions 的前缀有 System、System.Text、System.Text.RegularExpressions</para>
+		/// <para>有了前缀集合，判断某个名称是不是命名空间就不需要逐个比较了</para>
+		/// </summary>
+		/// <param name="namespaces">命名空间</param>
+		private static HashSet<string> BuildNamespacePrefixes(IEnumerable<string> namespaces)
+		{
+			var result = new HashSet<string>(StringComparer.Ordinal);
+			if (namespaces == null) return result;
+			foreach (string ns in namespaces)
+			{
+				if (string.IsNullOrEmpty(ns)) continue;
+				result.Add(ns);
+				int index = ns.IndexOf('.');
+				while (index > 0)
+				{
+					result.Add(ns.Substring(0, index));
+					index = ns.IndexOf('.', index + 1);
+				}
+			}
+			return result;
 		}
 
 		/// <summary>
@@ -1676,6 +1781,8 @@ namespace AScriptToolkit.TemplateLanguage
 			MergeSimpleNames(fullNameBySimpleName, _coreTypesByNamespace);
 
 			scope.Namespaces = namespaces;
+			scope.NamespacePrefixes = BuildNamespacePrefixes(namespaces);
+			scope.NamespaceSet = new HashSet<string>(namespaces, StringComparer.Ordinal);
 			scope.TypesByNamespace = typesByNamespace;
 			scope.TypeNames = typeNames;
 			scope.TypeFullNames = typeFullNames;
