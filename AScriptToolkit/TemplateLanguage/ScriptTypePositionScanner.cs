@@ -6,7 +6,7 @@ namespace AScriptToolkit.TemplateLanguage
 {
 	/// <summary>
 	/// <para>查找脚本中作为类型使用的标识符</para>
-	/// <para>包括：new 之后的对象类型、泛型类型及其类型参数、指令中声明的类型</para>
+	/// <para>包括：new 之后的对象类型、泛型类型及其类型参数、语句中声明的类型</para>
 	/// <para>与编辑器无关，编辑器只负责把找到的位置按类型着色</para>
 	/// </summary>
 	public static class ScriptTypePositionScanner
@@ -16,13 +16,6 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static readonly Regex _newRegex = new Regex(
 			@"(?<![A-Za-z0-9_])new\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)",
-			RegexOptions.Compiled);
-
-		/// <summary>
-		/// 指令中声明的类型（@parameter name Type;、@context name Type;）
-		/// </summary>
-		private static readonly Regex _directiveTypeRegex = new Regex(
-			@"^\s*(?:parameter|context)\s+[A-Za-z_][A-Za-z0-9_]*\s+(?<type>[A-Za-z_][A-Za-z0-9_\.]*)",
 			RegexOptions.Compiled);
 
 		/// <summary>
@@ -44,9 +37,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
 		/// <param name="script">脚本内容</param>
 		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
-		/// <param name="isDirective">脚本内容是否是指令（@parameter、@context 等）</param>
 		/// <returns>标识符在文档中的起始位置</returns>
-		public static HashSet<int> Collect(string script, int contentStart, bool isDirective)
+		public static HashSet<int> Collect(string script, int contentStart)
 		{
 			var result = new HashSet<int>();
 			if (string.IsNullOrEmpty(script)) return result;
@@ -60,17 +52,12 @@ namespace AScriptToolkit.TemplateLanguage
 			// 泛型类型及其类型参数
 			CollectGenericTypes(script, contentStart, result);
 
-			// 指令中声明的类型
-			if (isDirective)
+			// 语句中声明的类型（parameter name Type;、context name Type;）
+			// 语句可以出现在脚本行、脚本块、表达式中
+			foreach (TemplateStatementOccurrence statement in TemplateStatement.FindAll(script))
 			{
-				Match match = _directiveTypeRegex.Match(script);
-				if (match.Success)
-				{
-					Group type = match.Groups["type"];
-					// 类型可能带命名空间（例如 System.Text.StringBuilder），只有最后一段是类型名
-					int dot = type.Value.LastIndexOf('.');
-					result.Add(contentStart + type.Index + (dot < 0 ? 0 : dot + 1));
-				}
+				if (statement.TypeStart < 0) continue;
+				result.Add(contentStart + statement.TypeStart);
 			}
 
 			return result;

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 
 namespace AScriptToolkit.TemplateLanguage
 {
@@ -21,10 +20,6 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			"System", "System.Collections.Generic", "System.Linq",
 		};
-
-		private static readonly Regex _usingRegex = new Regex(
-			@"^\s*using\s+([A-Za-z_][\w\.]*)",
-			RegexOptions.Compiled);
 
 		/// <summary>
 		/// 默认引入的命名空间
@@ -71,7 +66,8 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 获取模板中 @using 声明的命名空间
+		/// <para>获取模板中 using 语句声明的命名空间</para>
+		/// <para>using 是脚本语句，出现在脚本行（@using System.Text;）或脚本块中</para>
 		/// </summary>
 		/// <param name="document">模板文档</param>
 		public static List<string> GetDeclaredNamespaces(TemplateDocument document)
@@ -80,13 +76,17 @@ namespace AScriptToolkit.TemplateLanguage
 			if (document == null) return result;
 			foreach (var region in document.Regions)
 			{
-				if (region.Type != TemplateRegionType.Directive) continue;
-				if (region.Directive != TemplateDirectiveType.Using) continue;
+				if (region.Type != TemplateRegionType.ScriptLine
+					&& region.Type != TemplateRegionType.ScriptBlock
+					&& region.Type != TemplateRegionType.Expression)
+				{
+					continue;
+				}
 				string text = document.GetScriptText(region);
-				Match match = _usingRegex.Match(text);
-				if (!match.Success) continue;
-				string ns = match.Groups[1].Value;
-				if (ns.Length > 0) result.Add(ns);
+				foreach (string ns in TemplateStatement.GetNamespaces(text))
+				{
+					if (ns.Length > 0) result.Add(ns);
+				}
 			}
 			return result;
 		}

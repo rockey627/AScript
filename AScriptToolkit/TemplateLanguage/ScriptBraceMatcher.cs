@@ -91,7 +91,6 @@ namespace AScriptToolkit.TemplateLanguage
 					}
 
 					case TemplateRegionType.ScriptLine:
-					case TemplateRegionType.Directive:
 						Scan(text, region.ContentStart, region.ContentEnd, braces, parens, pairs);
 						break;
 

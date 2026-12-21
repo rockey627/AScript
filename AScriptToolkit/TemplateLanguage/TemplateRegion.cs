@@ -31,13 +31,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>'}' 表示 @{...}，')' 表示 @(...)</para>
 		/// </summary>
 		public char BlockEnd { get; private set; }
-		/// <summary>
-		/// 模板指令类型
-		/// </summary>
-		public TemplateDirectiveType Directive { get; private set; }
-
 		public TemplateRegion(TemplateRegionType type, int start, int length, int contentStart, int contentLength,
-			char blockEnd = '\0', TemplateDirectiveType directive = TemplateDirectiveType.None)
+			char blockEnd = '\0')
 		{
 			this.Type = type;
 			this.Start = start;
@@ -45,7 +40,6 @@ namespace AScriptToolkit.TemplateLanguage
 			this.ContentStart = contentStart;
 			this.ContentLength = contentLength;
 			this.BlockEnd = blockEnd;
-			this.Directive = directive;
 		}
 
 		/// <summary>
@@ -75,7 +69,7 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 是否为脚本区域（脚本块、表达式、脚本行、指令）
+		/// 是否为脚本区域（脚本块、表达式、脚本行）
 		/// </summary>
 		public bool IsScript
 		{
@@ -83,21 +77,19 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				return this.Type == TemplateRegionType.ScriptBlock
 					|| this.Type == TemplateRegionType.Expression
-					|| this.Type == TemplateRegionType.ScriptLine
-					|| this.Type == TemplateRegionType.Directive;
+					|| this.Type == TemplateRegionType.ScriptLine;
 			}
 		}
 
 		/// <summary>
-		/// <para>是否为以行为单位的脚本区域（脚本行、指令）</para>
+		/// <para>是否为以行为单位的脚本区域（脚本行）</para>
 		/// <para>这类区域没有结束符，光标位于行尾时仍属于该区域</para>
 		/// </summary>
 		public bool IsLine
 		{
 			get
 			{
-				return this.Type == TemplateRegionType.ScriptLine
-					|| this.Type == TemplateRegionType.Directive;
+				return this.Type == TemplateRegionType.ScriptLine;
 			}
 		}
 	}

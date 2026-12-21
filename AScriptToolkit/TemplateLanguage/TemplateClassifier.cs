@@ -108,15 +108,9 @@ namespace AScriptToolkit.TemplateLanguage
 						AddRegionScriptSpans(result, document, region, visibleLocals);
 						break;
 
-					case TemplateRegionType.Directive:
-						int directiveLength = GetDirectiveLength(document, region);
-						Add(result, region.Start, 1 + directiveLength, TemplateClassificationKind.Keyword);
-						// 指令名已经着色，脚本内容从指令名之后开始
-						AddScriptSpans(result, document, region, visibleLocals, region.ContentStart + directiveLength, true);
-						break;
-
 					case TemplateRegionType.ScriptLine:
 						Add(result, region.Start, 1, TemplateClassificationKind.Keyword);
+						// using、parameter、context 是脚本关键字，由词法分析按关键字着色
 						AddRegionScriptSpans(result, document, region, visibleLocals);
 						break;
 				}
@@ -135,19 +129,8 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 指令的长度（指令名）
-		/// </summary>
-		private static int GetDirectiveLength(TemplateDocument document, TemplateRegion region)
-		{
-			string content = document.GetScriptText(region);
-			int i = 0;
-			while (i < content.Length && !char.IsWhiteSpace(content[i]) && content[i] != ';') i++;
-			return i;
-		}
-
-		/// <summary>
 		/// <para>脚本区域中脚本内容的着色</para>
-		/// <para>脚本关键字（例如 @@lang 中的 @lang）与指令名一样着色（蓝色）</para>
+		/// <para>脚本关键字（例如 @@lang 中的 @lang）与语句关键字一样着色（蓝色）</para>
 		/// <para>脚本块中间的关键字同样着色</para>
 		/// </summary>
 		/// <param name="result">着色结果</param>
@@ -165,11 +148,11 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			foreach (var keyword in keywords)
 			{
-				// 关键字与指令名一样，按关键字着色
+				// 关键字与语句关键字一样，按关键字着色
 				Add(result, keyword.Start, keyword.Length, TemplateClassificationKind.Keyword);
 			}
 			// 关键字已经着色，脚本内容中与关键字重叠的记号不再着色
-			AddScriptSpans(result, document, region, visibleLocals, int.MinValue, false, keywords);
+			AddScriptSpans(result, document, region, visibleLocals, int.MinValue, keywords);
 		}
 
 		/// <summary>
@@ -179,23 +162,18 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
 		/// <param name="visibleLocals">当前可见的局部变量（包含前面脚本块中声明的变量）</param>
-		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的指令名）</param>
-		/// <param name="isDirective">脚本内容是否是指令（指令中声明的类型也要按类型着色）</param>
+		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的关键字）</param>
 		/// <param name="keywords">脚本中已经着色过的关键字（与关键字重叠的记号不再着色）</param>
 		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, HashSet<string> visibleLocals, int skipUntil = int.MinValue, bool isDirective = false,
+			TemplateRegion region, HashSet<string> visibleLocals, int skipUntil = int.MinValue,
 			IList<ScriptKeywordOccurrence> keywords = null)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
-			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart, isDirective);
-			// 指令中声明的是参数与字段，不属于局部变量
-			if (!isDirective)
-			{
-				// 当前区域中声明的局部变量同样加入可见集合
-				CollectLocalVariables(script, visibleLocals);
-			}
+			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart);
+			// 当前区域中声明的局部变量同样加入可见集合
+			CollectLocalVariables(script, visibleLocals);
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
@@ -267,9 +245,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>收集脚本中作为类型使用的标识符的起始位置</para>
 		/// <para>包括自定义方法的返回类型、方法参数的类型、catch 的异常类型，</para>
-		/// <para>以及 new 之后的对象类型、泛型类型及其类型参数、指令中声明的类型</para>
+		/// <para>以及 new 之后的对象类型、泛型类型及其类型参数、语句中声明的类型</para>
 		/// </summary>
-		private static HashSet<int> CollectTypePositions(string script, int contentStart, bool isDirective)
+		private static HashSet<int> CollectTypePositions(string script, int contentStart)
 		{
 			var result = new HashSet<int>();
 			foreach (Match match in _methodRegex.Matches(script))
@@ -304,8 +282,8 @@ namespace AScriptToolkit.TemplateLanguage
 				result.Add(contentStart + match.Groups["type"].Index);
 			}
 
-			// new 之后的对象类型、泛型类型及其类型参数、指令中声明的类型
-			foreach (int position in ScriptTypePositionScanner.Collect(script, contentStart, isDirective))
+			// new 之后的对象类型、泛型类型及其类型参数、语句中声明的类型
+			foreach (int position in ScriptTypePositionScanner.Collect(script, contentStart))
 			{
 				result.Add(position);
 			}

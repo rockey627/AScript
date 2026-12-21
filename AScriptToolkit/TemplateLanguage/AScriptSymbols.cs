@@ -49,10 +49,10 @@ namespace AScriptToolkit.TemplateLanguage
 			Symbol("base", null, TemplateCompletionKind.Keyword),
 			Symbol("void", null, TemplateCompletionKind.Keyword),
 			Symbol("object", null, TemplateCompletionKind.Keyword),
-			// 模板指令
+			// 脚本语句（using、parameter、context 是脚本关键字）
 			Symbol("using", "引入命名空间：using System;", TemplateCompletionKind.Keyword),
 			Symbol("parameter", "声明模板参数：parameter name string;", TemplateCompletionKind.Keyword),
-			Symbol("context", "声明模板上下文对象：context name Type [defaultValue];", TemplateCompletionKind.Keyword),
+			Symbol("context", "声明模板上下文对象：context age int = 18;", TemplateCompletionKind.Keyword),
 		};
 
 		private static readonly List<TemplateSymbol> _types = new List<TemplateSymbol>

@@ -31,7 +31,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>指定区域是否提供智能提示</para>
-		/// <para>脚本块（@{...}、@(...)）、脚本行（@...）、其中的指令以及表达式（${...}）提供智能提示，</para>
+		/// <para>脚本块（@{...}、@(...)）、脚本行（@...）以及表达式（${...}）提供智能提示，</para>
 		/// <para>模板的普通文本中不提供智能提示</para>
 		/// </summary>
 		/// <param name="region">模板区域</param>
@@ -41,7 +41,6 @@ namespace AScriptToolkit.TemplateLanguage
 			if (region == null) return false;
 			return region.Type == TemplateRegionType.ScriptBlock
 				|| region.Type == TemplateRegionType.ScriptLine
-				|| region.Type == TemplateRegionType.Directive
 				|| region.Type == TemplateRegionType.Expression;
 		}
 
@@ -105,10 +104,11 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 
-			if (region.Type == TemplateRegionType.Directive
-				|| (region.Type == TemplateRegionType.ScriptLine && IsDirectiveNamePrefix(document, region, wordStart, prefix)))
+			// 语句（using、parameter、context）的补全
+			// 语句可以出现在脚本行、脚本块、表达式中
+			if (TryGetStatementContext(document, region, effectiveCaret, out int statementStart))
 			{
-				return CompleteDirective(document, region, wordStart, prefix, chain, visibleNamespaces);
+				return CompleteStatement(document, region, statementStart, wordStart, prefix, chain, visibleNamespaces);
 			}
 
 			// 对象初始化器中的属性名（new Order { 属性 = 值 }）
@@ -175,8 +175,8 @@ namespace AScriptToolkit.TemplateLanguage
 
 			var region = document.FindRegion(caret);
 			if (!CanComplete(region)) return false;
-			// 指令（@parameter、@context 等）中需要补全类型，不做抑制
-			if (region.Type == TemplateRegionType.Directive) return false;
+			// 语句（parameter、context 等）中需要补全类型，不做抑制
+			if (TryGetStatementContext(document, region, caret, out int statementStart)) return false;
 			if (TemplateScript.IsInComment(document, region, caret)) return false;
 
 			string text = document.Text;
@@ -660,9 +660,7 @@ namespace AScriptToolkit.TemplateLanguage
 			return items;
 		}
 
-		#region 指令补全
-
-		private static readonly string[] _directiveNames = new[] { "using", "parameter", "context" };
+		#region 脚本关键字与语句补全
 
 		/// <summary>
 		/// <para>脚本语言（@lang 之后可以填写的值）</para>
@@ -757,24 +755,57 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 脚本行的内容是否是某个指令名的前缀（例如 @par）
+		/// <para>光标所在的脚本行是否是语句（using、parameter、context）</para>
+		/// <para>语句关键字必须是该行的第一个单词；正在输入关键字的一部分时同样按语句处理</para>
+		/// <para>语句可以出现在脚本行、脚本块、表达式中，只要是脚本就可以写这些语句</para>
 		/// </summary>
-		private static bool IsDirectiveNamePrefix(TemplateDocument document, TemplateRegion region, int wordStart, string prefix)
+		/// <param name="document">模板文档</param>
+		/// <param name="region">光标所在的脚本区域</param>
+		/// <param name="caret">光标位置</param>
+		/// <param name="statementStart">语句关键字（或正在输入的关键字）的位置</param>
+		private static bool TryGetStatementContext(TemplateDocument document, TemplateRegion region, int caret,
+			out int statementStart)
 		{
-			if (prefix.Length == 0) return false;
+			statementStart = -1;
+			if (document == null || region == null) return false;
+			if (region.Type != TemplateRegionType.ScriptLine
+				&& region.Type != TemplateRegionType.ScriptBlock
+				&& region.Type != TemplateRegionType.Expression) return false;
+
 			string content = document.GetScriptText(region);
-			int offset = wordStart - region.ContentStart;
-			string before = offset > 0 ? content.Substring(0, offset) : string.Empty;
-			// 必须是脚本行的第一个单词
-			if (before.Trim().Length > 0) return false;
-			foreach (string name in _directiveNames)
+			if (string.IsNullOrEmpty(content)) return false;
+
+			int offset = caret - region.ContentStart;
+			if (offset < 0) offset = 0;
+			if (offset > content.Length) offset = content.Length;
+
+			// 光标所在行的行首
+			int lineStart = offset;
+			while (lineStart > 0 && content[lineStart - 1] != '\n' && content[lineStart - 1] != '\r') lineStart--;
+
+			// 行首到光标之间的内容
+			string before = content.Substring(lineStart, offset - lineStart);
+			int i = 0;
+			while (i < before.Length && char.IsWhiteSpace(before[i])) i++;
+			string lineText = before.Substring(i);
+
+			// 该行的第一个单词
+			int wordEnd = 0;
+			while (wordEnd < lineText.Length && IsIdentifierChar(lineText[wordEnd])) wordEnd++;
+			if (wordEnd == 0) return false;
+			string word = lineText.Substring(0, wordEnd);
+
+			statementStart = region.ContentStart + lineStart + i;
+
+			// 已经完整写出语句关键字
+			if (TemplateStatement.IsKeyword(word))
 			{
-				if (name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-				{
-					return true;
-				}
+				// 关键字之后已经出现分号，说明语句已经结束
+				if (lineText.IndexOf(';', wordEnd) >= 0) return false;
+				return true;
 			}
-			return false;
+			// 正在输入语句关键字的前缀（例如 us、para）
+			return TemplateStatement.IsKeywordPrefix(word);
 		}
 
 		/// <summary>
@@ -809,12 +840,18 @@ namespace AScriptToolkit.TemplateLanguage
 			return trimmed.Substring(0, end);
 		}
 
-		private static TemplateCompletionResult CompleteDirective(TemplateDocument document, TemplateRegion region,
-			int wordStart, string prefix, string chain, List<string> visibleNamespaces)
+		/// <summary>
+		/// <para>语句的补全（using、parameter、context）</para>
+		/// <para>using 之后补全命名空间；parameter、context 之后补全类型名</para>
+		/// </summary>
+		private static TemplateCompletionResult CompleteStatement(TemplateDocument document, TemplateRegion region,
+			int statementStart, int wordStart, string prefix, string chain, List<string> visibleNamespaces)
 		{
 			string content = document.GetScriptText(region);
 			int offset = wordStart - region.ContentStart;
-			string before = offset > 0 ? content.Substring(0, offset) : string.Empty;
+			int start = statementStart - region.ContentStart;
+			// 语句关键字到光标处单词之间的内容
+			string before = offset > start ? content.Substring(start, offset - start) : string.Empty;
 			string trimmed = before.TrimStart();
 
 			// 当前处在第几个单词（空白分隔）
@@ -822,17 +859,17 @@ namespace AScriptToolkit.TemplateLanguage
 
 			var items = new List<TemplateCompletionEntry>();
 
-			// 指令名本身
+			// 语句关键字本身
 			if (wordIndex == 0)
 			{
-				items.Add(new TemplateCompletionEntry("using", "using", "@using 引入命名空间", TemplateCompletionKind.Keyword));
-				items.Add(new TemplateCompletionEntry("parameter", "parameter", "@parameter 声明模板参数", TemplateCompletionKind.Keyword));
-				items.Add(new TemplateCompletionEntry("context", "context", "@context 声明模板上下文对象", TemplateCompletionKind.Keyword));
+				items.Add(new TemplateCompletionEntry("using", "using", "using 引入命名空间", TemplateCompletionKind.Keyword));
+				items.Add(new TemplateCompletionEntry("parameter", "parameter", "parameter 声明模板参数", TemplateCompletionKind.Keyword));
+				items.Add(new TemplateCompletionEntry("context", "context", "context 声明模板上下文对象", TemplateCompletionKind.Keyword));
 				return new TemplateCompletionResult(wordStart, prefix.Length, items, HasMatch(items, prefix));
 			}
 
-			string directive = GetFirstToken(trimmed);
-			if (string.Equals(directive, "using", StringComparison.OrdinalIgnoreCase))
+			string statement = GetFirstToken(trimmed);
+			if (string.Equals(statement, "using", StringComparison.OrdinalIgnoreCase))
 			{
 				// using 之后是命名空间
 				if (!string.IsNullOrEmpty(chain))
@@ -846,8 +883,8 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				return new TemplateCompletionResult(wordStart, prefix.Length, items, HasMatch(items, prefix));
 			}
-			if (string.Equals(directive, "parameter", StringComparison.OrdinalIgnoreCase)
-				|| string.Equals(directive, "context", StringComparison.OrdinalIgnoreCase))
+			if (string.Equals(statement, "parameter", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(statement, "context", StringComparison.OrdinalIgnoreCase))
 			{
 				// parameter / context 之后是参数名（字段名），再之后是类型名
 				if (wordIndex < 2) return TemplateCompletionResult.Empty;
@@ -1203,7 +1240,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		private static List<ScriptVariable> GetVariables(TemplateDocument document, TemplateRegion region, int caret)
 		{
-			if (region == null) return ScriptVariableScanner.ScanDirectives(document);
+			if (region == null) return ScriptVariableScanner.ScanStatements(document);
 
 			// 当前区域只扫描光标之前的声明，之前的脚本块中声明的变量同样可见
 			int caretInRegion = caret - region.ContentStart;

@@ -69,13 +69,6 @@ namespace AScriptToolkit.TemplateLanguage
 						return new TemplateHoverInfo(description, blockStart, blockLength);
 					}
 					break;
-
-				case TemplateRegionType.Directive:
-					if (IsOnDirectiveName(document, region, position, out int directiveStart, out int directiveLength))
-					{
-						return new TemplateHoverInfo(GetDirectiveDescription(document, region), directiveStart, directiveLength);
-					}
-					break;
 			}
 
 			// 脚本内容：变量、内置对象、类型、关键字（模板的普通文本中不提供）
@@ -156,41 +149,6 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			return false;
-		}
-
-		/// <summary>
-		/// 判断位置是否在指令名上（例如 @using 中的 using）
-		/// </summary>
-		private static bool IsOnDirectiveName(TemplateDocument document, TemplateRegion region, int position,
-			out int start, out int length)
-		{
-			string content = document.GetScriptText(region);
-			int nameLength = 0;
-			while (nameLength < content.Length && !char.IsWhiteSpace(content[nameLength]) && content[nameLength] != ';')
-			{
-				nameLength++;
-			}
-			start = region.Start + 1;
-			length = nameLength;
-			return position >= start && position < start + length;
-		}
-
-		private static string GetDirectiveDescription(TemplateDocument document, TemplateRegion region)
-		{
-			string content = document.GetScriptText(region);
-			if (content.StartsWith("using", StringComparison.Ordinal))
-			{
-				return "using 引入命名空间，例如：using System.Text;";
-			}
-			if (content.StartsWith("parameter", StringComparison.Ordinal))
-			{
-				return "parameter 声明模板参数，例如：parameter name string;";
-			}
-			if (content.StartsWith("context", StringComparison.Ordinal))
-			{
-				return "context 声明上下文变量，例如：context name string = \"Tom\";";
-			}
-			return null;
 		}
 
 		/// <summary>

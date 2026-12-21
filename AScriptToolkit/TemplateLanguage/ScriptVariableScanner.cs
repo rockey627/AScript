@@ -28,18 +28,18 @@ namespace AScriptToolkit.TemplateLanguage
 		public string TypeName { get; private set; }
 		/// <summary>说明</summary>
 		public string Description { get; private set; }
-		/// <summary>是否由指令声明</summary>
-		public bool IsDirective { get; private set; }
+		/// <summary>是否由语句声明（parameter、context）</summary>
+		public bool IsStatement { get; private set; }
 		/// <summary>变量类别</summary>
 		public ScriptVariableCategory Category { get; private set; }
 
-		public ScriptVariable(string name, string typeName, string description, bool isDirective,
+		public ScriptVariable(string name, string typeName, string description, bool isStatement,
 			ScriptVariableCategory category = ScriptVariableCategory.Local)
 		{
 			this.Name = name;
 			this.TypeName = typeName;
 			this.Description = description;
-			this.IsDirective = isDirective;
+			this.IsStatement = isStatement;
 			this.Category = category;
 		}
 
@@ -74,14 +74,10 @@ namespace AScriptToolkit.TemplateLanguage
 
 	/// <summary>
 	/// <para>扫描脚本块中的变量声明</para>
-	/// <para>支持 @parameter / @context 指令声明的变量，以及 var、类型声明、foreach、for 中声明的局部变量</para>
+	/// <para>支持 parameter / context 语句声明的变量，以及 var、类型声明、foreach、for 中声明的局部变量</para>
 	/// </summary>
 	public static class ScriptVariableScanner
 	{
-		private static readonly Regex _directiveRegex = new Regex(
-			@"^\s*(parameter|context)\s+([A-Za-z_]\w*)\s*([A-Za-z_][\w\.]*(?:\s*<[^>]*>)?(?:\s*\[\s*\])?)?(?:\s+[^;\r\n]*)?\s*;",
-			RegexOptions.Multiline | RegexOptions.Compiled);
-
 		private static readonly Regex _foreachRegex = new Regex(
 			@"foreach\s*\(\s*(?:var\s+)?([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s+in\s+([^)]*)\)",
 			RegexOptions.Compiled);
@@ -118,25 +114,34 @@ namespace AScriptToolkit.TemplateLanguage
 			RegexOptions.Compiled);
 
 		/// <summary>
-		/// 扫描整个文档中指令声明的变量
+		/// <para>扫描整个文档中语句声明的变量</para>
+		/// <para>parameter、context 是脚本语句，它们声明的变量在整个文档中都可见；</para>
+		/// <para>语句可以出现在脚本行、脚本块、表达式中</para>
 		/// </summary>
-		public static List<ScriptVariable> ScanDirectives(TemplateDocument document)
+		public static List<ScriptVariable> ScanStatements(TemplateDocument document)
 		{
 			var result = new List<ScriptVariable>();
 			if (document == null) return result;
 			foreach (var region in document.Regions)
 			{
-				if (region.Type != TemplateRegionType.Directive) continue;
-				string text = document.GetScriptText(region);
-				foreach (Match match in _directiveRegex.Matches(text))
+				if (region.Type != TemplateRegionType.ScriptLine
+					&& region.Type != TemplateRegionType.ScriptBlock
+					&& region.Type != TemplateRegionType.Expression)
 				{
-					string kind = match.Groups[1].Value;
-					string name = match.Groups[2].Value;
-					string typeName = match.Groups[3].Success ? match.Groups[3].Value : null;
-					string desc = kind == "parameter"
-						? "模板参数（由 @parameter 声明）"
-						: "模板上下文对象（由 @context 声明）";
-					ScriptVariableCategory category = kind == "parameter"
+					continue;
+				}
+				string text = document.GetScriptText(region);
+				var declarations = new List<Tuple<string, string, TemplateStatementKind>>();
+				TemplateStatement.GetDeclarations(text, declarations);
+				foreach (var declaration in declarations)
+				{
+					string name = declaration.Item1;
+					string typeName = declaration.Item2;
+					TemplateStatementKind kind = declaration.Item3;
+					string desc = kind == TemplateStatementKind.Parameter
+						? "模板参数（由 parameter 语句声明）"
+						: "模板上下文对象（由 context 语句声明）";
+					ScriptVariableCategory category = kind == TemplateStatementKind.Parameter
 						? ScriptVariableCategory.Parameter
 						: ScriptVariableCategory.Field;
 					result.Add(new ScriptVariable(name, typeName, desc, true, category));
@@ -147,7 +152,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>扫描文档中可见的变量</para>
-		/// <para>包括：指令声明的变量、当前脚本区域中光标之前声明的局部变量，</para>
+		/// <para>包括：语句（parameter、context）声明的变量、当前脚本区域中光标之前声明的局部变量，</para>
 		/// <para>以及当前区域之前的脚本块、脚本行中声明的变量（后续脚本块中依然可见）</para>
 		/// </summary>
 		/// <param name="document">模板文档</param>
@@ -155,7 +160,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="caretInCurrentRegion">光标在当前区域脚本内容中的偏移</param>
 		public static List<ScriptVariable> ScanDocument(TemplateDocument document, TemplateRegion currentRegion, int caretInCurrentRegion)
 		{
-			var result = ScanDirectives(document);
+			var result = ScanStatements(document);
 			if (document == null || currentRegion == null) return result;
 
 			foreach (var region in document.Regions)
@@ -290,7 +295,7 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.Equals(variable.Name, name, StringComparison.Ordinal)) continue;
 				if (variable.TypeName != null) return;
 				variables[i] = new ScriptVariable(variable.Name, typeName, variable.Description,
-					variable.IsDirective, variable.Category);
+					variable.IsStatement, variable.Category);
 				return;
 			}
 		}
@@ -341,6 +346,8 @@ namespace AScriptToolkit.TemplateLanguage
 			string head = scriptText.Substring(0, limit);
 			// 注释与字符串中的内容不参与匹配（注释中的声明不算声明）
 			string masked = ScriptLexer.MaskStringsAndComments(head);
+			// 语句（using、parameter、context）声明的变量不是局部变量
+			masked = TemplateStatement.MaskStatements(masked);
 
 			// foreach (var item in list)
 			foreach (Match match in _foreachRegex.Matches(masked))
@@ -498,7 +505,7 @@ namespace AScriptToolkit.TemplateLanguage
 				if (variable.TypeName != null) continue;
 				string type;
 				if (!inferred.TryGetValue(variable.Name, out type)) continue;
-				variables[i] = new ScriptVariable(variable.Name, type, variable.Description, variable.IsDirective, variable.Category);
+				variables[i] = new ScriptVariable(variable.Name, type, variable.Description, variable.IsStatement, variable.Category);
 			}
 			return variables;
 		}

@@ -82,7 +82,7 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var region in this._regions)
 			{
 				if (region.Contains(offset)) return region;
-				// 脚本行、指令没有结束符，光标位于行尾时仍属于该区域
+				// 脚本行没有结束符，光标位于行尾时仍属于该区域
 				if (region.IsLine && offset == region.End) return region;
 				if (region.Start > offset) break;
 			}
@@ -175,10 +175,8 @@ namespace AScriptToolkit.TemplateLanguage
 					while (lineEnd < text.Length && text[lineEnd] != '\r' && text[lineEnd] != '\n') lineEnd++;
 					int contentStart2 = i + 1;
 					int contentLength = lineEnd - contentStart2;
-					var directive = GetDirective(text, contentStart2, contentLength);
-					regions.Add(new TemplateRegion(
-						directive == TemplateDirectiveType.None ? TemplateRegionType.ScriptLine : TemplateRegionType.Directive,
-						i, lineEnd - i, contentStart2, contentLength, '\0', directive));
+					regions.Add(new TemplateRegion(TemplateRegionType.ScriptLine,
+						i, lineEnd - i, contentStart2, contentLength));
 					i = lineEnd;
 					textStart = i;
 					continue;
@@ -277,33 +275,6 @@ namespace AScriptToolkit.TemplateLanguage
 				if (text[i] == '*' && text[i + 1] == '@') return i;
 			}
 			return -1;
-		}
-
-		/// <summary>
-		/// 判断脚本行的内容是否为模板指令
-		/// </summary>
-		private static TemplateDirectiveType GetDirective(string text, int start, int length)
-		{
-			int i = start;
-			int end = start + length;
-			while (i < end && char.IsWhiteSpace(text[i])) i++;
-			if (i >= end) return TemplateDirectiveType.None;
-			if (Match(text, i, end, "using")) return TemplateDirectiveType.Using;
-			if (Match(text, i, end, "parameter")) return TemplateDirectiveType.Parameter;
-			if (Match(text, i, end, "context")) return TemplateDirectiveType.Context;
-			return TemplateDirectiveType.None;
-		}
-
-		private static bool Match(string text, int start, int end, string word)
-		{
-			if (start + word.Length > end) return false;
-			for (int i = 0; i < word.Length; i++)
-			{
-				if (text[start + i] != word[i]) return false;
-			}
-			int next = start + word.Length;
-			if (next < end && !char.IsWhiteSpace(text[next])) return false;
-			return true;
 		}
 
 		#endregion

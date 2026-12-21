@@ -85,6 +85,7 @@
     <Compile Include="TemplateLanguage\TemplateRegion.cs" />
     <Compile Include="TemplateLanguage\TemplateScript.cs" />
     <Compile Include="TemplateLanguage\TemplateScriptKeyword.cs" />
+    <Compile Include="TemplateLanguage\TemplateStatement.cs" />
     <Compile Include="TemplateLanguage\TemplateRegionType.cs" />
     <Compile Include="TemplateLanguage\TemplateUsingResolver.cs" />
   </ItemGroup>
