@@ -240,28 +240,108 @@ namespace AScriptToolkit.TemplateLanguage
 					return "(关键字) " + symbol.Description;
 				}
 			}
-			foreach (var symbol in AScriptSymbols.Types)
+			// 类型与命名空间：拼上前面书写的命名空间
+			return GetTypeOrNamespaceDescription(document, region, wordStart, word);
+		}
+
+		/// <summary>
+		/// <para>获取类型或命名空间的说明</para>
+		/// <para>前面写有命名空间时（例如 System.Text.StringBuilder 中的 StringBuilder），</para>
+		/// <para>只在该命名空间中查找类型，不是类型就是它的子命名空间；</para>
+		/// <para>前面没有命名空间时，只在已 using 的命名空间、当前命名空间及其上级命名空间中查找类型</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="wordStart">单词的起始位置（文档偏移）</param>
+		/// <param name="word">单词</param>
+		private static string GetTypeOrNamespaceDescription(TemplateDocument document, TemplateRegion region,
+			int wordStart, string word)
+		{
+			// 前面书写的命名空间
+			string qualifier = GetQualifierChain(document.Text, wordStart, region.ContentStart);
+			// 脚本中书写的类型表达式（限定符 + 类型名 + 泛型参数）
+			string expression = GetTypeExpression(document.Text, wordStart, region.ContentStart);
+
+			// 前面写有命名空间：只在该命名空间中查找
+			if (!string.IsNullOrEmpty(qualifier) && TemplateProjectInfo.IsNamespacePrefix(qualifier))
 			{
-				if (string.Equals(symbol.Name, word, StringComparison.Ordinal))
-				{
-					string description = GetTypeDescription(document, region, wordStart, word);
-					return description == null ? null : "(类型) " + description;
-				}
+				string description = GetTypeInNamespaceDescription(qualifier, word, expression);
+				if (description != null) return "(类型) " + description;
+				// 该命名空间中没有这个类型 → 是它的子命名空间
+				string fullName = qualifier + "." + word;
+				if (TemplateProjectInfo.IsNamespacePrefix(fullName)) return "(命名空间) " + fullName;
+				return null;
 			}
 
-			// 其他类型（当前项目中的类型、程序集中的类型等）
-			string typeDescription = GetTypeDescription(document, region, wordStart, word);
-			if (!string.IsNullOrEmpty(typeDescription))
+			// 内置符号表中的说明（DateTime、Task 等）
+			foreach (var symbol in AScriptSymbols.Types)
 			{
-				return "(类型) " + typeDescription;
+				if (!string.Equals(symbol.Name, word, StringComparison.Ordinal)) continue;
+				if (!string.IsNullOrEmpty(symbol.Description)) return "(类型) " + symbol.Description;
+			}
+
+			// 基本类型（int、string 等）是关键字，任何时候都能用
+			if (AScriptSymbols.IsPredefinedType(word))
+			{
+				Type predefined = ScriptTypeResolver.Resolve(word);
+				if (predefined != null) return "(类型) " + GetClrTypeDescription(predefined, word);
+			}
+
+			// 没有命名空间限定：只在可见的命名空间中查找类型
+			// （已 using 的命名空间 + 当前命名空间及其上级命名空间）
+			foreach (string ns in TemplateUsingResolver.GetVisibleNamespaces(document))
+			{
+				string description = GetTypeInNamespaceDescription(ns, word, expression);
+				if (description != null) return "(类型) " + description;
 			}
 
 			// 命名空间
-			if (TemplateProjectInfo.IsNamespacePrefix(word))
+			if (TemplateProjectInfo.IsNamespacePrefix(word)) return "(命名空间) " + word;
+			return null;
+		}
+
+		/// <summary>
+		/// <para>在指定的命名空间中查找类型并给出说明</para>
+		/// <para>先找程序集中的类型，再找项目源文件中的类型</para>
+		/// </summary>
+		/// <param name="ns">命名空间</param>
+		/// <param name="name">类型名</param>
+		/// <param name="written">脚本中书写的类型表达式（用于显示泛型参数）</param>
+		private static string GetTypeInNamespaceDescription(string ns, string name, string written)
+		{
+			if (string.IsNullOrEmpty(ns) || string.IsNullOrEmpty(name)) return null;
+
+			// 程序集中的类型
+			Type type = TemplateProjectInfo.ResolveType(ns + "." + name);
+			if (type != null)
 			{
-				return "(命名空间) " + word;
+				return GetClrTypeDescription(type, written);
+			}
+
+			// 项目源文件中的类型
+			foreach (string typeName in TemplateProjectInfo.GetSourceTypeNames(ns))
+			{
+				if (!string.Equals(typeName, name, StringComparison.Ordinal)) continue;
+				string fullName = ns + "." + typeName;
+				string summary = TemplateProjectInfo.GetSourceTypeSummary(typeName);
+				if (!string.IsNullOrEmpty(summary)) return fullName + "\n" + summary.Trim();
+				return fullName;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取 CLR 类型的说明（类型名 + 文档注释）</para>
+		/// </summary>
+		/// <param name="type">类型</param>
+		/// <param name="written">脚本中书写的类型表达式</param>
+		private static string GetClrTypeDescription(Type type, string written)
+		{
+			string display = ScriptTypeResolver.GetTypeDisplayName(type, written);
+			string summary = TemplateProjectInfo.GetTypeSummary(type);
+			// 注释文本两边的空白要去掉
+			if (!string.IsNullOrEmpty(summary)) return display + "\n" + summary.Trim();
+			return display;
 		}
 
 		/// <summary>
@@ -355,50 +435,6 @@ namespace AScriptToolkit.TemplateLanguage
 				if (position >= begin && position < begin + word.Length) return true;
 			}
 			return false;
-		}
-
-		/// <summary>
-		/// <para>获取类型的说明</para>
-		/// <para>优先使用内置符号表中的说明（例如 DateTime → System.DateTime），</para>
-		/// <para>没有说明时把类型解析成 CLR 类型，给出完整的类型名称（例如 List&lt;Order&gt;）</para>
-		/// </summary>
-		private static string GetTypeDescription(TemplateDocument document, TemplateRegion region, int wordStart, string word)
-		{
-			// 内置符号表中的说明
-			foreach (var symbol in AScriptSymbols.Types)
-			{
-				if (!string.Equals(symbol.Name, word, StringComparison.Ordinal)) continue;
-				if (!string.IsNullOrEmpty(symbol.Description)) return symbol.Description;
-			}
-
-			// 脚本中书写的类型表达式，例如 List<Order>、System.Text.StringBuilder
-			string expression = GetTypeExpression(document.Text, wordStart, region.ContentStart);
-			Type type = ScriptTypeResolver.Resolve(expression);
-			if (type == null && !string.Equals(expression, word, StringComparison.Ordinal))
-			{
-				// 带限定符或泛型参数时解析不出来，退回到只有类型名的写法
-				expression = word;
-				type = ScriptTypeResolver.Resolve(expression);
-			}
-			if (type != null)
-			{
-				string display = ScriptTypeResolver.GetTypeDisplayName(type, expression);
-				string summary = TemplateProjectInfo.GetTypeSummary(type);
-				// 注释文本两边的空白要去掉
-				if (!string.IsNullOrEmpty(summary)) return display + "\n" + summary.Trim();
-				return display;
-			}
-
-			// 当前项目中的类型（源文件中扫描到的）
-			string fullName = TemplateProjectInfo.GetTypeFullName(word);
-			if (!string.IsNullOrEmpty(fullName))
-			{
-				string summary = TemplateProjectInfo.GetSourceTypeSummary(word);
-				// 注释文本两边的空白要去掉
-				if (!string.IsNullOrEmpty(summary)) return fullName + "\n" + summary.Trim();
-				return fullName;
-			}
-			return null;
 		}
 
 		/// <summary>

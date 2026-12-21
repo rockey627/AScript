@@ -469,7 +469,28 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 是否是命名空间（或命名空间的前缀）
+		/// <para>获取项目源文件中某个命名空间的类型名</para>
+		/// <para>程序集还在后台扫描时，用它也能找到项目自身的类型</para>
+		/// </summary>
+		/// <param name="ns">命名空间</param>
+		public static IReadOnlyList<string> GetSourceTypeNames(string ns)
+		{
+			if (string.IsNullOrEmpty(ns)) return new string[0];
+			EnsureSourceScanned();
+			lock (_sync)
+			{
+				ScopeData scope = ActiveScope;
+				if (scope == null) return new string[0];
+				List<string> list;
+				if (scope.SourceTypesByNamespace.TryGetValue(ns, out list)) return list;
+				return new string[0];
+			}
+		}
+
+		/// <summary>
+		/// <para>是否是命名空间（或命名空间的前缀）</para>
+		/// <para>除了合并后的结果，还检查核心程序集与项目源文件中的命名空间，</para>
+		/// <para>这样在后台扫描完成之前也能判断出来</para>
 		/// </summary>
 		/// <param name="prefix">名称</param>
 		public static bool IsNamespacePrefix(string prefix)
@@ -482,6 +503,18 @@ namespace AScriptToolkit.TemplateLanguage
 				if (scope == null) return false;
 				string start = prefix + ".";
 				foreach (string ns in scope.Namespaces)
+				{
+					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
+					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
+				}
+				// 项目源文件中的命名空间
+				foreach (string ns in scope.SourceNamespaces)
+				{
+					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
+					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
+				}
+				// 核心程序集中的命名空间
+				foreach (string ns in _coreNamespaces)
 				{
 					if (string.Equals(ns, prefix, StringComparison.Ordinal)) return true;
 					if (ns.StartsWith(start, StringComparison.Ordinal)) return true;
