@@ -4,6 +4,7 @@ A3文本模板
 可使用@lang js切换其他脚本语言（支持csharp/js/lua/go四种语言，默认为csharp）
 *@
 @@lang csharp
+@using System;
 @parameter extension = ".html";
 @context title string = "custom title";
 @context message string = "Hello world!";

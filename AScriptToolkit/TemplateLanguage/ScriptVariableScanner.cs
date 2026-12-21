@@ -391,7 +391,9 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			// 赋值语句：没有声明过的名称是模板的字段，不算局部变量定义
-			foreach (Match match in _assignmentRegex.Matches(masked))
+			// 初始化器中的「属性名 = 值」是这个对象的属性，不是模板的字段
+			string withoutInitializers = TemplateObjectInitializer.MaskInitializers(masked);
+			foreach (Match match in _assignmentRegex.Matches(withoutInitializers))
 			{
 				string name = match.Groups[1].Value;
 				// using、parameter、context 也可能是变量名，因此不排除这三个关键字

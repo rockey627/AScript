@@ -190,6 +190,103 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>把对象初始化器中的内容屏蔽掉（替换成空格，长度不变）</para>
+		/// <para>初始化器中的「属性名 = 值」是这个对象的属性，不是模板的字段，</para>
+		/// <para>因此不应该出现在全局的补全列表中</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释最好已经屏蔽过）</param>
+		/// <returns>屏蔽后的文本</returns>
+		public static string MaskInitializers(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return text;
+
+			char[] chars = text.ToCharArray();
+			int i = 0;
+			while (i < text.Length)
+			{
+				char c = text[i];
+				if (c == '"' || c == '\'')
+				{
+					i = SkipString(text, i, text.Length);
+					continue;
+				}
+				if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+				{
+					while (i < text.Length && text[i] != '\r' && text[i] != '\n') i++;
+					continue;
+				}
+				if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+				{
+					i += 2;
+					while (i + 1 < text.Length && !(text[i] == '*' && text[i + 1] == '/')) i++;
+					i = Math.Min(text.Length, i + 2);
+					continue;
+				}
+				if (!IsIdentifierStart(c))
+				{
+					i++;
+					continue;
+				}
+
+				int wordStart = i;
+				while (i < text.Length && IsIdentifierChar(text[i])) i++;
+				string word = text.Substring(wordStart, i - wordStart);
+				if (!string.Equals(word, "new", StringComparison.Ordinal)) continue;
+
+				// new 之后是 {（匿名对象）还是类型（指定类型）
+				int j = SkipWhitespace(text, i, text.Length);
+				if (j < text.Length && text[j] == '{')
+				{
+					i = MaskBraces(chars, text, j);
+					continue;
+				}
+				string typeName = ParseTypeExpression(text, j, text.Length, out int typeEnd);
+				if (string.IsNullOrEmpty(typeName)) continue;
+
+				int k = SkipWhitespace(text, typeEnd, text.Length);
+				if (k < text.Length && text[k] == '(') k = SkipParenthesis(text, k, text.Length);
+				k = SkipWhitespace(text, k, text.Length);
+				if (k < text.Length && text[k] == '{') i = MaskBraces(chars, text, k);
+			}
+			return new string(chars);
+		}
+
+		/// <summary>
+		/// <para>屏蔽一对大括号中的内容</para>
+		/// <para>返回右大括号之后的位置</para>
+		/// </summary>
+		private static int MaskBraces(char[] chars, string text, int openIndex)
+		{
+			int depth = 0;
+			int i = openIndex;
+			while (i < text.Length)
+			{
+				char c = text[i];
+				if (c == '"' || c == '\'')
+				{
+					i = SkipString(text, i, text.Length);
+					continue;
+				}
+				if (c == '{')
+				{
+					depth++;
+					i++;
+					continue;
+				}
+				if (c == '}')
+				{
+					depth--;
+					if (depth == 0) return i + 1;
+					i++;
+					continue;
+				}
+				chars[i] = ' ';
+				i++;
+			}
+			return text.Length;
+		}
+
+		/// <summary>
 		/// <para>解析 new 之后的内容，判断是不是对象初始化器</para>
 		/// <para>返回扫描继续的位置</para>
 		/// </summary>
