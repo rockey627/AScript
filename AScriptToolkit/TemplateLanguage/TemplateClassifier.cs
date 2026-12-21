@@ -29,6 +29,8 @@ namespace AScriptToolkit.TemplateLanguage
 		Method = 8,
 		/// <summary>局部变量（与 C# 的 local variable 一致，浅蓝色）</summary>
 		LocalVariable = 9,
+		/// <summary>字段、属性（与 C# 的 field、property 一致）</summary>
+		Field = 10,
 	}
 
 	/// <summary>
@@ -70,13 +72,15 @@ namespace AScriptToolkit.TemplateLanguage
 			string text = document.Text;
 			// 前面脚本块中声明的局部变量，在后面的脚本块、表达式中依然可见
 			var visibleLocals = new HashSet<string>(StringComparer.Ordinal);
+			// 模板的字段（赋值语句中出现的名称）
+			var visibleFields = new HashSet<string>(StringComparer.Ordinal);
 
 			// 脚本文件：整个文档都是脚本内容，没有模板标记需要着色
 			if (document.IsScript)
 			{
 				foreach (var region in document.Regions)
 				{
-					AddRegionScriptSpans(result, document, region, visibleLocals);
+					AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields);
 				}
 				return result;
 			}
@@ -96,7 +100,7 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							Add(result, region.End - 1, 1, TemplateClassificationKind.Keyword);
 						}
-						AddScriptSpans(result, document, region, visibleLocals);
+						AddScriptSpans(result, document, region, visibleLocals, visibleFields);
 						break;
 
 					case TemplateRegionType.ScriptBlock:
@@ -105,13 +109,13 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							Add(result, region.End - 1, 1, TemplateClassificationKind.Keyword);
 						}
-						AddRegionScriptSpans(result, document, region, visibleLocals);
+						AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields);
 						break;
 
 					case TemplateRegionType.ScriptLine:
 						Add(result, region.Start, 1, TemplateClassificationKind.Keyword);
 						// using、parameter、context 是脚本关键字，由词法分析按关键字着色
-						AddRegionScriptSpans(result, document, region, visibleLocals);
+						AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields);
 						break;
 				}
 			}
@@ -137,13 +141,14 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
 		/// <param name="visibleLocals">当前可见的局部变量</param>
+		/// <param name="visibleFields">当前可见的字段</param>
 		private static void AddRegionScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, HashSet<string> visibleLocals)
+			TemplateRegion region, HashSet<string> visibleLocals, HashSet<string> visibleFields)
 		{
 			IList<ScriptKeywordOccurrence> keywords = TemplateScriptKeyword.FindAll(document, region);
 			if (keywords.Count == 0)
 			{
-				AddScriptSpans(result, document, region, visibleLocals);
+				AddScriptSpans(result, document, region, visibleLocals, visibleFields);
 				return;
 			}
 			foreach (var keyword in keywords)
@@ -152,7 +157,7 @@ namespace AScriptToolkit.TemplateLanguage
 				Add(result, keyword.Start, keyword.Length, TemplateClassificationKind.Keyword);
 			}
 			// 关键字已经着色，脚本内容中与关键字重叠的记号不再着色
-			AddScriptSpans(result, document, region, visibleLocals, int.MinValue, keywords);
+			AddScriptSpans(result, document, region, visibleLocals, visibleFields, int.MinValue, keywords);
 		}
 
 		/// <summary>
@@ -162,18 +167,21 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
 		/// <param name="visibleLocals">当前可见的局部变量（包含前面脚本块中声明的变量）</param>
+		/// <param name="visibleFields">当前可见的字段</param>
 		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的关键字）</param>
 		/// <param name="keywords">脚本中已经着色过的关键字（与关键字重叠的记号不再着色）</param>
 		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, HashSet<string> visibleLocals, int skipUntil = int.MinValue,
-			IList<ScriptKeywordOccurrence> keywords = null)
+			TemplateRegion region, HashSet<string> visibleLocals, HashSet<string> visibleFields,
+			int skipUntil = int.MinValue, IList<ScriptKeywordOccurrence> keywords = null)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
 			HashSet<int> typePositions = CollectTypePositions(script, region.ContentStart);
+			// 语句关键字的位置（只有 using 命名空间、parameter 变量名、context 变量名 这种形式才算）
+			HashSet<int> statementKeywords = TemplateStatement.GetStatementKeywordPositions(script);
 			// 当前区域中声明的局部变量同样加入可见集合
-			CollectLocalVariables(script, visibleLocals);
+			CollectVariables(script, visibleLocals, visibleFields);
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
@@ -191,6 +199,13 @@ namespace AScriptToolkit.TemplateLanguage
 					if (AScriptSymbols.IsControlKeyword(word))
 					{
 						kind = TemplateClassificationKind.ControlKeyword;
+					}
+					else if (IsStatementKeywordWord(word) && !statementKeywords.Contains(offset))
+					{
+						// using、parameter、context 也可能是变量名：
+						// 只有 using 命名空间、parameter 变量名、context 变量名 这种形式才按关键字着色，
+						// 其他情况按局部变量、字段着色
+						kind = GetIdentifierKind(word, visibleLocals, visibleFields);
 					}
 				}
 				else if (token.Kind == ScriptTokenKind.Identifier)
@@ -224,21 +239,53 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>收集脚本中声明的局部变量名，加入可见的局部变量集合</para>
+		/// <para>标识符的着色种类</para>
+		/// <para>是局部变量时按局部变量着色，是字段时按字段着色</para>
+		/// </summary>
+		/// <param name="word">标识符</param>
+		/// <param name="visibleLocals">可见的局部变量</param>
+		/// <param name="visibleFields">可见的字段</param>
+		private static TemplateClassificationKind GetIdentifierKind(string word, HashSet<string> visibleLocals,
+			HashSet<string> visibleFields)
+		{
+			if (visibleLocals.Contains(word)) return TemplateClassificationKind.LocalVariable;
+			if (visibleFields.Contains(word)) return TemplateClassificationKind.Field;
+			return TemplateClassificationKind.Identifier;
+		}
+
+		/// <summary>
+		/// 单词是否是语句关键字（using、parameter、context）
+		/// </summary>
+		/// <param name="word">单词</param>
+		private static bool IsStatementKeywordWord(string word)
+		{
+			return string.Equals(word, "using", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(word, "parameter", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(word, "context", StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// <para>收集脚本中声明的局部变量名与字段名，加入可见的集合</para>
 		/// <para>包括 var、类型声明、foreach、for 中声明的变量，以及自定义方法的参数；</para>
 		/// <para>注释中的声明不算声明，只有赋值语句的字段赋值也不算局部变量</para>
 		/// </summary>
 		/// <param name="script">脚本内容</param>
 		/// <param name="locals">可见的局部变量集合（累加）</param>
-		private static void CollectLocalVariables(string script, HashSet<string> locals)
+		/// <param name="fields">可见的字段集合（累加）</param>
+		private static void CollectVariables(string script, HashSet<string> locals, HashSet<string> fields)
 		{
 			if (string.IsNullOrEmpty(script)) return;
 
 			foreach (ScriptVariable variable in ScriptVariableScanner.ScanLocals(script, script.Length))
 			{
+				// using、parameter、context 也可能是变量名，因此不排除关键字
+				if (variable.Category == ScriptVariableCategory.Field)
+				{
+					if (fields != null) fields.Add(variable.Name);
+					continue;
+				}
 				if (variable.Category != ScriptVariableCategory.Local) continue;
-				if (AScriptSymbols.IsKeyword(variable.Name)) continue;
-				locals.Add(variable.Name);
+				if (locals != null) locals.Add(variable.Name);
 			}
 		}
 

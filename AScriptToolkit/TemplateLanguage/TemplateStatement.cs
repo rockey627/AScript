@@ -189,6 +189,36 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取得脚本内容中作为语句关键字的位置</para>
+		/// <para>只有 using 命名空间、parameter 变量名 类型、context 变量名 类型 这种形式才算语句关键字，</para>
+		/// <para>其他情况（例如 using 是变量名）不算</para>
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <returns>语句关键字在脚本内容中的起始位置</returns>
+		public static HashSet<int> GetStatementKeywordPositions(string script)
+		{
+			var result = new HashSet<int>();
+			foreach (TemplateStatementOccurrence statement in FindAll(script))
+			{
+				if (!HasDeclaredTarget(statement)) continue;
+				result.Add(statement.Start);
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>语句是否声明了对象</para>
+		/// <para>using 之后要有命名空间，parameter、context 之后要有变量名</para>
+		/// </summary>
+		/// <param name="statement">语句</param>
+		public static bool HasDeclaredTarget(TemplateStatementOccurrence statement)
+		{
+			if (statement == null) return false;
+			if (statement.Kind == TemplateStatementKind.Using) return !string.IsNullOrEmpty(statement.Namespace);
+			return !string.IsNullOrEmpty(statement.Name);
+		}
+
+		/// <summary>
 		/// <para>取得脚本内容中 using 语句引入的命名空间</para>
 		/// </summary>
 		/// <param name="script">脚本内容</param>
@@ -253,6 +283,8 @@ namespace AScriptToolkit.TemplateLanguage
 			var chars = script.ToCharArray();
 			foreach (TemplateStatementOccurrence statement in statements)
 			{
+				// 只有声明了对象的语句才屏蔽，using 是变量名时不算语句
+				if (!HasDeclaredTarget(statement)) continue;
 				int end = Math.Min(chars.Length, statement.End + 1);
 				for (int i = statement.Start; i < end; i++)
 				{

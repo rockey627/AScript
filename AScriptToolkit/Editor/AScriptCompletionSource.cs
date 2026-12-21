@@ -129,10 +129,16 @@ namespace AScriptToolkit.Editor
 			if (triggerLocation.Snapshot == null) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 删除字符（Backspace 等）时不弹出补全列表
+			// （之前已经弹出补全列表时，由正在显示的列表按新的内容重新计算）
 			if (IsDeletion(trigger)) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 输入空格、=、; 等不能构成标识符的字符时，不再参与补全，补全列表随之隐藏
-			if (!CanTrigger(trigger.Character)) return CompletionStartData.DoesNotParticipateInCompletion;
+			// （初始化器中按空格时除外，此时要弹出属性列表）
+			if (!CanTrigger(trigger.Character)
+				&& !(trigger.Character == ' ' && IsInInitializerPropertyPosition(triggerLocation.Position)))
+			{
+				return CompletionStartData.DoesNotParticipateInCompletion;
+			}
 
 			string text = triggerLocation.Snapshot.GetText();
 			if (string.IsNullOrEmpty(text)) return CompletionStartData.DoesNotParticipateInCompletion;
@@ -159,11 +165,17 @@ namespace AScriptToolkit.Editor
 			// 记录当前会话，输入点号后需要用它重新计算补全内容
 			this._session = session;
 
-			// 删除字符（Backspace 等）时不提供补全项，正在显示的补全列表随之消失
-			if (IsDeletion(trigger)) return Task.FromResult(CompletionContext.Empty);
+			// 删除字符（Backspace、Delete）时保留正在显示的补全列表，
+			// 按删除之后的内容重新计算；之前没有弹出补全列表时不会弹出补全列表
+			bool deletion = IsDeletion(trigger);
 
 			// 触发字符为空格、=、; 等时不再提供补全项，正在显示的补全列表随之消失
-			if (!CanTrigger(trigger.Character)) return Task.FromResult(CompletionContext.Empty);
+			// （初始化器中按空格时除外，此时要弹出属性列表）
+			if (!deletion && !CanTrigger(trigger.Character)
+				&& !(trigger.Character == ' ' && IsInInitializerPropertyPosition(GetCaretPosition())))
+			{
+				return Task.FromResult(CompletionContext.Empty);
+			}
 
 			// 补全内容以当前光标位置为准，这样输入点号后重新计算时能拿到新的上下文
 			SnapshotPoint location = ResolveLocation(session, triggerLocation);
@@ -282,6 +294,62 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
+		/// <para>补全列表当前是否处于显示状态</para>
+		/// <para>删除字符时，之前没有弹出补全列表就不弹出补全列表</para>
+		/// </summary>
+		private bool IsCompletionListOpen()
+		{
+			IAsyncCompletionSession session = this._session;
+			return session != null && !session.IsDismissed;
+		}
+
+		/// <summary>
+		/// <para>当前光标的位置</para>
+		/// </summary>
+		private int GetCaretPosition()
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.Caret == null || view.Caret.Position == null) return -1;
+				return view.Caret.Position.BufferPosition.Position;
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取光标位置失败：" + ex.Message);
+				return -1;
+			}
+		}
+
+		/// <summary>
+		/// <para>指定位置是否是对象初始化器中的属性名位置</para>
+		/// <para>初始化器中按空格时要弹出属性列表</para>
+		/// </summary>
+		/// <param name="position">位置</param>
+		private bool IsInInitializerPropertyPosition(int position)
+		{
+			if (position < 0) return false;
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return false;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return false;
+				if (position > snapshot.Length) return false;
+
+				string text = snapshot.GetText();
+				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInInitializerPropertyPosition(document, position);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于初始化器中失败：" + ex.Message);
+				return false;
+			}
+		}
+
+		/// <summary>
 		/// <para>取当前光标所在的位置</para>
 		/// <para>补全会话开始时传入的位置可能已经过时（例如输入点号之后），</para>
 		/// <para>因此以光标位置为准，保证重新计算时拿到的是最新的上下文</para>
@@ -328,14 +396,19 @@ namespace AScriptToolkit.Editor
 			{
 				// 替换（补全项上屏）不需要处理
 				if (change.NewLength != 0) return;
-				// 删除字符（Backspace 等）：补全列表要按删除之后的内容重新计算，
-				// 否则列表中仍然是删除之前的内容
-				DismissCompletion();
+				// 删除字符（Backspace、Delete）：
+				// 之前已经弹出补全列表时保留列表，并按删除之后的内容重新计算；
+				// 之前没有弹出补全列表时不弹出补全列表
+				if (!IsCompletionListOpen()) return;
 				ScheduleRecomputeCompletion('@');
 				return;
 			}
 			string newText = change.NewText;
 			if (newText.Length != 1) return;
+
+			// 初始化器中按空格：弹出属性列表补全提示
+			// （不上屏当前的补全项，由补全源按新的位置重新计算）
+			if (newText[0] == ' ' && IsInInitializerPropertyPosition(change.NewEnd)) return;
 
 			// 类型后面一般是定义变量，此时不显示补全列表
 			// （输入的内容变化时补全源不一定会被重新计算，这里主动关闭列表）

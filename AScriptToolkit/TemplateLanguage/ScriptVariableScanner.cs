@@ -394,11 +394,24 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (Match match in _assignmentRegex.Matches(masked))
 			{
 				string name = match.Groups[1].Value;
-				if (AScriptSymbols.IsKeyword(name)) continue;
+				// using、parameter、context 也可能是变量名，因此不排除这三个关键字
+				if (AScriptSymbols.IsKeyword(name) && !IsStatementKeyword(name)) continue;
 				result.Add(new ScriptVariable(name, null, "字段赋值", false, ScriptVariableCategory.Field));
 			}
 
 			return InferTypes(head, Deduplicate(result));
+		}
+
+		/// <summary>
+		/// <para>单词是否是语句关键字（using、parameter、context）</para>
+		/// <para>这三个关键字也可能是变量名</para>
+		/// </summary>
+		/// <param name="word">单词</param>
+		private static bool IsStatementKeyword(string word)
+		{
+			return string.Equals(word, "using", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(word, "parameter", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(word, "context", StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>

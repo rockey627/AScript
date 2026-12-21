@@ -226,6 +226,11 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (string.Equals(symbol.Name, word, StringComparison.OrdinalIgnoreCase))
 				{
+					// using、parameter、context 只有在语句中才是关键字，其他情况是变量名
+					if (IsStatementKeywordWord(symbol.Name) && !IsStatementKeywordAt(document, region, position, word))
+					{
+						continue;
+					}
 					// 说明为空时不提供智能提示
 					if (string.IsNullOrEmpty(symbol.Description)) return null;
 					return "(关键字) " + symbol.Description;
@@ -253,6 +258,39 @@ namespace AScriptToolkit.TemplateLanguage
 				return "(命名空间) " + word;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>单词是否是语句关键字（using、parameter、context）</para>
+		/// </summary>
+		/// <param name="word">单词</param>
+		private static bool IsStatementKeywordWord(string word)
+		{
+			return string.Equals(word, "using", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(word, "parameter", StringComparison.OrdinalIgnoreCase)
+				|| string.Equals(word, "context", StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// <para>指定位置是否是语句关键字</para>
+		/// <para>只有 using 命名空间、parameter 变量名、context 变量名 这种形式才算语句关键字</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="position">位置</param>
+		/// <param name="word">单词</param>
+		private static bool IsStatementKeywordAt(TemplateDocument document, TemplateRegion region, int position,
+			string word)
+		{
+			if (document == null || region == null) return false;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return false;
+			foreach (int start in TemplateStatement.GetStatementKeywordPositions(script))
+			{
+				int begin = region.ContentStart + start;
+				if (position >= begin && position < begin + word.Length) return true;
+			}
+			return false;
 		}
 
 		/// <summary>

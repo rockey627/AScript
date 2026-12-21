@@ -48,6 +48,11 @@ namespace AScriptToolkit.TemplateLanguage
 			/// <para>值的位置是普通的表达式，按常规补全处理</para>
 			/// </summary>
 			public bool ValuePosition { get; set; }
+
+			/// <summary>
+			/// 初始化器中已经写过的属性名
+			/// </summary>
+			public List<string> AssignedProperties { get; set; }
 		}
 
 		/// <summary>
@@ -139,7 +144,11 @@ namespace AScriptToolkit.TemplateLanguage
 				if (c == '=')
 				{
 					// 赋值号（==、!=、>= 等比较运算符以及 lambda 的 => 都不算赋值）
-					if (!IsOperator(text, i, end)) MarkAssigned(frames, parenDepth);
+					if (!IsOperator(text, i, end))
+					{
+						MarkAssigned(frames, parenDepth);
+						AddAssignedProperty(frames, parenDepth, text, i);
+					}
 					i++;
 					continue;
 				}
@@ -175,6 +184,8 @@ namespace AScriptToolkit.TemplateLanguage
 			context.IsArray = IsArrayType(top.TypeName);
 			// 已经写过「属性名 =」或者处于方法调用的参数中，说明是值的位置
 			context.ValuePosition = top.Assigned || parenDepth > top.ParenDepth;
+			// 已经写过的属性名（属性补全时要排除）
+			context.AssignedProperties = new List<string>(top.AssignedProperties);
 			return true;
 		}
 
@@ -312,6 +323,31 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>记录当前大括号中已经赋值的属性名</para>
+		/// <para>属性名补全时要排除已经写过的属性</para>
+		/// </summary>
+		private static void AddAssignedProperty(Stack<Frame> frames, int parenDepth, string text, int equalPos)
+		{
+			if (frames.Count == 0) return;
+			Frame frame = frames.Peek();
+			// 只影响同一层的赋值
+			if (frame.ParenDepth != parenDepth) return;
+
+			// 赋值号之前的标识符就是属性名
+			int i = equalPos - 1;
+			while (i >= 0 && char.IsWhiteSpace(text[i])) i--;
+			int end = i + 1;
+			while (i >= 0 && IsIdentifierChar(text[i])) i--;
+			int start = i + 1;
+			if (start >= end) return;
+			// 成员访问（a.b = 1）不是属性名
+			if (i >= 0 && text[i] == '.') return;
+			string name = text.Substring(start, end - start);
+			if (string.Equals(name, "new", StringComparison.Ordinal)) return;
+			frame.AssignedProperties.Add(name);
+		}
+
+		/// <summary>
 		/// 逗号之后重新变成属性名的位置
 		/// </summary>
 		private static void ResetAssigned(Stack<Frame> frames, int parenDepth)
@@ -426,6 +462,9 @@ namespace AScriptToolkit.TemplateLanguage
 
 			/// <summary>是否已经写过「属性名 =」</summary>
 			public bool Assigned;
+
+			/// <summary>已经赋值的属性名</summary>
+			public readonly List<string> AssignedProperties = new List<string>();
 
 			public Frame(InitializerKind kind, string typeName, int parenDepth)
 			{

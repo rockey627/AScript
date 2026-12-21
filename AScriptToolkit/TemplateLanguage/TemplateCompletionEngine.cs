@@ -118,6 +118,12 @@ namespace AScriptToolkit.TemplateLanguage
 				// 值的位置是普通的表达式，按常规补全处理
 				if (!initializer.ValuePosition)
 				{
+					// 集合、数组、字典的初始化器中写的是元素，不是属性，按常规补全处理
+					if (initializer.Kind == TemplateObjectInitializer.InitializerKind.Typed
+						&& (initializer.IsArray || IsCollectionType(initializer)))
+					{
+						return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+					}
 					return GetInitializerItems(initializer, wordStart, wordEnd, prefix);
 				}
 			}
@@ -158,6 +164,40 @@ namespace AScriptToolkit.TemplateLanguage
 			var region = document.FindRegion(caret);
 			if (!CanComplete(region)) return false;
 			return TemplateScript.IsInString(document, region, caret);
+		}
+
+		/// <summary>
+		/// <para>指定位置是否是对象初始化器中的属性名位置</para>
+		/// <para>new Order { | } 中输入空格时需要弹出属性列表</para>
+		/// <para>集合、数组、字典的初始化器中写的是元素，不属于属性名的位置</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsInInitializerPropertyPosition(TemplateDocument document, int caret)
+		{
+			if (document == null) return false;
+			if (caret < 0 || caret > document.Text.Length) return false;
+
+			var region = document.FindRegion(caret);
+			if (!CanComplete(region)) return false;
+			if (TemplateScript.IsInComment(document, region, caret)) return false;
+			if (TemplateScript.IsInString(document, region, caret)) return false;
+
+			TemplateObjectInitializer.Context context;
+			if (!TemplateObjectInitializer.TryGetContext(document, region, caret, out context)) return false;
+			// 匿名对象的属性名由用户自己指定
+			if (context.Kind != TemplateObjectInitializer.InitializerKind.Typed) return false;
+			// 值的位置是普通的表达式
+			if (context.ValuePosition) return false;
+			// 集合、数组、字典的初始化器中写的是元素
+			if (context.IsArray || IsCollectionType(context)) return false;
+
+			// 属性名的位置：前面是大括号或逗号（没有正在输入的属性名）
+			string text = document.Text;
+			int i = caret - 1;
+			while (i >= 0 && char.IsWhiteSpace(text[i])) i--;
+			if (i < 0) return false;
+			return text[i] == '{' || text[i] == ',';
 		}
 
 		/// <summary>
@@ -465,7 +505,37 @@ namespace AScriptToolkit.TemplateLanguage
 						TemplateCompletionKind.Property));
 				}
 			}
+
+			// 已经写过的属性不再补全
+			items = ExcludeAssignedProperties(items, context.AssignedProperties);
 			return new TemplateCompletionResult(wordStart, wordEnd - wordStart, items, HasMatch(items, prefix));
+		}
+
+		/// <summary>
+		/// <para>排除初始化器中已经写过的属性</para>
+		/// </summary>
+		/// <param name="items">属性列表</param>
+		/// <param name="assigned">已经写过的属性名</param>
+		private static List<TemplateCompletionEntry> ExcludeAssignedProperties(List<TemplateCompletionEntry> items,
+			List<string> assigned)
+		{
+			if (items == null || items.Count == 0) return items;
+			if (assigned == null || assigned.Count == 0) return items;
+
+			var result = new List<TemplateCompletionEntry>();
+			foreach (var item in items)
+			{
+				bool exists = false;
+				foreach (string name in assigned)
+				{
+					if (!string.Equals(name, item.DisplayText, StringComparison.OrdinalIgnoreCase)) continue;
+					exists = true;
+					break;
+				}
+				if (exists) continue;
+				result.Add(item);
+			}
+			return result;
 		}
 
 		/// <summary>

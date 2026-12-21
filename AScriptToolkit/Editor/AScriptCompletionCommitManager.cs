@@ -85,6 +85,11 @@ namespace AScriptToolkit.Editor
 			char typedChar, CancellationToken token)
 		{
 			if (session == null) return CompletionContinuation.Continue;
+			// 初始化器中按空格时弹出属性列表，不上屏当前的补全项，也不关闭补全列表
+			if (typedChar == ' ' && IsInInitializerPropertyPosition(location))
+			{
+				return CompletionContinuation.Continue;
+			}
 			if (!TemplateCompletionEngine.IsCommitCharacter(typedChar)) return CompletionContinuation.Continue;
 			// 有匹配的补全项时把选中的项上屏，否则直接关闭补全列表
 			return HasMatch(location)
@@ -106,6 +111,29 @@ namespace AScriptToolkit.Editor
 			char typedChar, CancellationToken token)
 		{
 			return CommitResult.Unhandled;
+		}
+
+		/// <summary>
+		/// <para>指定位置是否是对象初始化器中的属性名位置</para>
+		/// </summary>
+		/// <param name="location">位置</param>
+		private bool IsInInitializerPropertyPosition(SnapshotPoint location)
+		{
+			try
+			{
+				ITextSnapshot snapshot = location.Snapshot;
+				if (snapshot == null) return false;
+				string text = snapshot.GetText();
+				ITextBuffer buffer = this._textView != null ? this._textView.TextBuffer : null;
+				var document = AScriptDocumentParser.Parse(buffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInInitializerPropertyPosition(document, location.Position);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于初始化器中失败：" + ex.Message);
+				return false;
+			}
 		}
 
 		/// <summary>
