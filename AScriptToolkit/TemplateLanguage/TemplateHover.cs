@@ -187,6 +187,17 @@ namespace AScriptToolkit.TemplateLanguage
 			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
 			// 之前的脚本块中声明的变量同样可以提示
 			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+
+			// LINQ 查询的范围变量（from x in list 中的 x）
+			// 按单词结束的位置计算，声明处（from x）同样能取到范围变量
+			LinqQueryScope scope = LinqQueryScopeScanner.GetScope(document, wordStart + word.Length);
+			foreach (var rangeVariable in scope.RangeVariables)
+			{
+				if (!string.Equals(rangeVariable.Name, word, StringComparison.Ordinal)) continue;
+				return LinqRangeVariableType.GetDisplayText(document, region, variables,
+					rangeVariable.Name, rangeVariable.Source);
+			}
+
 			foreach (var variable in variables)
 			{
 				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;

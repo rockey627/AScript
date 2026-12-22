@@ -74,13 +74,15 @@ namespace AScriptToolkit.TemplateLanguage
 			var visibleLocals = new HashSet<string>(StringComparer.Ordinal);
 			// 模板的字段（赋值语句中出现的名称）
 			var visibleFields = new HashSet<string>(StringComparer.Ordinal);
+			// LINQ 查询表达式的扫描器（状态在区域之间延续）
+			var linqScanner = new LinqQueryScanner();
 
 			// 脚本文件：整个文档都是脚本内容，没有模板标记需要着色
 			if (document.IsScript)
 			{
 				foreach (var region in document.Regions)
 				{
-					AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields);
+					AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields, linqScanner);
 				}
 				return result;
 			}
@@ -100,7 +102,7 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							Add(result, region.End - 1, 1, TemplateClassificationKind.Keyword);
 						}
-						AddScriptSpans(result, document, region, visibleLocals, visibleFields);
+						AddScriptSpans(result, document, region, visibleLocals, visibleFields, linqScanner);
 						break;
 
 					case TemplateRegionType.ScriptBlock:
@@ -109,13 +111,13 @@ namespace AScriptToolkit.TemplateLanguage
 						{
 							Add(result, region.End - 1, 1, TemplateClassificationKind.Keyword);
 						}
-						AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields);
+						AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields, linqScanner);
 						break;
 
 					case TemplateRegionType.ScriptLine:
 						Add(result, region.Start, 1, TemplateClassificationKind.Keyword);
 						// using、parameter、context 是脚本关键字，由词法分析按关键字着色
-						AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields);
+						AddRegionScriptSpans(result, document, region, visibleLocals, visibleFields, linqScanner);
 						break;
 				}
 			}
@@ -142,13 +144,15 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="region">脚本区域</param>
 		/// <param name="visibleLocals">当前可见的局部变量</param>
 		/// <param name="visibleFields">当前可见的字段</param>
+		/// <param name="linqScanner">LINQ 查询表达式的扫描器</param>
 		private static void AddRegionScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
-			TemplateRegion region, HashSet<string> visibleLocals, HashSet<string> visibleFields)
+			TemplateRegion region, HashSet<string> visibleLocals, HashSet<string> visibleFields,
+			LinqQueryScanner linqScanner)
 		{
 			IList<ScriptKeywordOccurrence> keywords = TemplateScriptKeyword.FindAll(document, region);
 			if (keywords.Count == 0)
 			{
-				AddScriptSpans(result, document, region, visibleLocals, visibleFields);
+				AddScriptSpans(result, document, region, visibleLocals, visibleFields, linqScanner);
 				return;
 			}
 			foreach (var keyword in keywords)
@@ -157,7 +161,7 @@ namespace AScriptToolkit.TemplateLanguage
 				Add(result, keyword.Start, keyword.Length, TemplateClassificationKind.Keyword);
 			}
 			// 关键字已经着色，脚本内容中与关键字重叠的记号不再着色
-			AddScriptSpans(result, document, region, visibleLocals, visibleFields, int.MinValue, keywords);
+			AddScriptSpans(result, document, region, visibleLocals, visibleFields, linqScanner, int.MinValue, keywords);
 		}
 
 		/// <summary>
@@ -168,11 +172,13 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="region">脚本区域</param>
 		/// <param name="visibleLocals">当前可见的局部变量（包含前面脚本块中声明的变量）</param>
 		/// <param name="visibleFields">当前可见的字段</param>
+		/// <param name="linqScanner">LINQ 查询表达式的扫描器</param>
 		/// <param name="skipUntil">该位置之前的记号不再着色（用于跳过已着色的关键字）</param>
 		/// <param name="keywords">脚本中已经着色过的关键字（与关键字重叠的记号不再着色）</param>
 		private static void AddScriptSpans(List<TemplateClassificationSpan> result, TemplateDocument document,
 			TemplateRegion region, HashSet<string> visibleLocals, HashSet<string> visibleFields,
-			int skipUntil = int.MinValue, IList<ScriptKeywordOccurrence> keywords = null)
+			LinqQueryScanner linqScanner, int skipUntil = int.MinValue,
+			IList<ScriptKeywordOccurrence> keywords = null)
 		{
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
@@ -181,6 +187,13 @@ namespace AScriptToolkit.TemplateLanguage
 			Dictionary<int, TemplateClassificationKind> namePositions = CollectTypePositions(script, region.ContentStart);
 			// 语句关键字的位置（只有 using 命名空间、parameter 变量名、context 变量名 这种形式才算）
 			HashSet<int> statementKeywords = TemplateStatement.GetStatementKeywordPositions(script);
+			// LINQ 查询语法的关键字（只有查询表达式中的子句关键字才算关键字）
+			// 扫描器返回的是脚本内的相对位置，这里要转换成文档中的位置
+			HashSet<int> linqKeywords = new HashSet<int>();
+			foreach (int position in linqScanner.FindKeywordPositions(script))
+			{
+				linqKeywords.Add(position + region.ContentStart);
+			}
 			// 当前区域中声明的局部变量同样加入可见集合
 			CollectVariables(script, visibleLocals, visibleFields);
 			for (int i = 0; i < tokens.Count; i++)
@@ -194,7 +207,12 @@ namespace AScriptToolkit.TemplateLanguage
 				if (offset < 0 || offset + token.Length > script.Length) continue;
 				string word = script.Substring(offset, token.Length);
 
-				if (token.Kind == ScriptTokenKind.Keyword)
+				if (linqKeywords.Contains(token.Start))
+				{
+					// LINQ 查询语法的关键字
+					kind = TemplateClassificationKind.Keyword;
+				}
+				else if (token.Kind == ScriptTokenKind.Keyword)
 				{
 					// 控制流关键字与 C# 一致，使用 keyword - control 着色
 					if (AScriptSymbols.IsControlKeyword(word))

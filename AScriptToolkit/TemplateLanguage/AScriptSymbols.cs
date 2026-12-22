@@ -55,6 +55,30 @@ namespace AScriptToolkit.TemplateLanguage
 			Symbol("context", "声明模板上下文变量：context age int = 18;", TemplateCompletionKind.Keyword),
 		};
 
+		/// <summary>
+		/// <para>LINQ 查询语法的关键字</para>
+		/// <para>与 AScript 的 FromTokenHandler 保持一致：</para>
+		/// <para>查询子句有 from、where、join、left、right、select、orderby、group，</para>
+		/// <para>子句中还有 on、equals、by、into、ascending、descending、asc、desc。</para>
+		/// <para>from 与 in 已经是普通关键字，这里不再重复。</para>
+		/// </summary>
+		private static readonly List<TemplateSymbol> _linqKeywords = new List<TemplateSymbol>
+		{
+			Symbol("where", null, TemplateCompletionKind.Keyword),
+			Symbol("select", null, TemplateCompletionKind.Keyword),
+			Symbol("join", null, TemplateCompletionKind.Keyword),
+			Symbol("left", null, TemplateCompletionKind.Keyword),
+			Symbol("right", null, TemplateCompletionKind.Keyword),
+			Symbol("on", null, TemplateCompletionKind.Keyword),
+			Symbol("equals", null, TemplateCompletionKind.Keyword),
+			Symbol("into", null, TemplateCompletionKind.Keyword),
+			Symbol("group", null, TemplateCompletionKind.Keyword),
+			Symbol("by", null, TemplateCompletionKind.Keyword),
+			Symbol("orderby", null, TemplateCompletionKind.Keyword),
+			Symbol("ascending", null, TemplateCompletionKind.Keyword),
+			Symbol("descending", null, TemplateCompletionKind.Keyword),
+		};
+
 		private static readonly List<TemplateSymbol> _types = new List<TemplateSymbol>
 		{
 			Symbol("string", null, TemplateCompletionKind.Type),
@@ -150,6 +174,14 @@ namespace AScriptToolkit.TemplateLanguage
 		public static IReadOnlyList<TemplateSymbol> Keywords
 		{
 			get { return _keywords; }
+		}
+
+		/// <summary>
+		/// LINQ 查询语法的关键字
+		/// </summary>
+		public static IReadOnlyList<TemplateSymbol> LinqKeywords
+		{
+			get { return _linqKeywords; }
 		}
 
 		/// <summary>

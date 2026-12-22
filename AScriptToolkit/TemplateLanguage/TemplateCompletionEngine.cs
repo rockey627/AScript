@@ -70,6 +70,14 @@ namespace AScriptToolkit.TemplateLanguage
 			int effectiveCaret = caret;
 			if (caret < text.Length && text[caret] == '.') effectiveCaret = caret + 1;
 
+			// LINQ 查询表达式：from、join、into 之后写的是范围变量的名字，
+			// 名字由用户自己指定，这个位置不弹出补全列表
+			LinqQueryScope queryScope = LinqQueryScopeScanner.GetScope(document, effectiveCaret);
+			if (queryScope.InRangeVariablePosition)
+			{
+				return TemplateCompletionResult.Empty;
+			}
+
 			int wordStart = FindWordStart(text, effectiveCaret, region.ContentStart);
 			string prefix = text.Substring(wordStart, effectiveCaret - wordStart);
 			// 光标之后的标识符字符也会被补全项替换
@@ -149,7 +157,46 @@ namespace AScriptToolkit.TemplateLanguage
 				return TemplateCompletionResult.Empty;
 			}
 
-			return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+			TemplateCompletionResult general = GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+			return AddQueryRangeVariables(general, queryScope, prefix, document, region, caret);
+		}
+
+		/// <summary>
+		/// <para>把查询表达式的范围变量加入补全列表</para>
+		/// <para>from x in list 中的 x 只在查询表达式的后续子句中可见，</para>
+		/// <para>因此只在这个范围内补全，不加入全局的补全列表。</para>
+		/// </summary>
+		/// <param name="result">补全结果</param>
+		/// <param name="scope">查询表达式的作用域</param>
+		/// <param name="prefix">正在输入的内容</param>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">当前所在的区域</param>
+		/// <param name="caret">光标位置</param>
+		private static TemplateCompletionResult AddQueryRangeVariables(TemplateCompletionResult result,
+			LinqQueryScope scope, string prefix, TemplateDocument document, TemplateRegion region, int caret)
+		{
+			if (result == null || scope == null) return result;
+			if (!scope.InQuery || scope.RangeVariables.Count == 0) return result;
+
+			List<ScriptVariable> variables = GetVariables(document, region, caret);
+			var items = new List<TemplateCompletionEntry>(result.Items);
+			foreach (LinqRangeVariable rangeVariable in scope.RangeVariables)
+			{
+				bool exists = false;
+				foreach (var item in items)
+				{
+					if (!string.Equals(item.DisplayText, rangeVariable.Name, StringComparison.Ordinal)) continue;
+					exists = true;
+					break;
+				}
+				if (exists) continue;
+				string description = LinqRangeVariableType.GetDisplayText(document, region, variables,
+					rangeVariable.Name, rangeVariable.Source);
+				items.Add(new TemplateCompletionEntry(rangeVariable.Name, rangeVariable.Name, description,
+					TemplateCompletionKind.Variable));
+			}
+			return new TemplateCompletionResult(result.ApplicableStart, result.ApplicableLength, items,
+				HasMatch(items, prefix));
 		}
 
 		/// <summary>
@@ -571,6 +618,7 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			var items = new List<TemplateCompletionEntry>();
 			items.AddRange(ToEntries(AScriptSymbols.Keywords));
+			items.AddRange(ToEntries(AScriptSymbols.LinqKeywords));
 			items.AddRange(GetTypeItems(prefix, visibleNamespaces));
 			items.AddRange(ToEntries(AScriptSymbols.Builtins));
 			items.AddRange(GetVariableItems(document, region, caret));
