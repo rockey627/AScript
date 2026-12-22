@@ -1318,6 +1318,7 @@ var list = new List<int>();
 var q = from a in list
 	where a > 20
 	select a;
+return q.Count();
 ";
 			var generator = new Generator(source, false);
 			generator.Namespace = "Test";
@@ -1340,6 +1341,7 @@ namespace Test
 			var q = from a in list
 				where a > 20
 				select a;
+			return q.Count();
 		}
 	}
 }
@@ -1358,6 +1360,7 @@ var q = from a in list1
 	where a == b
 	orderby a descending
 	select new { a, b };
+return q.Count();
 ";
 			var generator = new Generator(source, false);
 			generator.Namespace = "Test";
@@ -1383,6 +1386,7 @@ namespace Test
 				where a == b
 				orderby a descending
 				select new { a, b };
+			return q.Count();
 		}
 	}
 }
@@ -1437,6 +1441,7 @@ var q = from a in list1
 	join b in list2 on a equals b
 	where b > 10
 	select a;
+return q.Count();
 ";
 			var generator = new Generator(source, false);
 			generator.Namespace = "Test";
@@ -1461,6 +1466,7 @@ namespace Test
 				join b in list2 on a equals b
 				where b > 10
 				select a;
+			return q.Count();
 		}
 	}
 }
@@ -1479,6 +1485,7 @@ var q = from a in list1
 	from c in bb.DefaultIfEmpty()
 	where c > 10
 	select a;
+return q.Count();
 ";
 			var generator = new Generator(source, false);
 			generator.Namespace = "Test";
@@ -1504,6 +1511,7 @@ namespace Test
 				from c in bb.DefaultIfEmpty()
 				where c > 10
 				select a;
+			return q.Count();
 		}
 	}
 }
@@ -1522,6 +1530,7 @@ var q = from a in list1
 	left join b in list2 on a equals b
 	where b > 10
 	select new { a, b };
+return q.Count();
 ";
 			var generator = new Generator(source, false);
 			generator.Namespace = "Test";
@@ -1547,6 +1556,7 @@ namespace Test
 				from b in ___b.DefaultIfEmpty()
 				where b > 10
 				select new { a, b };
+			return q.Count();
 		}
 	}
 }
@@ -1565,6 +1575,7 @@ var q = from a in list1
 	right join b in list2 on a equals b
 	where b > 10
 	select new { a, b };
+return q.Count();
 ";
 			var generator = new Generator(source, false);
 			generator.Namespace = "Test";
@@ -1590,6 +1601,46 @@ namespace Test
 				from a in ___a.DefaultIfEmpty()
 				where b > 10
 				select new { a, b };
+			return q.Count();
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test25()
+		{
+			string source = @"
+var list = new List<int>();
+var q = list.GroupBy(a=>a).Select(g=>new {g.Key,Count = g.Count()});
+return q.Count();
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list = new List<int>();
+			var q = list.GroupBy(a => a).Select(g => new 
+			{
+				Key = g.Key,
+				Count = g.Count()
+			});
+			return q.Count();
 		}
 	}
 }
