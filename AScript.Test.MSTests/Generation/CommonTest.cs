@@ -1,5 +1,7 @@
 ﻿using AScript.Generation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace AScript.Test.MSTests.Generation
 {
@@ -1502,6 +1504,92 @@ namespace Test
 				from c in bb.DefaultIfEmpty()
 				where c > 10
 				select a;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test24_linq_leftjoin_syntax()
+		{
+			// left join 在语法树中为分组连接（GroupJoin）+ DefaultIfEmpty，输出为分组连接的写法
+			string source = @"
+var list1 = new List<int>();
+var list2 = new List<int>();
+var q = from a in list1
+	left join b in list2 on a equals b
+	where b > 10
+	select new { a, b };
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list1 = new List<int>();
+			var list2 = new List<int>();
+			var q = from a in list1
+				join b in list2 on a equals b into ___b
+				from b in ___b.DefaultIfEmpty()
+				where b > 10
+				select new { a, b };
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test24_linq_rightjoin_syntax()
+		{
+			// left join 在语法树中为分组连接（GroupJoin）+ DefaultIfEmpty，输出为分组连接的写法
+			string source = @"
+var list1 = new List<int>();
+var list2 = new List<int>();
+var q = from a in list1
+	right join b in list2 on a equals b
+	where b > 10
+	select new { a, b };
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list1 = new List<int>();
+			var list2 = new List<int>();
+			var q = from b in list2
+				join a in list1 on b equals a into ___a
+				from a in ___a.DefaultIfEmpty()
+				where b > 10
+				select new { a, b };
 		}
 	}
 }

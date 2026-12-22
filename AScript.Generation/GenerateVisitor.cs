@@ -30,6 +30,19 @@ namespace AScript.Generation
 		private bool _sanitizeIdentifiers;
 
 		/// <summary>
+		/// LINQ扩展方法，第一个参数为数据源，脚本中以函数形式调用时按扩展方法输出
+		/// </summary>
+		private static readonly HashSet<string> _LinqExtensionMethods = new HashSet<string>
+		{
+			"DefaultIfEmpty", "Where", "Select", "SelectMany", "OrderBy", "OrderByDescending",
+			"ThenBy", "ThenByDescending", "GroupBy", "Join", "GroupJoin", "Take", "Skip",
+			"Distinct", "Concat", "Union", "Except", "Intersect", "Reverse", "Cast", "OfType",
+			"ToList", "ToArray", "ToDictionary", "Count", "LongCount", "First", "FirstOrDefault",
+			"Last", "LastOrDefault", "Single", "SingleOrDefault", "Any", "All", "Sum", "Min",
+			"Max", "Average", "ElementAt", "ElementAtOrDefault", "Contains", "SequenceEqual"
+		};
+
+		/// <summary>
 		/// 缩进符
 		/// </summary>
 		public string Indentation { get; set; }
@@ -469,21 +482,7 @@ namespace AScript.Generation
 
 		protected virtual void VisitVariableNode(VariableNode variableNode)
 		{
-			WriteIdentifier(variableNode.Name);
-		}
-
-		/// <summary>
-		/// 输出标识符，透明标识符不是合法的C#标识符，需要替换
-		/// </summary>
-		private void WriteIdentifier(string name)
-		{
-			if (_sanitizeIdentifiers && name != null && name.StartsWith("<>"))
-			{
-				_writer.Write("___");
-				_writer.Write(name.Substring(2));
-				return;
-			}
-			_writer.Write(name);
+			_writer.Write(variableNode.Name);
 		}
 
 		protected virtual void VisitDefineVarNode(DefineVarNode defineVarNode)
@@ -626,18 +625,24 @@ namespace AScript.Generation
 							_writer.Write("from ");
 							_writer.Write(clause.VarName);
 							_writer.Write(" in ");
-							Visit(clause.Source);
+							VisitQuerySource(clause.Source);
 							break;
 						case "join":
 							WriteQueryClauseLine();
 							_writer.Write("join ");
 							_writer.Write(clause.VarName);
 							_writer.Write(" in ");
-							Visit(clause.Source);
+							VisitQuerySource(clause.Source);
 							_writer.Write(" on ");
 							Visit(clause.Key1);
 							_writer.Write(" equals ");
 							Visit(clause.Key2);
+							if (!string.IsNullOrEmpty(clause.IntoName))
+							{
+								// 分组连接：join ... into 分组变量
+								_writer.Write(" into ");
+								_writer.Write(clause.IntoName);
+							}
 							break;
 						case "where":
 							WriteQueryClauseLine();
@@ -705,6 +710,32 @@ namespace AScript.Generation
 			_writer.Write(this.Indentation);
 			_writer.Write("\t");
 			_newline = false;
+		}
+
+		/// <summary>
+		/// 输出查询子句的数据源，无调用目标的LINQ扩展方法按扩展方法形式输出
+		/// </summary>
+		private void VisitQuerySource(ITreeNode source)
+		{
+			CallFuncNode call = source as CallFuncNode;
+			if (call != null && call.Target == null
+				&& call.Args != null && call.Args.Length > 0
+				&& _LinqExtensionMethods.Contains(call.Name))
+			{
+				// 脚本中以函数形式调用的扩展方法：DefaultIfEmpty(a) => a.DefaultIfEmpty()
+				Visit(call.Args[0]);
+				_writer.Write(".");
+				_writer.Write(call.Name);
+				_writer.Write("(");
+				for (int i = 1; i < call.Args.Length; i++)
+				{
+					if (i > 1) _writer.Write(", ");
+					Visit(call.Args[i]);
+				}
+				_writer.Write(")");
+				return;
+			}
+			Visit(source);
 		}
 
 		/// <summary>
@@ -818,8 +849,19 @@ namespace AScript.Generation
 				index++;
 				break;
 			}
+			// 透明标识符不是合法的C#标识符，需要替换
+			varName = SanitizeIdentifier(varName);
 			members = path.GetRange(index, path.Count - index);
 			return true;
+		}
+
+		/// <summary>
+		/// 标识符中的透明标识符前缀（&lt;&gt;）不是合法的C#标识符，需要替换
+		/// </summary>
+		private static string SanitizeIdentifier(string name)
+		{
+			if (name == null) return null;
+			return name.StartsWith("<>") ? "___" + name.Substring(2) : name;
 		}
 
 		protected virtual void VisitBreakNode(BreakNode breakNode)
@@ -889,7 +931,7 @@ namespace AScript.Generation
 				// 单个未指定类型的参数：a => ...
 				if (defineFuncNode.Args.Length == 1 && string.IsNullOrEmpty(defineFuncNode.Args[0].Type))
 				{
-					WriteIdentifier(defineFuncNode.Args[0].Name);
+					_writer.Write(defineFuncNode.Args[0].Name);
 				}
 				else
 				{
@@ -912,7 +954,7 @@ namespace AScript.Generation
 							_writer.Write("object");
 						}
 						_writer.Write(" ");
-						WriteIdentifier(arg.Name);
+						_writer.Write(arg.Name);
 					}
 					_writer.Write(")");
 				}
@@ -2086,6 +2128,7 @@ namespace AScript.Generation
 							return true;
 						}
 					case "Join":
+					case "GroupJoin":
 						{
 							if (call.Args.Length < 5) return false;
 							DefineFuncNode key1 = GetLambda(call, 2);
@@ -2093,6 +2136,15 @@ namespace AScript.Generation
 							DefineFuncNode result = GetLambda(call, 4);
 							if (key1 == null || key2 == null || result == null) return false;
 							if (!ParseNode(call.Args[0])) return false;
+							// 分组连接（GroupJoin）的结果选择器的第二个参数为分组变量名
+							string intoName = null;
+							if (call.Name == "GroupJoin")
+							{
+								intoName = GetSecondArgName(result);
+								if (string.IsNullOrEmpty(intoName)) return false;
+								// 内部生成的名称（如 &lt;&gt;b）不是合法的C#标识符，需要替换
+								intoName = intoName.Replace("<>", "___");
+							}
 							AddClause(new QueryClauseInfo
 							{
 								Kind = "join",
@@ -2100,7 +2152,8 @@ namespace AScript.Generation
 								Source = call.Args[1],
 								Key1 = key1.Body,
 								Key2 = key2.Body,
-								ScopeVar = GetScopeVar(key1)
+								ScopeVar = GetScopeVar(key1),
+								IntoName = intoName
 							});
 							BindTransparentVars(result);
 							return true;
