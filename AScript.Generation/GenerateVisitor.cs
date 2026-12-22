@@ -240,6 +240,9 @@ namespace AScript.Generation
 				case TryNode tryNode:
 					VisitTryNode(tryNode);
 					break;
+				case ThrowNode throwNode:
+					VisitThrowNode(throwNode);
+					break;
 				default:
 					throw new NotSupportedException($"not supported node '{node.GetType().Name}'");
 			}
@@ -272,9 +275,9 @@ namespace AScript.Generation
 		private void WriteStatementEnd(ITreeNode statement)
 		{
 			// 结束符结束的语句：语句块、if 语句、循环语句、函数定义以 '}' 结束，不需要结束符
-			if (statement is ReturnNode || statement is BreakNode || statement is ContinueNode)
+			if (statement is ReturnNode || statement is BreakNode || statement is ContinueNode || statement is ThrowNode)
 			{
-				// return、break、continue 语句自带结束符
+				// return、break、continue、throw 语句自带结束符
 			}
 			else if (EndsWithBlock(statement))
 			{
@@ -311,6 +314,20 @@ namespace AScript.Generation
 			if (statement is ForeachNode) return true;
 			return false;
 		}
+
+		protected virtual void VisitThrowNode(ThrowNode throwNode)
+		{
+		// throw 异常对象;
+		_writer.Write("throw");
+		if (throwNode.ExceptionNode != null)
+		{
+			_writer.Write(" ");
+			_newline = false;
+			Visit(throwNode.ExceptionNode);
+		}
+		_writer.WriteLine(";");
+		_newline = true;
+	}
 
 		protected virtual void VisitTryNode(TryNode tryNode)
 		{
@@ -547,6 +564,16 @@ namespace AScript.Generation
 
 		protected virtual void VisitCallFuncNode(CallFuncNode callFuncNode)
 		{
+			if (callFuncNode.Name == "[:]")
+			{
+				Visit(callFuncNode.Args[0]);
+				_writer.Write("[");
+				Visit(callFuncNode.Args[1]);
+				_writer.Write("..");
+				Visit(callFuncNode.Args[2]);
+				_writer.Write("]");
+				return;
+			}
 			// 调用目标：obj.func()
 			if (callFuncNode.Target is ITreeNode targetNode)
 			{
@@ -1330,6 +1357,8 @@ namespace AScript.Generation
 			if (statement is ReturnNode) return false;
 			if (statement is BreakNode) return false;
 			if (statement is ContinueNode) return false;
+			// throw 语句自带结束符
+			if (statement is ThrowNode) return false;
 			return true;
 		}
 

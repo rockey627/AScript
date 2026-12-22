@@ -1034,5 +1034,279 @@ namespace Test
 			StringAssert.Contains(code, "public System.Collections.Generic.List<int> list { get; set; } = new List<int>() { 1, 2 };");
 		}
 
+		[TestMethod]
+		public void Test15()
+		{
+			string source = @"
+int a = 10;
+int b = 20;
+a == b?1:2;
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			return a == b ? 1 : 2;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test16_try_catch_1()
+		{
+			string source = @"
+int a = 10;
+int b = 20;
+try{
+return a == b?1:2;
+}catch{
+return 0;
+}
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			try
+			{
+				return a == b ? 1 : 2;
+			}
+			catch
+			{
+				return 0;
+			}
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test16_try_catch_2()
+		{
+			string source = @"
+int a = 10;
+int b = 20;
+try{
+return a == b?1:2;
+}catch(Exception ex1){
+return 0;
+}
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			try
+			{
+				return a == b ? 1 : 2;
+			}
+			catch (System.Exception ex1)
+			{
+				return 0;
+			}
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test16_try_catch_3()
+		{
+			string source = @"
+int a = 10;
+int b = 20;
+try{
+return a == b?1:2;
+}catch(Exception ex1){
+return 0;
+}finally{
+a = 50;
+}
+b = 100;
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			try
+			{
+				return a == b ? 1 : 2;
+			}
+			catch (System.Exception ex1)
+			{
+				return 0;
+			}
+			finally
+			{
+				a = 50;
+			}
+			return b = 100;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test17_throw()
+		{
+			string source = @"
+int a = 10;
+int b = 20;
+try{
+return a == b?1:2;
+}catch(Exception ex1){
+throw new Exception('error:'+ex1.Message);
+}finally{
+a = 50;
+}
+b = 100;
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			try
+			{
+				return a == b ? 1 : 2;
+			}
+			catch (System.Exception ex1)
+			{
+				throw new System.Exception(""error:"" + ex1.Message);
+			}
+			finally
+			{
+				a = 50;
+			}
+			return b = 100;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test18_array()
+		{
+			string source = @"
+int a = 10;
+int b = 20;
+var list = new int[]{1,2,3,4};
+var aa = list[1:2]
+b + aa[1]
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			int a = 10;
+			int b = 20;
+			var list = new int[] { 1, 2, 3, 4 };
+			var aa = list[1..2];
+			return b + aa[1];
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
 	}
 }
