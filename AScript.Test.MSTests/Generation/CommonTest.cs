@@ -1308,5 +1308,206 @@ namespace Test
 			Assert.AreEqual(expected, code);
 		}
 
+		[TestMethod]
+		public void Test19_linq_where()
+		{
+			string source = @"
+var list = new List<int>();
+var q = from a in list
+	where a > 20
+	select a;
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list = new List<int>();
+			var q = from a in list
+				where a > 20
+				select a;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test20_linq_multi_from()
+		{
+			string source = @"
+var list1 = new List<int>();
+var list2 = new List<int>();
+var q = from a in list1
+	from b in list2
+	where a == b
+	orderby a descending
+	select new { a, b };
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list1 = new List<int>();
+			var list2 = new List<int>();
+			var q = from a in list1
+				from b in list2
+				where a == b
+				orderby a descending
+				select new { a, b };
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test21_linq_group_by()
+		{
+			string source = @"
+var list = new List<int>();
+var q = from a in list
+	group a by a into g
+	select new { g.Key, Count = g.Count() };
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list = new List<int>();
+			var q = from a in list
+				group a by a into g
+				select new { g.Key, Count = g.Count() };
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test22_linq_join()
+		{
+			string source = @"
+var list1 = new List<int>();
+var list2 = new List<int>();
+var q = from a in list1
+	join b in list2 on a equals b
+	where b > 10
+	select a;
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list1 = new List<int>();
+			var list2 = new List<int>();
+			var q = from a in list1
+				join b in list2 on a equals b
+				where b > 10
+				select a;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test23_linq_leftjoin()
+		{
+			string source = @"
+var list1 = new List<int>();
+var list2 = new List<int>();
+var q = from a in list1
+	join b in list2 on a equals b into bb
+	from c in bb.DefaultIfEmpty()
+	where c > 10
+	select a;
+";
+			var generator = new Generator(source, false);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			generator.MethodReturnType = typeof(int);
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public IDictionary<string, object> Context { get; set; }
+
+		public int Eval()
+		{
+			var list1 = new List<int>();
+			var list2 = new List<int>();
+			var q = from a in list1
+				join b in list2 on a equals b into bb
+				from c in bb.DefaultIfEmpty()
+				where c > 10
+				select a;
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
 	}
 }

@@ -20,6 +20,16 @@ namespace AScript.Generation
 		private ITreeNode _returnExpression;
 
 		/// <summary>
+		/// 查询语句中的透明标识符与其包含的变量
+		/// </summary>
+		private Dictionary<string, List<string>> _transparentVars;
+
+		/// <summary>
+		/// 是否输出合法的标识符（透明标识符不是合法的C#标识符）
+		/// </summary>
+		private bool _sanitizeIdentifiers;
+
+		/// <summary>
 		/// 缩进符
 		/// </summary>
 		public string Indentation { get; set; }
@@ -243,6 +253,9 @@ namespace AScript.Generation
 				case ThrowNode throwNode:
 					VisitThrowNode(throwNode);
 					break;
+				case QueryNode queryNode:
+					VisitQueryNode(queryNode);
+					break;
 				default:
 					throw new NotSupportedException($"not supported node '{node.GetType().Name}'");
 			}
@@ -456,7 +469,21 @@ namespace AScript.Generation
 
 		protected virtual void VisitVariableNode(VariableNode variableNode)
 		{
-			_writer.Write(variableNode.Name);
+			WriteIdentifier(variableNode.Name);
+		}
+
+		/// <summary>
+		/// 输出标识符，透明标识符不是合法的C#标识符，需要替换
+		/// </summary>
+		private void WriteIdentifier(string name)
+		{
+			if (_sanitizeIdentifiers && name != null && name.StartsWith("<>"))
+			{
+				_writer.Write("___");
+				_writer.Write(name.Substring(2));
+				return;
+			}
+			_writer.Write(name);
 		}
 
 		protected virtual void VisitDefineVarNode(DefineVarNode defineVarNode)
@@ -476,6 +503,21 @@ namespace AScript.Generation
 			bool isIndex = operatorNode.Name == "[]";
 			// 成员访问：obj.Name
 			bool isMemberAccess = operatorNode.Name == "." || operatorNode.Name == "?.";
+			if (isMemberAccess)
+			{
+				// 查询语句中的透明标识符还原为原始的变量名
+				if (operatorNode.Name == "."
+					&& TryResolveTransparentIdentifier(operatorNode, out string varName, out List<string> members))
+				{
+					_writer.Write(varName);
+					for (int i = 0; i < members.Count; i++)
+					{
+						_writer.Write(".");
+						_writer.Write(members[i]);
+					}
+					return;
+				}
+			}
 			if (operatorNode.Left != null)
 			{
 				Visit(operatorNode.Left);
@@ -556,6 +598,230 @@ namespace AScript.Generation
 			}
 		}
 
+		protected virtual void VisitQueryNode(QueryNode queryNode)
+		{
+			var parser = new QueryParser();
+			if (!parser.TryParse(queryNode))
+			{
+				// 不支持的查询语句结构，按方法语法输出
+				VisitQueryMethodSyntax(queryNode);
+				return;
+			}
+			var oldTransparentVars = _transparentVars;
+			_transparentVars = parser.TransparentVars;
+			try
+			{
+				// from 子句
+				_writer.Write("from ");
+				_writer.Write(parser.FirstVarName);
+				_writer.Write(" in ");
+				Visit(parser.Source);
+				// 其余子句按C#查询语法的顺序输出
+				foreach (var clause in parser.GetOrderedClauses())
+				{
+					switch (clause.Kind)
+					{
+						case "from":
+							WriteQueryClauseLine();
+							_writer.Write("from ");
+							_writer.Write(clause.VarName);
+							_writer.Write(" in ");
+							Visit(clause.Source);
+							break;
+						case "join":
+							WriteQueryClauseLine();
+							_writer.Write("join ");
+							_writer.Write(clause.VarName);
+							_writer.Write(" in ");
+							Visit(clause.Source);
+							_writer.Write(" on ");
+							Visit(clause.Key1);
+							_writer.Write(" equals ");
+							Visit(clause.Key2);
+							break;
+						case "where":
+							WriteQueryClauseLine();
+							_writer.Write("where ");
+							Visit(clause.Body);
+							break;
+						case "orderby":
+							WriteQueryClauseLine();
+							_writer.Write("orderby ");
+							Visit(clause.Body);
+							_writer.Write(clause.Descending ? " descending" : " ascending");
+							break;
+						case "thenby":
+							_writer.Write(", ");
+							Visit(clause.Body);
+							_writer.Write(clause.Descending ? " descending" : " ascending");
+							break;
+						case "groupby":
+							WriteQueryClauseLine();
+							_writer.Write("group ");
+							if (clause.Element != null)
+							{
+								Visit(clause.Element);
+							}
+							else
+							{
+								// 分组元素为当前变量
+								_writer.Write(clause.ScopeVar);
+							}
+							_writer.Write(" by ");
+							Visit(clause.Body);
+							if (!string.IsNullOrEmpty(clause.IntoName))
+							{
+								_writer.Write(" into ");
+								_writer.Write(clause.IntoName);
+							}
+							break;
+						case "select":
+							WriteQueryClauseLine();
+							_writer.Write("select ");
+							if (clause.Body != null)
+							{
+								WriteQuerySelectBody(clause.Body);
+							}
+							else
+							{
+								_writer.Write(clause.VarName);
+							}
+							break;
+					}
+				}
+			}
+			finally
+			{
+				_transparentVars = oldTransparentVars;
+			}
+		}
+
+		/// <summary>
+		/// 输出查询语句的子句行：换行并缩进
+		/// </summary>
+		private void WriteQueryClauseLine()
+		{
+			_writer.WriteLine();
+			_writer.Write(this.Indentation);
+			_writer.Write("\t");
+			_newline = false;
+		}
+
+		/// <summary>
+		/// 输出查询语句 select 子句的内容，匿名类型使用单行输出
+		/// </summary>
+		private void WriteQuerySelectBody(ITreeNode body)
+		{
+			NewNode newNode = body as NewNode;
+			if (newNode != null && string.IsNullOrEmpty(newNode.Name)
+				&& newNode.ArrayDimension == 0
+				&& newNode.InitProperties != null && newNode.InitProperties.Count > 0)
+			{
+				// 匿名类型：new { a.Name, b.Age }
+				_writer.Write("new { ");
+				for (int i = 0; i < newNode.InitProperties.Count; i++)
+				{
+					if (i > 0) _writer.Write(", ");
+					WriteQuerySelectProperty(newNode.InitProperties[i]);
+				}
+				_writer.Write(" }");
+				return;
+			}
+			Visit(body);
+		}
+
+		/// <summary>
+		/// 输出查询语句 select 子句中匿名类型的成员
+		/// </summary>
+		private void WriteQuerySelectProperty(ITreeNode property)
+		{
+			OperatorNode operatorNode = property as OperatorNode;
+			if (operatorNode != null)
+			{
+				if (operatorNode.Name == "=" && operatorNode.Left is VariableNode leftVar)
+				{
+					// Name = value
+					_writer.Write(leftVar.Name);
+					_writer.Write(" = ");
+					Visit(operatorNode.Right);
+					return;
+				}
+				if ((operatorNode.Name == "." || operatorNode.Name == "?.")
+					&& operatorNode.Right is VariableNode rightVar)
+				{
+					// obj.Name
+					Visit(operatorNode);
+					return;
+				}
+			}
+			Visit(property);
+		}
+
+		/// <summary>
+		/// 不支持的查询语句结构，按方法语法输出
+		/// </summary>
+		private void VisitQueryMethodSyntax(QueryNode queryNode)
+		{
+			bool oldSanitize = _sanitizeIdentifiers;
+			_sanitizeIdentifiers = true;
+			try
+			{
+				Visit(queryNode.Source);
+			}
+			finally
+			{
+				_sanitizeIdentifiers = oldSanitize;
+			}
+		}
+
+		/// <summary>
+		/// 尝试将透明标识符（&lt;&gt;h__TransparentIdentifierN）还原为原始的变量名
+		/// </summary>
+		/// <param name="node">成员访问节点</param>
+		/// <param name="varName">还原后的变量名</param>
+		/// <param name="members">剩余的成员访问</param>
+		/// <returns>还原成功返回true</returns>
+		private bool TryResolveTransparentIdentifier(OperatorNode node, out string varName, out List<string> members)
+		{
+			varName = null;
+			members = null;
+			if (_transparentVars == null || _transparentVars.Count == 0) return false;
+			// 收集成员访问路径
+			var path = new List<string>();
+			ITreeNode current = node;
+			while (current is OperatorNode operatorNode
+				&& operatorNode.Name == "."
+				&& operatorNode.Right is VariableNode rightVar)
+			{
+				path.Insert(0, rightVar.Name);
+				current = operatorNode.Left;
+			}
+			if (!(current is VariableNode rootVar)) return false;
+			if (!_transparentVars.TryGetValue(rootVar.Name, out var contents)) return false;
+			// 逐层还原
+			string scope = rootVar.Name;
+			int index = 0;
+			while (true)
+			{
+				if (index >= path.Count) return false;
+				string next = path[index];
+				if (!_transparentVars.TryGetValue(scope, out var scopeContents)) return false;
+				if (!scopeContents.Contains(next)) return false;
+				if (_transparentVars.ContainsKey(next))
+				{
+					// 透明标识符，继续向内层还原
+					scope = next;
+					index++;
+					continue;
+				}
+				varName = next;
+				index++;
+				break;
+			}
+			members = path.GetRange(index, path.Count - index);
+			return true;
+		}
+
 		protected virtual void VisitBreakNode(BreakNode breakNode)
 		{
 			_writer.WriteLine("break;");
@@ -623,7 +889,7 @@ namespace AScript.Generation
 				// 单个未指定类型的参数：a => ...
 				if (defineFuncNode.Args.Length == 1 && string.IsNullOrEmpty(defineFuncNode.Args[0].Type))
 				{
-					_writer.Write(defineFuncNode.Args[0].Name);
+					WriteIdentifier(defineFuncNode.Args[0].Name);
 				}
 				else
 				{
@@ -646,7 +912,7 @@ namespace AScript.Generation
 							_writer.Write("object");
 						}
 						_writer.Write(" ");
-						_writer.Write(arg.Name);
+						WriteIdentifier(arg.Name);
 					}
 					_writer.Write(")");
 				}
@@ -1607,6 +1873,314 @@ namespace AScript.Generation
 				_writer.Write(" ");
 				_writer.Write(item.Key);
 				i++;
+			}
+		}
+
+		/// <summary>
+		/// LINQ 查询语句的子句
+		/// </summary>
+		private class QueryClauseInfo
+		{
+			/// <summary>
+			/// 子句类型：from、where、select、orderby、thenby、groupby、join
+			/// </summary>
+			public string Kind { get; set; }
+			/// <summary>
+			/// 变量名（from、join 子句）
+			/// </summary>
+			public string VarName { get; set; }
+			/// <summary>
+			/// 数据源（from、join 子句）
+			/// </summary>
+			public ITreeNode Source { get; set; }
+			/// <summary>
+			/// 表达式（where、select、orderby、groupby 子句）
+			/// </summary>
+			public ITreeNode Body { get; set; }
+			/// <summary>
+			/// 分组元素（groupby 子句）
+			/// </summary>
+			public ITreeNode Element { get; set; }
+			/// <summary>
+			/// 连接键（join 子句）
+			/// </summary>
+			public ITreeNode Key1 { get; set; }
+			/// <summary>
+			/// 连接键（join 子句）
+			/// </summary>
+			public ITreeNode Key2 { get; set; }
+			/// <summary>
+			/// 是否降序（orderby、thenby 子句）
+			/// </summary>
+			public bool Descending { get; set; }
+			/// <summary>
+			/// 子句所在作用域的变量名
+			/// </summary>
+			public string ScopeVar { get; set; }
+			/// <summary>
+			/// 分组变量名（groupby 子句）
+			/// </summary>
+			public string IntoName { get; set; }
+		}
+
+		/// <summary>
+		/// LINQ 查询语句解析器：将查询节点的方法调用链还原为查询语句的子句
+		/// </summary>
+		private class QueryParser
+		{
+			private readonly List<QueryClauseInfo> _Clauses = new List<QueryClauseInfo>();
+			private readonly Dictionary<string, List<string>> _TransparentVars = new Dictionary<string, List<string>>();
+			/// <summary>
+			/// 待绑定的透明标识符内容
+			/// </summary>
+			private List<string> _PendingTransparentVars;
+
+			/// <summary>
+			/// 数据源
+			/// </summary>
+			public ITreeNode Source { get; private set; }
+			/// <summary>
+			/// 第一个 from 子句的变量名
+			/// </summary>
+			public string FirstVarName { get; private set; }
+			/// <summary>
+			/// 透明标识符与其包含的变量
+			/// </summary>
+			public Dictionary<string, List<string>> TransparentVars => _TransparentVars;
+
+			public bool TryParse(QueryNode queryNode)
+			{
+				if (queryNode.Source == null) return false;
+				if (!ParseNode(queryNode.Source)) return false;
+				// 第一个 from 子句的变量名为最内层子句所在作用域的变量
+				FirstVarName = _Clauses.Count > 0 ? _Clauses[0].ScopeVar : queryNode.CurrentVarName;
+				if (string.IsNullOrEmpty(FirstVarName)) return false;
+				// 分组子句的分组变量名为其后一个子句所在作用域的变量
+				for (int i = 0; i < _Clauses.Count; i++)
+				{
+					if (_Clauses[i].Kind != "groupby") continue;
+					if (i + 1 < _Clauses.Count)
+					{
+						_Clauses[i].IntoName = _Clauses[i + 1].ScopeVar;
+					}
+				}
+				// 没有 select 子句时补充 select 子句
+				if (GetClause("select") == null)
+				{
+					var group = GetClause("groupby");
+					string varName = FirstVarName;
+					if (group != null)
+					{
+						varName = string.IsNullOrEmpty(group.IntoName) ? group.ScopeVar : group.IntoName;
+					}
+					_Clauses.Add(new QueryClauseInfo { Kind = "select", VarName = varName });
+				}
+				return true;
+			}
+
+			/// <summary>
+			/// 按C#查询语法的顺序输出子句：from/join（保持源码顺序）、where、orderby、groupby、select
+			/// </summary>
+			public List<QueryClauseInfo> GetOrderedClauses()
+			{
+				var result = new List<QueryClauseInfo>();
+				// from、join 子句可以交错，保持源码顺序
+				foreach (var clause in _Clauses)
+				{
+					if (clause.Kind == "from" || clause.Kind == "join") result.Add(clause);
+				}
+				result.AddRange(GetClauses("where"));
+				result.AddRange(GetClauses("orderby"));
+				result.AddRange(GetClauses("thenby"));
+				result.AddRange(GetClauses("groupby"));
+				result.AddRange(GetClauses("select"));
+				return result;
+			}
+
+			private List<QueryClauseInfo> GetClauses(string kind)
+			{
+				var result = new List<QueryClauseInfo>();
+				foreach (var clause in _Clauses)
+				{
+					if (clause.Kind == kind) result.Add(clause);
+				}
+				return result;
+			}
+
+			private QueryClauseInfo GetClause(string kind)
+			{
+				foreach (var clause in _Clauses)
+				{
+					if (clause.Kind == kind) return clause;
+				}
+				return null;
+			}
+
+			private bool ParseNode(ITreeNode node)
+			{
+				CallFuncNode call = node as CallFuncNode;
+				if (call == null || call.Target != null || call.Args == null)
+				{
+					// 数据源
+					Source = node;
+					return true;
+				}
+				switch (call.Name)
+				{
+					case "Where":
+					case "Select":
+						{
+							DefineFuncNode lambda = GetLambda(call, 1);
+							if (lambda == null)
+							{
+								Source = node;
+								return true;
+							}
+							if (!ParseNode(call.Args[0])) return false;
+							AddClause(new QueryClauseInfo
+							{
+								Kind = call.Name == "Where" ? "where" : "select",
+								Body = lambda.Body,
+								ScopeVar = GetScopeVar(lambda)
+							});
+							return true;
+						}
+					case "OrderBy":
+					case "OrderByDescending":
+					case "ThenBy":
+					case "ThenByDescending":
+						{
+							DefineFuncNode lambda = GetLambda(call, 1);
+							if (lambda == null)
+							{
+								Source = node;
+								return true;
+							}
+							if (!ParseNode(call.Args[0])) return false;
+							AddClause(new QueryClauseInfo
+							{
+								Kind = call.Name.StartsWith("ThenBy") ? "thenby" : "orderby",
+								Body = lambda.Body,
+								Descending = call.Name.EndsWith("Descending"),
+								ScopeVar = GetScopeVar(lambda)
+							});
+							return true;
+						}
+					case "GroupBy":
+						{
+							DefineFuncNode keyLambda = GetLambda(call, 1);
+							if (keyLambda == null)
+							{
+								Source = node;
+								return true;
+							}
+							if (!ParseNode(call.Args[0])) return false;
+							DefineFuncNode elementLambda = call.Args.Length > 2 ? GetLambda(call, 2) : null;
+							AddClause(new QueryClauseInfo
+							{
+								Kind = "groupby",
+								Body = keyLambda.Body,
+								Element = elementLambda == null ? null : elementLambda.Body,
+								ScopeVar = GetScopeVar(keyLambda)
+							});
+							return true;
+						}
+					case "Join":
+						{
+							if (call.Args.Length < 5) return false;
+							DefineFuncNode key1 = GetLambda(call, 2);
+							DefineFuncNode key2 = GetLambda(call, 3);
+							DefineFuncNode result = GetLambda(call, 4);
+							if (key1 == null || key2 == null || result == null) return false;
+							if (!ParseNode(call.Args[0])) return false;
+							AddClause(new QueryClauseInfo
+							{
+								Kind = "join",
+								VarName = GetScopeVar(key2),
+								Source = call.Args[1],
+								Key1 = key1.Body,
+								Key2 = key2.Body,
+								ScopeVar = GetScopeVar(key1)
+							});
+							BindTransparentVars(result);
+							return true;
+						}
+					case "SelectMany":
+						{
+							if (call.Args.Length < 3) return false;
+							DefineFuncNode collection = GetLambda(call, 1);
+							DefineFuncNode result = GetLambda(call, 2);
+							if (collection == null || result == null) return false;
+							if (!ParseNode(call.Args[0])) return false;
+							AddClause(new QueryClauseInfo
+							{
+								Kind = "from",
+								VarName = GetSecondArgName(result),
+								Source = collection.Body,
+								ScopeVar = GetScopeVar(collection)
+							});
+							BindTransparentVars(result);
+							return true;
+						}
+					default:
+						if (IsQueryClauseCall(call))
+						{
+							// 查询结构中不支持的调用
+							return false;
+						}
+						Source = node;
+						return true;
+				}
+			}
+
+			/// <summary>
+			/// 判断是否为查询语句的调用（查询语句中的调用没有调用目标）
+			/// </summary>
+			private static bool IsQueryClauseCall(CallFuncNode call)
+			{
+				if (call.Args.Length > 1 && call.Args[1] is DefineFuncNode) return true;
+				if (call.Args.Length > 2 && call.Args[2] is DefineFuncNode) return true;
+				return false;
+			}
+
+			private void AddClause(QueryClauseInfo clause)
+			{
+				_Clauses.Add(clause);
+				// 绑定透明标识符
+				if (_PendingTransparentVars != null
+					&& !string.IsNullOrEmpty(clause.ScopeVar)
+					&& clause.ScopeVar.StartsWith("<>"))
+				{
+					_TransparentVars[clause.ScopeVar] = _PendingTransparentVars;
+					_PendingTransparentVars = null;
+				}
+			}
+
+			/// <summary>
+			/// 记录待绑定的透明标识符内容，其变量名为结果选择器（匿名类型）的成员
+			/// </summary>
+			private void BindTransparentVars(DefineFuncNode result)
+			{
+				if (result.Args == null || result.Args.Length < 2) return;
+				_PendingTransparentVars = new List<string> { result.Args[0].Name, result.Args[1].Name };
+			}
+
+			private static DefineFuncNode GetLambda(CallFuncNode call, int index)
+			{
+				if (call.Args == null || index >= call.Args.Length) return null;
+				return call.Args[index] as DefineFuncNode;
+			}
+
+			private static string GetScopeVar(DefineFuncNode lambda)
+			{
+				if (lambda.Args == null || lambda.Args.Length == 0) return null;
+				return lambda.Args[0].Name;
+			}
+
+			private static string GetSecondArgName(DefineFuncNode lambda)
+			{
+				if (lambda.Args == null || lambda.Args.Length < 2) return null;
+				return lambda.Args[1].Name;
 			}
 		}
 	}
