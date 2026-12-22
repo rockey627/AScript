@@ -237,6 +237,9 @@ namespace AScript.Generation
 				case ContinueNode continueNode:
 					VisitContinueNode(continueNode);
 					break;
+				case TryNode tryNode:
+					VisitTryNode(tryNode);
+					break;
 				default:
 					throw new NotSupportedException($"not supported node '{node.GetType().Name}'");
 			}
@@ -297,6 +300,8 @@ namespace AScript.Generation
 			// 语句块、函数定义
 			if (statement is BlockNode) return true;
 			if (statement is DefineFuncNode) return true;
+			// try 语句
+			if (statement is TryNode) return true;
 			// if 语句
 			if (statement is IfNode) return true;
 			// 循环语句
@@ -305,6 +310,69 @@ namespace AScript.Generation
 			if (statement is WhileNode) return true;
 			if (statement is ForeachNode) return true;
 			return false;
+		}
+
+		protected virtual void VisitTryNode(TryNode tryNode)
+		{
+			// try
+			_writer.Write("try");
+			_writer.WriteLine();
+			_newline = true;
+			WriteStatementBlock(tryNode.TryBody);
+			// catch
+			if (tryNode.CatchNodes != null)
+			{
+				for (int i = 0; i < tryNode.CatchNodes.Count; i++)
+				{
+					var catchNode = tryNode.CatchNodes[i];
+					WriteIndentation();
+					_writer.Write("catch");
+					WriteCatchException(catchNode.Item1);
+					_writer.WriteLine();
+					_newline = true;
+					WriteStatementBlock(catchNode.Item2);
+				}
+			}
+			// finally
+			if (tryNode.FinallyBody != null)
+			{
+				WriteIndentation();
+				_writer.Write("finally");
+				_writer.WriteLine();
+				_newline = true;
+				WriteStatementBlock(tryNode.FinallyBody);
+			}
+			_newline = true;
+		}
+
+		/// <summary>
+		/// 输出 catch 语句的异常变量：catch (Exception ex)
+		/// </summary>
+		/// <param name="exVar">异常变量，catch 语句未声明异常变量时为空</param>
+		private void WriteCatchException(DefineVarNode exVar)
+		{
+			if (exVar == null) return;
+			string typeName = exVar.Type;
+			if (string.IsNullOrEmpty(typeName))
+			{
+				if (exVar.SystemType != null)
+				{
+					typeName = GenerateTypes.GetTypeName(exVar.SystemType);
+				}
+			}
+			else
+			{
+				typeName = GetTypeName(typeName);
+			}
+			if (string.IsNullOrEmpty(typeName)) return;
+			_writer.Write(" (");
+			_writer.Write(typeName);
+			if (!string.IsNullOrEmpty(exVar.Name))
+			{
+				_writer.Write(" ");
+				_writer.Write(exVar.Name);
+			}
+			_writer.Write(")");
 		}
 
 		protected virtual void VisitObjectNode(ObjectNode objectNode)
@@ -1251,6 +1319,8 @@ namespace AScript.Generation
 			// 语句块、函数定义、if 语句以 '}' 结束
 			if (statement is BlockNode) return false;
 			if (statement is DefineFuncNode) return false;
+			// try 语句以 '}' 结束
+			if (statement is TryNode) return false;
 			if (statement is IfNode) return false;
 			if (statement is ForIntNode) return false;
 			if (statement is ForNode) return false;
