@@ -52,6 +52,34 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <returns></returns>
 		public static TemplateCompletionResult GetCompletions(TemplateDocument document, int caret)
 		{
+			TemplateCompletionResult result = GetCompletionsCore(document, caret, out string prefix);
+			if (result == null) return TemplateCompletionResult.Empty;
+			return SortResult(result, prefix);
+		}
+
+		/// <summary>
+		/// <para>按匹配程度对补全列表排序</para>
+		/// <para>优先级：匹配起始下标 → 匹配数 → 大小写一致 → 补全项字符串排序</para>
+		/// </summary>
+		/// <param name="result">补全结果</param>
+		/// <param name="prefix">正在输入的内容</param>
+		private static TemplateCompletionResult SortResult(TemplateCompletionResult result, string prefix)
+		{
+			if (result.Items.Count < 2) return result;
+			var items = new List<TemplateCompletionEntry>(result.Items);
+			SortItems(items, prefix);
+			return new TemplateCompletionResult(result.ApplicableStart, result.ApplicableLength, items, result.HasMatches);
+		}
+
+		/// <summary>
+		/// <para>获取指定位置的补全结果</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		/// <param name="prefix">正在输入的内容</param>
+		private static TemplateCompletionResult GetCompletionsCore(TemplateDocument document, int caret, out string prefix)
+		{
+			prefix = null;
 			if (document == null) return TemplateCompletionResult.Empty;
 			if (caret < 0 || caret > document.Text.Length) return TemplateCompletionResult.Empty;
 
@@ -79,7 +107,7 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			int wordStart = FindWordStart(text, effectiveCaret, region.ContentStart);
-			string prefix = text.Substring(wordStart, effectiveCaret - wordStart);
+			prefix = text.Substring(wordStart, effectiveCaret - wordStart);
 			// 光标之后的标识符字符也会被补全项替换
 			int wordEnd = FindWordEnd(text, effectiveCaret);
 
@@ -706,21 +734,167 @@ namespace AScriptToolkit.TemplateLanguage
 			if (result == null || result.Items.Count == 0) return -1;
 			if (string.IsNullOrEmpty(prefix)) return -1;
 
-			int best = -1;
-			int bestLength = int.MaxValue;
+			// 补全列表已经按匹配程度排序，取第一个匹配的项
 			for (int i = 0; i < result.Items.Count; i++)
 			{
-				var item = result.Items[i];
-				if (!item.DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
-				// 多个项都能匹配时，取与已输入内容最接近的那个
-				if (item.DisplayText.Length < bestLength)
-				{
-					bestLength = item.DisplayText.Length;
-					best = i;
-				}
+				if (result.Items[i].DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return i;
 			}
-			return best;
+			return -1;
 		}
+
+		#region 排序
+
+		/// <summary>
+		/// <para>补全项的匹配情况</para>
+		/// </summary>
+		private struct MatchInfo
+		{
+			/// <summary>匹配的起始下标，没有匹配时为 int.MaxValue</summary>
+			public int StartIndex;
+			/// <summary>连续匹配的字符数</summary>
+			public int MatchCount;
+			/// <summary>匹配时的大小写是否完全一致</summary>
+			public bool CaseExact;
+		}
+
+		/// <summary>
+		/// <para>按匹配程度对补全列表排序</para>
+		/// <para>优先级：匹配起始下标 → 匹配数 → 大小写一致 → 补全项字符串排序</para>
+		/// <para>匹配起始下标：正在输入的内容在补全项中开始匹配的位置，越小越靠前；</para>
+		/// <para>匹配数：连续匹配的字符数，越多越靠前；</para>
+		/// <para>大小写一致：大小写完全相同的项比忽略大小写的项靠前；</para>
+		/// <para>补全项字符串排序：以上都相同时按补全项的字符串排序。</para>
+		/// </summary>
+		/// <param name="items">补全项列表（就地排序）</param>
+		/// <param name="prefix">正在输入的内容</param>
+		public static void SortItems(List<TemplateCompletionEntry> items, string prefix)
+		{
+			if (items == null || items.Count < 2) return;
+			string text = prefix ?? string.Empty;
+
+			// 记录原来的序号，保证排序结果稳定
+			var indexed = new List<KeyValuePair<int, TemplateCompletionEntry>>(items.Count);
+			for (int i = 0; i < items.Count; i++)
+			{
+				indexed.Add(new KeyValuePair<int, TemplateCompletionEntry>(i, items[i]));
+			}
+			indexed.Sort(delegate (KeyValuePair<int, TemplateCompletionEntry> a, KeyValuePair<int, TemplateCompletionEntry> b)
+			{
+				int result = Compare(a.Value, b.Value, text);
+				if (result != 0) return result;
+				return a.Key.CompareTo(b.Key);
+			});
+			for (int i = 0; i < indexed.Count; i++)
+			{
+				items[i] = indexed[i].Value;
+			}
+		}
+
+		/// <summary>
+		/// 比较两个补全项的匹配程度
+		/// </summary>
+		private static int Compare(TemplateCompletionEntry a, TemplateCompletionEntry b, string prefix)
+		{
+			MatchInfo ma = Match(a.DisplayText, prefix);
+			MatchInfo mb = Match(b.DisplayText, prefix);
+
+			// 匹配起始下标：越小越靠前
+			int result = ma.StartIndex.CompareTo(mb.StartIndex);
+			if (result != 0) return result;
+			// 匹配数：越多越靠前
+			result = mb.MatchCount.CompareTo(ma.MatchCount);
+			if (result != 0) return result;
+			// 大小写一致：完全一致的靠前
+			result = mb.CaseExact.CompareTo(ma.CaseExact);
+			if (result != 0) return result;
+			// 补全项字符串排序
+			result = string.Compare(a.DisplayText, b.DisplayText, StringComparison.OrdinalIgnoreCase);
+			if (result != 0) return result;
+			return string.Compare(a.DisplayText, b.DisplayText, StringComparison.Ordinal);
+		}
+
+		/// <summary>
+		/// <para>计算正在输入的内容与补全项的匹配情况</para>
+		/// <para>匹配方式与编辑器的模糊匹配一致：</para>
+		/// <para>按顺序逐个字符地匹配（忽略大小写），匹配不上时该补全项排在最后。</para>
+		/// </summary>
+		/// <param name="candidate">补全项</param>
+		/// <param name="prefix">正在输入的内容</param>
+		private static MatchInfo Match(string candidate, string prefix)
+		{
+			var info = new MatchInfo { StartIndex = int.MaxValue, MatchCount = 0, CaseExact = false };
+			if (string.IsNullOrEmpty(candidate)) return info;
+			// 没有正在输入的内容：所有项都一样，最终按字符串排序
+			if (string.IsNullOrEmpty(prefix))
+			{
+				info.StartIndex = 0;
+				info.CaseExact = true;
+				return info;
+			}
+
+			int start;
+			int count;
+			// 先找大小写完全一致的匹配
+			if (TryMatch(candidate, prefix, true, out start, out count))
+			{
+				info.StartIndex = start;
+				info.MatchCount = count;
+				info.CaseExact = true;
+				return info;
+			}
+			// 再找忽略大小写的匹配
+			if (TryMatch(candidate, prefix, false, out start, out count))
+			{
+				info.StartIndex = start;
+				info.MatchCount = count;
+			}
+			return info;
+		}
+
+		/// <summary>
+		/// <para>在补全项中查找正在输入的内容</para>
+		/// <para>按顺序逐个字符地匹配，返回匹配的起始下标与连续匹配的字符数。</para>
+		/// </summary>
+		/// <param name="candidate">补全项</param>
+		/// <param name="prefix">正在输入的内容</param>
+		/// <param name="caseSensitive">是否区分大小写</param>
+		/// <param name="start">匹配的起始下标</param>
+		/// <param name="matchCount">连续匹配的字符数</param>
+		/// <returns>匹配成功时返回 true</returns>
+		private static bool TryMatch(string candidate, string prefix, bool caseSensitive, out int start, out int matchCount)
+		{
+			start = 0;
+			matchCount = 0;
+			int index = 0;
+			int first = -1;
+			int last = -2;
+			int run = 0;
+			for (int i = 0; i < candidate.Length && index < prefix.Length; i++)
+			{
+				bool equal;
+				if (caseSensitive)
+				{
+					equal = candidate[i] == prefix[index];
+				}
+				else
+				{
+					equal = char.ToUpperInvariant(candidate[i]) == char.ToUpperInvariant(prefix[index]);
+				}
+				if (!equal) continue;
+				if (first < 0) first = i;
+				// 连续匹配时延长连续的长度，否则重新开始
+				run = (i == last + 1) ? run + 1 : 1;
+				last = i;
+				if (run > matchCount) matchCount = run;
+				index++;
+			}
+			if (index < prefix.Length) return false;
+			start = first;
+			return true;
+		}
+
+		#endregion
+
 
 		/// <summary>
 		/// <para>是否有比已输入内容更完整的补全项</para>

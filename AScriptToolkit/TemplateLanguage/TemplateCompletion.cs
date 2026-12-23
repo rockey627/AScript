@@ -74,13 +74,26 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 种类
 		/// </summary>
 		public TemplateCompletionKind Kind { get; private set; }
+		/// <summary>
+		/// <para>用于过滤（匹配）的文本</para>
+		/// <para>默认与显示文本相同；变量的显示文本带有「(局部变量)」这样的前缀，</para>
+		/// <para>过滤时用名字本身，编辑器自身的匹配位置才与我们的排序一致</para>
+		/// </summary>
+		public string FilterText { get; private set; }
 
 		public TemplateCompletionEntry(string displayText, string insertText, string description, TemplateCompletionKind kind)
+			: this(displayText, insertText, description, kind, null)
+		{
+		}
+
+		public TemplateCompletionEntry(string displayText, string insertText, string description, TemplateCompletionKind kind,
+			string filterText)
 		{
 			this.DisplayText = displayText;
 			this.InsertText = string.IsNullOrEmpty(insertText) ? displayText : insertText;
 			this.Description = description;
 			this.Kind = kind;
+			this.FilterText = string.IsNullOrEmpty(filterText) ? displayText : filterText;
 		}
 
 		public TemplateCompletionEntry(TemplateSymbol symbol) : this(symbol.Name, symbol.Name, symbol.Description, symbol.Kind)

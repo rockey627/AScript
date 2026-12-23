@@ -730,7 +730,15 @@ namespace AScriptToolkit.TemplateLanguage
 			lock (_sync)
 			{
 				ScopeData scope = ActiveScope;
-				if (scope == null) return result;
+				if (scope == null)
+				{
+					// 没有项目范围时（例如模板不在任何项目中），框架中的类型仍然可用
+					var coreTypes = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+					MergeClrTypes(coreTypes, _coreTypesByFullName);
+					List<Type> core;
+					if (coreTypes.TryGetValue(ns, out core)) result.AddRange(core);
+					return result;
+				}
 				List<Type> list;
 				if (scope.ClrTypesByNamespace.TryGetValue(ns, out list)) result.AddRange(list);
 			}
@@ -1311,6 +1319,13 @@ namespace AScriptToolkit.TemplateLanguage
 			var typesByFullName = new Dictionary<string, Type>(StringComparer.Ordinal);
 			var typesBySimpleName = new Dictionary<string, Type>(StringComparer.Ordinal);
 
+			// 框架基础库有可能还没有被加载，先把它们加载进来，
+			// 保证常用命名空间（System.Linq 等）中的类型始终可以补全
+			foreach (string name in _coreAssemblyNames)
+			{
+				EnsureAssemblyLoaded(name);
+			}
+
 			Assembly[] assemblies;
 			try
 			{
@@ -1345,6 +1360,39 @@ namespace AScriptToolkit.TemplateLanguage
 				_coreTypesByNamespace = typesByNamespace;
 				_coreTypesByFullName = typesByFullName;
 				_coreTypesBySimpleName = typesBySimpleName;
+			}
+		}
+
+		/// <summary>
+		/// <para>确保框架基础库已经被加载</para>
+		/// <para>框架基础库在宿主进程中是现成的，加载它们没有额外的代价，</para>
+		/// <para>但能保证补全时常用命名空间中的类型总是可用</para>
+		/// </summary>
+		/// <param name="simpleName">程序集的简单名</param>
+		private static void EnsureAssemblyLoaded(string simpleName)
+		{
+			try
+			{
+				Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
+				foreach (Assembly assembly in assemblies)
+				{
+					if (assembly == null || assembly.IsDynamic) continue;
+					string name;
+					try
+					{
+						name = assembly.GetName().Name;
+					}
+					catch (Exception)
+					{
+						continue;
+					}
+					if (string.Equals(name, simpleName, StringComparison.OrdinalIgnoreCase)) return;
+				}
+				Assembly.Load(simpleName);
+			}
+			catch (Exception)
+			{
+				// 加载不了就算了，这些程序集不是必须的
 			}
 		}
 
@@ -1414,8 +1462,10 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>判断进程内已加载的程序集是否应该出现在当前范围中</para>
-		/// <para>编译产物（bin / obj 下的 dll）只在它所属的项目范围内可见，</para>
-		/// <para>其它程序集（框架、VS 自身、第三方库）所有范围都可见</para>
+		/// <para>只有与当前项目有关的程序集才参与补全：</para>
+		/// <para>项目自身的编译产物，以及位于项目目录下的程序集；</para>
+		/// <para>VS 自身、其它扩展、框架程序集与当前项目没有关系，</para>
+		/// <para>它们会带来无关的命名空间与类型（例如 VS 编辑器内部的 ITextRange）</para>
 		/// </summary>
 		private static bool IsVisibleToScope(Assembly assembly, ScopeData scope)
 		{
@@ -1435,11 +1485,29 @@ namespace AScriptToolkit.TemplateLanguage
 				// 从内存加载的程序集没有 Location，用加载时记录的来源路径判断
 				location = AssemblyMemoryLoader.GetSourcePath(assembly);
 			}
-			if (string.IsNullOrEmpty(location)) return true;
+			if (string.IsNullOrEmpty(location)) return false;
 
 			string owner;
-			if (!_outputOwners.TryGetValue(location, out owner)) return true;
-			return string.Equals(owner, scope.Key, StringComparison.OrdinalIgnoreCase);
+			if (_outputOwners.TryGetValue(location, out owner))
+			{
+				return string.Equals(owner, scope.Key, StringComparison.OrdinalIgnoreCase);
+			}
+			// 位于项目目录下的程序集（例如项目引用的程序集）属于当前项目
+			return IsUnderDirectory(location, scope.Key);
+		}
+
+		/// <summary>
+		/// <para>判断路径是否位于指定的目录之下</para>
+		/// </summary>
+		/// <param name="path">路径</param>
+		/// <param name="directory">目录</param>
+		private static bool IsUnderDirectory(string path, string directory)
+		{
+			if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(directory)) return false;
+			string normalizedPath = path.Replace('/', '\\').TrimEnd('\\');
+			string normalizedDirectory = directory.Replace('/', '\\').TrimEnd('\\');
+			if (normalizedDirectory.Length == 0) return false;
+			return normalizedPath.StartsWith(normalizedDirectory + "\\", StringComparison.OrdinalIgnoreCase);
 		}
 
 		/// <summary>
@@ -1699,10 +1767,40 @@ namespace AScriptToolkit.TemplateLanguage
 				if (string.IsNullOrEmpty(simpleName)) continue;
 				if (AssemblyMemoryLoader.IsLoaded(simpleName)) continue;
 				if (AssemblyMemoryLoader.HasCandidate(simpleName)) continue;
+				// 框架自带的程序集由宿主进程提供，没有被加载不代表无法使用
+				if (IsFrameworkAssembly(simpleName)) continue;
 				return false;
 			}
 			return true;
 		}
+
+		/// <summary>
+		/// <para>是否是框架自带的程序集</para>
+		/// <para>这些程序集由宿主进程（VS 是 .NET Framework 4.x）提供，</para>
+		/// <para>引用它们不会导致程序集无法使用</para>
+		/// </summary>
+		/// <param name="simpleName">程序集的简单名</param>
+		private static bool IsFrameworkAssembly(string simpleName)
+		{
+			if (string.IsNullOrEmpty(simpleName)) return false;
+			if (simpleName == "mscorlib" || simpleName == "netstandard") return true;
+			if (simpleName.StartsWith("System.", StringComparison.Ordinal)) return true;
+			foreach (string name in _frameworkAssemblyNames)
+			{
+				if (string.Equals(simpleName, name, StringComparison.OrdinalIgnoreCase)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 框架自带的程序集（不在 System.* 命名空间中的那些）
+		/// </summary>
+		private static readonly string[] _frameworkAssemblyNames = new[]
+		{
+			"System", "Microsoft.CSharp", "Microsoft.VisualBasic", "Microsoft.Win32",
+			"Microsoft.Win32.Registry", "WindowsBase", "PresentationCore", "PresentationFramework",
+			"UIAutomationClient", "UIAutomationProvider", "UIAutomationTypes",
+		};
 
 		/// <summary>
 		/// 把类型登记到命名空间中

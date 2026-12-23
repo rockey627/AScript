@@ -114,12 +114,19 @@ namespace AScriptToolkit.TemplateLanguage
 			// 避免同一程序集被加载成多份（不同实例的类型无法互相赋值）
 			if (name != null)
 			{
+				int wanted = GetFrameworkScore(fullPath);
 				foreach (Assembly loaded in AppDomain.CurrentDomain.GetAssemblies())
 				{
 					try
 					{
 						if (loaded.IsDynamic) continue;
-						if (loaded.GetName().FullName == name.FullName) return loaded;
+						if (loaded.GetName().FullName != name.FullName) continue;
+						// 同一个程序集的不同目标框架版本标识相同：
+						// 已经在进程里的那份如果更不适合宿主（例如只有 netstandard 版本），
+						// 就不要复用它，否则它的类型在枚举时会失败
+						string source = GetSourcePath(loaded);
+						if (!string.IsNullOrEmpty(source) && GetFrameworkScore(source) > wanted) continue;
+						return loaded;
 					}
 					catch (Exception)
 					{
@@ -209,9 +216,13 @@ namespace AScriptToolkit.TemplateLanguage
 				if (string.IsNullOrEmpty(simpleName)) continue;
 				if (IsLoaded(simpleName)) continue;
 
-				string path = FindCandidatePath(simpleName);
-				if (path == null) continue;
-				Load(path);
+				// 候选可能有多个（多目标框架、NuGet 的 lib/ref 目录），
+				// 逐个尝试，直到依赖被成功加载
+				foreach (string candidate in GetCandidatePaths(simpleName))
+				{
+					Load(candidate);
+					if (IsLoaded(simpleName)) break;
+				}
 			}
 		}
 
@@ -255,10 +266,15 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 查找同名程序集的候选路径
+		/// 查找同名程序集的候选路径（按加载成功率排序）
 		/// </summary>
-		private static string FindCandidatePath(string simpleName)
+		/// <remarks>
+		/// 同一个程序集可能有多个副本（多目标框架、NuGet 的 lib/ref 目录），
+		/// 宿主进程是 .NET Framework，只能使用面向 .NET Framework 的那一份，
+		/// 因此按「框架优先」的顺序返回候选</remarks>
+		private static List<string> GetCandidatePaths(string simpleName)
 		{
+			var result = new List<string>();
 			List<string> candidates;
 			lock (_sync)
 			{
@@ -270,7 +286,7 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					try
 					{
-						if (File.Exists(candidate)) return candidate;
+						if (File.Exists(candidate) && !IsReferenceAssemblyPath(candidate)) result.Add(candidate);
 					}
 					catch (Exception)
 					{
@@ -292,14 +308,50 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				try
 				{
-					if (File.Exists(candidate)) return candidate;
+					if (File.Exists(candidate)) result.Add(candidate);
 				}
 				catch (Exception)
 				{
 					// 忽略
 				}
 			}
-			return null;
+
+			result.Sort(CompareCandidatePaths);
+			return result;
+		}
+
+		/// <summary>
+		/// 候选路径排序：面向 .NET Framework 的程序集优先
+		/// </summary>
+		private static int CompareCandidatePaths(string left, string right)
+		{
+			int score = GetFrameworkScore(left).CompareTo(GetFrameworkScore(right));
+			if (score != 0) return score;
+			return string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// <para>程序集所在目录的「框架契合度」，越小越优先</para>
+		/// <para>宿主进程（VS）是 .NET Framework：net4x 的程序集可以直接使用，
+		/// netstandard 的勉强可用，netcoreapp/net5.0 以上的基本无法加载</para>
+		/// </summary>
+		private static int GetFrameworkScore(string path)
+		{
+			string directory;
+			try
+			{
+				directory = Path.GetFileName(Path.GetDirectoryName(path));
+			}
+			catch (Exception)
+			{
+				return 1;
+			}
+			if (string.IsNullOrEmpty(directory)) return 1;
+			if (directory.StartsWith("net4", StringComparison.OrdinalIgnoreCase)) return 0;
+			if (directory.StartsWith("netstandard", StringComparison.OrdinalIgnoreCase)) return 2;
+			if (directory.StartsWith("netcoreapp", StringComparison.OrdinalIgnoreCase)) return 4;
+			if (directory.StartsWith("net", StringComparison.OrdinalIgnoreCase)) return 3;
+			return 1;
 		}
 
 		/// <summary>
@@ -322,6 +374,9 @@ namespace AScriptToolkit.TemplateLanguage
 					continue;
 				}
 				if (!File.Exists(fullPath)) continue;
+				// NuGet 的 ref 目录里是「引用程序集」，只能在编译期使用，
+				// 加载到运行时会把同名的框架程序集替换掉，导致类型解析失败
+				if (IsReferenceAssemblyPath(fullPath)) continue;
 
 				string simpleName;
 				try
@@ -385,6 +440,34 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			return directories;
+		}
+
+		/// <summary>
+		/// 是否是 NuGet 的「引用程序集」（ref 目录下的 dll）
+		/// </summary>
+		/// <remarks>
+		/// 引用程序集只有元数据、没有实现，
+		/// 加载到宿主进程后会顶替同名的框架程序集（例如 System.Reflection.Emit），
+		/// 使得依赖它的程序集在枚举类型时抛异常
+		/// </remarks>
+		private static bool IsReferenceAssemblyPath(string path)
+		{
+			if (string.IsNullOrEmpty(path)) return false;
+			try
+			{
+				string[] parts = path.Split(new[] { '\\', '/' }, StringSplitOptions.RemoveEmptyEntries);
+				// 最后一段是文件名，倒数第二段才是目标框架目录
+				for (int i = 0; i < parts.Length - 1; i++)
+				{
+					if (string.Equals(parts[i], "ref", StringComparison.OrdinalIgnoreCase)) return true;
+					if (string.Equals(parts[i], "refassemblies", StringComparison.OrdinalIgnoreCase)) return true;
+				}
+			}
+			catch (Exception)
+			{
+				// 忽略
+			}
+			return false;
 		}
 
 		/// <summary>

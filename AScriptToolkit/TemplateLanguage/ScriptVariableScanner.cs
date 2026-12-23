@@ -91,11 +91,11 @@ namespace AScriptToolkit.TemplateLanguage
 			RegexOptions.Compiled);
 
 		private static readonly Regex _typedRegex = new Regex(
-			@"(?<![\w\.\)\]])(?:readonly\s+|const\s+|static\s+)*(string|bool|char|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|object|DateTime|TimeSpan|Guid|Version|List|HashSet|Dictionary|IList|IDictionary|IEnumerable|Array|Task|Thread|ExpandoObject|[A-Z][A-Za-z0-9_]*)\s*([A-Za-z_]\w*)\s*(?=[=;,)])",
+			@"(?<![\w\.\)\]])(?:readonly\s+|const\s+|static\s+)*(string|bool|char|byte|sbyte|short|ushort|int|uint|long|ulong|float|double|decimal|object|DateTime|TimeSpan|Guid|Version|List|HashSet|Dictionary|IList|IDictionary|IEnumerable|Array|Task|Thread|ExpandoObject|[A-Z][A-Za-z0-9_]*)(?![A-Za-z0-9_])\s*([A-Za-z_]\w*)\s*(?=[=;,)])",
 			RegexOptions.Compiled);
 
 		private static readonly Regex _assignmentRegex = new Regex(
-			@"(?<![\w\.\]\)])([A-Za-z_]\w*)\s*=(?![=])",
+			@"(?<![\w\.\]\)])([A-Za-z_]\w*)\s*=(?![=>])",
 			RegexOptions.Compiled);
 
 		/// <summary>
@@ -344,10 +344,16 @@ namespace AScriptToolkit.TemplateLanguage
 
 			int limit = caret < 0 ? scriptText.Length : Math.Min(caret, scriptText.Length);
 			string head = scriptText.Substring(0, limit);
-			// 注释与字符串中的内容不参与匹配（注释中的声明不算声明）
-			string masked = ScriptLexer.MaskStringsAndComments(head);
+
+			// 参数只在方法体（或 lambda 表达式体）内部可见：
+			// 方法体与表达式体的位置需要在完整的内容中计算，因此先处理完整的内容
+			string fullMasked = ScriptLexer.MaskStringsAndComments(scriptText);
 			// 语句（using、parameter、context）声明的变量不是局部变量
-			masked = TemplateStatement.MaskStatements(masked);
+			fullMasked = TemplateStatement.MaskStatements(fullMasked);
+			List<ScriptMethod> methods = ScriptMethodScanner.ScanText(fullMasked);
+			// 参数列表中的内容不是变量声明（例如 int Add(int a) 中的 a），
+			// 屏蔽之后由下面的参数解析按可见范围重新加入
+			string masked = MaskParameterLists(fullMasked, methods).Substring(0, limit);
 
 			// foreach (var item in list)
 			foreach (Match match in _foreachRegex.Matches(masked))
@@ -369,30 +375,35 @@ namespace AScriptToolkit.TemplateLanguage
 				result.Add(new ScriptVariable(match.Groups[1].Value, null, "局部变量", false));
 			}
 
+			// 初始化器中的「属性名 = 值」是这个对象的属性，不是变量声明，
+			// 因此扫描类型声明时也要把初始化器中的内容屏蔽掉
+			// （否则 Amount = 5m 会被当成「类型 Amount 的变量 t」之类的声明）
+			string withoutInitializers = TemplateObjectInitializer.MaskInitializers(masked);
+
 			// Type name
-			foreach (Match match in _typedRegex.Matches(masked))
+			foreach (Match match in _typedRegex.Matches(withoutInitializers))
 			{
 				result.Add(new ScriptVariable(match.Groups[2].Value, match.Groups[1].Value, "局部变量", false));
 			}
 
-			// 自定义方法的参数，参数同样属于局部变量
-			foreach (ScriptMethod method in ScriptMethodScanner.ScanText(masked))
+			// 自定义方法的参数：参数只在方法体内部可见
+			foreach (ScriptMethod method in methods)
 			{
+				if (!method.Contains(limit)) continue;
 				foreach (ScriptVariable parameter in ParseParameters(method))
 				{
 					result.Add(parameter);
 				}
 			}
 
-			// lambda 表达式的参数，参数同样属于局部变量
-			foreach (ScriptVariable parameter in ParseLambdaParameters(masked))
+			// lambda 表达式的参数：参数只在表达式体内部可见
+			foreach (ScriptVariable parameter in ParseLambdaParameters(fullMasked, limit))
 			{
 				result.Add(parameter);
 			}
 
 			// 赋值语句：没有声明过的名称是模板的字段，不算局部变量定义
 			// 初始化器中的「属性名 = 值」是这个对象的属性，不是模板的字段
-			string withoutInitializers = TemplateObjectInitializer.MaskInitializers(masked);
 			foreach (Match match in _assignmentRegex.Matches(withoutInitializers))
 			{
 				string name = match.Groups[1].Value;
@@ -443,11 +454,20 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>解析 lambda 表达式的参数</para>
 		/// <para>例如 x =&gt; x + 1、(x, y) =&gt; x + y；参数同样按局部变量处理</para>
+		/// <para>参数只在表达式体内部可见，因此按光标的位置过滤</para>
 		/// </summary>
-		private static IEnumerable<ScriptVariable> ParseLambdaParameters(string text)
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="caret">光标位置（脚本内容内的偏移）</param>
+		private static IEnumerable<ScriptVariable> ParseLambdaParameters(string text, int caret)
 		{
 			foreach (Match match in _lambdaRegex.Matches(text))
 			{
+				int bodyStart = match.Index + match.Length;
+				int bodyEnd = ScriptMethodScanner.FindBodyEnd(text, bodyStart);
+				if (bodyEnd < 0) continue;
+				// 光标不在表达式体内部时，参数不可见
+				if (caret < bodyStart || caret > bodyEnd) continue;
+
 				if (match.Groups["single"].Success)
 				{
 					string name = match.Groups["single"].Value;
@@ -470,6 +490,44 @@ namespace AScriptToolkit.TemplateLanguage
 					if (typeName != null && _parameterModifiers.Contains(typeName)) typeName = null;
 					yield return new ScriptVariable(name, typeName, "lambda 参数", false, ScriptVariableCategory.Local);
 				}
+			}
+		}
+
+		/// <summary>
+		/// <para>把方法与 lambda 的参数列表替换成空格</para>
+		/// <para>参数不是全局可见的变量：例如 int Add(int a) 中的 a 只是方法的参数，</para>
+		/// <para>不能出现在整个脚本的变量列表中</para>
+		/// </summary>
+		/// <param name="masked">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="methods">脚本中定义的方法</param>
+		private static string MaskParameterLists(string masked, List<ScriptMethod> methods)
+		{
+			var chars = masked.ToCharArray();
+			if (methods != null)
+			{
+				foreach (ScriptMethod method in methods)
+				{
+					if (method.ParametersStart < 0) continue;
+					MaskRange(chars, method.ParametersStart, method.ParametersStart + method.ParametersLength);
+				}
+			}
+			foreach (Match match in _lambdaRegex.Matches(masked))
+			{
+				Group group = match.Groups["list"].Success ? match.Groups["list"] : match.Groups["single"];
+				MaskRange(chars, group.Index, group.Index + group.Length);
+			}
+			return new string(chars);
+		}
+
+		/// <summary>
+		/// 把一段内容替换成空格（换行符保留）
+		/// </summary>
+		private static void MaskRange(char[] chars, int start, int end)
+		{
+			for (int i = Math.Max(0, start); i < Math.Min(chars.Length, end); i++)
+			{
+				if (chars[i] == '\r' || chars[i] == '\n') continue;
+				chars[i] = ' ';
 			}
 		}
 

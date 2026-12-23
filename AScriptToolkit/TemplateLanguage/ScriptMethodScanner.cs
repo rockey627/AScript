@@ -18,15 +18,44 @@ namespace AScriptToolkit.TemplateLanguage
 		public string Parameters { get; private set; }
 		/// <summary>说明</summary>
 		public string Description { get; private set; }
+		/// <summary>方法体（或表达式体）的起始位置，找不到时为 -1</summary>
+		public int BodyStart { get; internal set; }
+		/// <summary>方法体（或表达式体）的结束位置，找不到时为 -1</summary>
+		public int BodyEnd { get; internal set; }
+		/// <summary>参数列表在脚本内容中的起始位置，找不到时为 -1</summary>
+		public int ParametersStart { get; internal set; }
+		/// <summary>参数列表的长度</summary>
+		public int ParametersLength { get; internal set; }
 
 		public ScriptMethod(string name, string returnType, string parameters)
 		{
 			this.Name = name;
 			this.ReturnType = returnType;
 			this.Parameters = parameters;
+			this.BodyStart = -1;
+			this.BodyEnd = -1;
+			this.ParametersStart = -1;
+			this.ParametersLength = 0;
 			this.Description = string.IsNullOrEmpty(returnType)
 				? name + "(" + parameters + ")"
 				: returnType + " " + name + "(" + parameters + ")";
+		}
+
+		/// <summary>
+		/// 是否有方法体（参数只在方法体内部可见）
+		/// </summary>
+		public bool HasBody
+		{
+			get { return BodyStart >= 0 && BodyEnd >= BodyStart; }
+		}
+
+		/// <summary>
+		/// 指定位置是否在方法体内部
+		/// </summary>
+		/// <param name="position">位置（脚本内容中的偏移）</param>
+		public bool Contains(int position)
+		{
+			return HasBody && position >= BodyStart && position <= BodyEnd;
 		}
 	}
 
@@ -101,9 +130,96 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!IsStatementStart(masked, match.Index)) continue;
 
 				string args = match.Groups["args"].Value.Trim();
-				result.Add(new ScriptMethod(name, type, args));
+				var method = new ScriptMethod(name, type, args);
+				method.ParametersStart = match.Groups["args"].Index;
+				method.ParametersLength = match.Groups["args"].Length;
+				SetBody(masked, match, method);
+				result.Add(method);
 			}
 			return result;
+		}
+
+		/// <summary>
+		/// <para>记录方法体的位置</para>
+		/// <para>方法体是 '{' ... '}'，表达式体是 =&gt; 之后的那一段</para>
+		/// </summary>
+		private static void SetBody(string masked, Match match, ScriptMethod method)
+		{
+			int end = match.Index + match.Length;
+			if (end <= 0) return;
+			// 方法声明以 '{' 或 '=>' 结尾
+			if (masked[end - 1] == '{')
+			{
+				method.BodyStart = end - 1;
+				method.BodyEnd = FindBlockEnd(masked, end - 1);
+				return;
+			}
+			method.BodyStart = end;
+			method.BodyEnd = FindExpressionEnd(masked, end);
+		}
+
+		/// <summary>
+		/// <para>计算方法体（或 lambda 表达式体）的结束位置</para>
+		/// <para>bodyStart 处是 '{' 时按代码块处理，否则按表达式处理</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="bodyStart">方法体的起始位置</param>
+		/// <returns>结束位置，找不到时返回 -1</returns>
+		public static int FindBodyEnd(string text, int bodyStart)
+		{
+			if (string.IsNullOrEmpty(text)) return -1;
+			int i = bodyStart;
+			while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+			if (i >= text.Length) return -1;
+			if (text[i] == '{') return FindBlockEnd(text, i);
+			return FindExpressionEnd(text, i);
+		}
+
+		/// <summary>
+		/// 找出与 '{' 配对的 '}' 的位置，找不到时返回文本的末尾
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="braceIndex"> '{' 的位置</param>
+		public static int FindBlockEnd(string text, int braceIndex)
+		{
+			if (string.IsNullOrEmpty(text)) return -1;
+			int depth = 0;
+			for (int i = braceIndex; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '{') depth++;
+				else if (c == '}')
+				{
+					depth--;
+					if (depth == 0) return i;
+				}
+			}
+			return text.Length - 1;
+		}
+
+		/// <summary>
+		/// <para>找出表达式体的结束位置</para>
+		/// <para>表达式在分号、换行或者外层调用的右括号处结束</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="start">表达式的起始位置</param>
+		public static int FindExpressionEnd(string text, int start)
+		{
+			if (string.IsNullOrEmpty(text)) return -1;
+			int depth = 0;
+			for (int i = start; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '(' || c == '[' || c == '{') depth++;
+				else if (c == ')' || c == ']' || c == '}')
+				{
+					// 多余的右括号：表达式到这里就结束了
+					if (depth == 0) return i;
+					depth--;
+				}
+				else if (depth == 0 && (c == ';' || c == '\n' || c == '\r')) return i;
+			}
+			return text.Length - 1;
 		}
 
 		/// <summary>
