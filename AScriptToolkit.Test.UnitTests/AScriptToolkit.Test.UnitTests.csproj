@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- 与 AScriptToolkit（VSIX，net472）保持一致 -->
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <RootNamespace>AScriptToolkit.Test.UnitTests</RootNamespace>
+    <AssemblyName>AScriptToolkit.Test.UnitTests</AssemblyName>
+    <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.5.0" />
+    <PackageReference Include="MSTest.TestAdapter" Version="2.2.10" />
+    <PackageReference Include="MSTest.TestFramework" Version="2.2.10" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+
+  <!--
+    直接编译 VSIX 工程里的模板语言源码（不复制文件，始终保持一致）：
+    AScriptToolkit 是 VSIX 工程，依赖 VS SDK，无法被单元测试工程直接引用。
+  -->
+  <ItemGroup>
+    <Compile Include="..\AScriptToolkit\TemplateLanguage\*.cs" LinkBase="TemplateLanguage" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      引用脚本引擎：它是一个多目标框架的程序集，
+      正好用来验证「程序集加载」在 .NET Framework 宿主中的行为
+    -->
+    <ProjectReference Include="..\AScript\AScript.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+  </ItemGroup>
+
+</Project>
