@@ -1943,25 +1943,43 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 合并「类型全名 → 类型」到「命名空间 → 类型」
+		/// <para>合并「类型全名 → 类型」到「命名空间 → 类型」</para>
+		/// <para>追加而不是覆盖：调用方按优先级依次合并多个来源，</para>
+		/// <para>覆盖会导致后合并的来源把先合并的来源挤掉</para>
+		/// <para>（例如项目程序集里的 System.Linq 类型会覆盖掉框架里的 System.Linq 类型，</para>
+		/// <para>导致扩展方法大量丢失）</para>
 		/// </summary>
-		private static void MergeClrTypes(Dictionary<string, List<Type>> target, Dictionary<string, Type> source)
+		internal static void MergeClrTypes(Dictionary<string, List<Type>> target, Dictionary<string, Type> source)
 		{
-			var seen = new Dictionary<string, HashSet<Type>>(StringComparer.Ordinal);
+			if (target == null || source == null) return;
+			// 每个命名空间中已经合并过的类型：用于去重
+			var merged = new Dictionary<string, HashSet<Type>>(StringComparer.Ordinal);
 			foreach (var pair in source)
 			{
 				Type type = pair.Value;
 				if (type == null) continue;
 				string ns = type.Namespace ?? string.Empty;
 				HashSet<Type> set;
-				if (!seen.TryGetValue(ns, out set))
+				if (!merged.TryGetValue(ns, out set))
 				{
 					set = new HashSet<Type>();
-					seen[ns] = set;
-					target[ns] = new List<Type>();
+					merged[ns] = set;
+					// 已经合并到目标中的类型也要参与去重
+					List<Type> existing;
+					if (target.TryGetValue(ns, out existing))
+					{
+						foreach (Type t in existing) set.Add(t);
+					}
 				}
 				if (!set.Add(type)) continue;
-				target[ns].Add(type);
+
+				List<Type> list;
+				if (!target.TryGetValue(ns, out list))
+				{
+					list = new List<Type>();
+					target[ns] = list;
+				}
+				list.Add(type);
 			}
 		}
 

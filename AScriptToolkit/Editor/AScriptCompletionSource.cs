@@ -113,6 +113,13 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		private bool _suppressNextTrigger;
 
+		/// <summary>
+		/// <para>安排重新计算补全内容时的补全项上屏次数</para>
+		/// <para>执行时次数变了就说明中间有补全项上屏，这次重新计算的内容已经过期，</para>
+		/// <para>不能再显示补全列表（否则列表会再次弹出来，而且只剩下上屏的那一项）</para>
+		/// </summary>
+		private int _recomputeCommitCount;
+
 		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService,
 			IAsyncCompletionBroker broker)
 		{
@@ -244,6 +251,17 @@ namespace AScriptToolkit.Editor
 
 			var result = TemplateCompletionEngine.GetCompletions(document, location.Position);
 			string typedPrefix = TemplateCompletionEngine.GetTypedPrefix(document, location.Position);
+
+			// 正在输入的内容就是刚刚上屏的补全项：
+			// 编辑器按这个文字过滤补全项，列表中只剩下刚刚上屏的那一项，
+			// 列表会再次弹出来，因此不显示补全列表
+			if (TemplateCompletionEngine.IsCommittedText(typedPrefix))
+			{
+				AScriptLog.Write("正在输入的内容就是刚刚上屏的补全项，关闭补全列表");
+				DismissCompletion();
+				return Task.FromResult(CompletionContext.Empty);
+			}
+
 			LogResult(location.Position, typedPrefix, result);
 			LogExtensionMethods(document);
 			if (!result.HasMatches)
@@ -262,8 +280,7 @@ namespace AScriptToolkit.Editor
 			// 委托类型的参数中通常写的是 lambda 表达式，此时不选中任何项：
 			// 否则输入 => 时会把补全项上屏，覆盖用户自己写的参数名
 			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgument(document, location.Position);
-			int preselectedIndex = TemplateCompletionEngine.GetPreselectedIndex(result, typedPrefix,
-				suppressSelection);
+			int preselectedIndex = TemplateCompletionEngine.GetPreselectedIndex(result, suppressSelection);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
 			for (int i = 0; i < result.Items.Count; i++)
@@ -612,6 +629,13 @@ namespace AScriptToolkit.Editor
 				// 列表会再次弹出来，因此要忽略掉这一次触发
 				if (change.NewLength != 0)
 				{
+					// 记录刚刚上屏的补全项的文字：
+					// 上屏之后光标处的文字就是补全项的文字，编辑器按这个文字过滤补全项，
+					// 列表中只剩下这一项，因此这时不能再显示补全列表
+					if (TemplateCompletionEngine.IsRecentCommit())
+					{
+						TemplateCompletionEngine.MarkCommittedText(change.NewText);
+					}
 					this._suppressNextTrigger = true;
 					return;
 				}
@@ -686,7 +710,8 @@ namespace AScriptToolkit.Editor
 			if (action != CompletionCharAction.Commit) return;
 
 			// 输入空格、点号、运算符等字符时，把当前选中的补全项上屏
-			CommitSelectedItem();
+			// （刚输入的字符所在的位置：编辑器在文本变化的过程中还没有移动光标）
+			CommitSelectedItem(change.NewEnd - newText.Length);
 			if (newText[0] == '.')
 			{
 				// 文本变化时界面上的光标可能还没有移动到新位置，
@@ -822,7 +847,8 @@ namespace AScriptToolkit.Editor
 		/// <para>把补全列表中当前选中的项上屏</para>
 		/// <para>如果编辑器已经提交了补全项（提交管理者处理了本次输入），这里什么也不做</para>
 		/// </summary>
-		private void CommitSelectedItem()
+		/// <param name="insertPosition">刚输入的字符所在的位置（-1 表示用当前光标位置）</param>
+		private void CommitSelectedItem(int insertPosition = -1)
 		{
 			try
 			{
@@ -833,16 +859,18 @@ namespace AScriptToolkit.Editor
 				if (view == null || view.TextBuffer == null) return;
 				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
 				if (snapshot == null) return;
-				int caret = view.Caret != null && view.Caret.Position != null
-					? view.Caret.Position.BufferPosition.Position
-					: -1;
-				if (caret <= 0) return;
 
-				string text = snapshot.GetText();
-				// 刚输入的字符之前正在输入的标识符
-				int wordEnd = caret - 1;
-				int wordStart = wordEnd;
-				while (wordStart > 0 && IsIdentifierChar(text[wordStart - 1])) wordStart--;
+				// 刚输入的字符所在的位置：
+				// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的，
+				// 用它来算的话待替换的范围会被算成包含刚输入的字符，上屏就不会生效
+				int insertedAt = insertPosition;
+				if (insertedAt < 0)
+				{
+					insertedAt = view.Caret != null && view.Caret.Position != null
+						? view.Caret.Position.BufferPosition.Position
+						: -1;
+				}
+				if (insertedAt < 0 || insertedAt > snapshot.Length) return;
 
 				// 待替换的范围不能包含刚输入的字符，否则提交时会把刚输入的字符替换掉
 				ITrackingSpan tracking = session.ApplicableToSpan;
@@ -856,7 +884,7 @@ namespace AScriptToolkit.Editor
 				{
 					return;
 				}
-				if (span.End.Position > wordEnd) return;
+				if (span.End.Position > insertedAt) return;
 
 				// 上屏时插入的文字会触发一次新的补全，要忽略掉
 				// （先记录再上屏，插入文字时触发的补全才会被忽略）
@@ -934,6 +962,10 @@ namespace AScriptToolkit.Editor
 				var wpfView = view as IWpfTextView;
 				if (wpfView == null || wpfView.VisualElement == null) return;
 
+				// 记下此时的补全项上屏次数：执行时次数变了就说明中间有补全项上屏，
+				// 这次重新计算的内容已经过期
+				this._recomputeCommitCount = TemplateCompletionEngine.CommitCount;
+
 				wpfView.VisualElement.Dispatcher.BeginInvoke(
 					System.Windows.Threading.DispatcherPriority.Input,
 					new Action(() => RecomputeCompletion(triggerCharacter, position)));
@@ -954,6 +986,16 @@ namespace AScriptToolkit.Editor
 		{
 			try
 			{
+				// 安排这次重新计算之后有补全项上屏：这次重新计算的内容已经过期，
+				// 再显示补全列表的话，列表中只剩下刚刚上屏的那一项
+				if (TemplateCompletionEngine.CommitCount != this._recomputeCommitCount)
+				{
+					AScriptLog.Write("补全项上屏之后重新计算的内容已经过期，关闭补全列表");
+					this._queryPosition = -1;
+					this._session = null;
+					return;
+				}
+
 				ITextView view = this._textView;
 				if (view == null || view.TextBuffer == null) return;
 

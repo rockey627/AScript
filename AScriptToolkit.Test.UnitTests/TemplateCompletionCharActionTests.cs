@@ -114,12 +114,43 @@ namespace AScriptToolkit.Test.UnitTests
 		{
 			// 上屏时插入的文字会触发一次新的补全，这一次补全要忽略，
 			// 否则列表会再次弹出来（而且只剩下上屏的那一项）
+			TemplateCompletionEngine.ResetCommitState();
 			Assert.IsFalse(TemplateCompletionEngine.IsRecentCommit(),
 				"还没有补全项上屏时不应该忽略补全");
 
 			TemplateCompletionEngine.MarkCommit();
 			Assert.IsTrue(TemplateCompletionEngine.IsRecentCommit(),
 				"补全项上屏之后触发的补全应该被忽略");
+		}
+
+		[TestMethod]
+		public void 补全项上屏的次数会累加()
+		{
+			// 安排「重新计算补全内容」时记下上屏的次数，
+			// 执行时次数变了就说明中间有补全项上屏，这次重新计算的内容已经过期，
+			// 再显示补全列表的话列表中只剩下刚刚上屏的那一项
+			TemplateCompletionEngine.ResetCommitState();
+			int before = TemplateCompletionEngine.CommitCount;
+			TemplateCompletionEngine.MarkCommit();
+			Assert.AreEqual(before + 1, TemplateCompletionEngine.CommitCount,
+				"补全项上屏之后上屏次数应该加一");
+		}
+
+		[TestMethod]
+		public void 正在输入的内容是刚刚上屏的内容时不再显示补全列表()
+		{
+			// 上屏之后光标处的文字就是补全项的文字，编辑器按这个文字过滤补全项，
+			// 列表中只剩下刚刚上屏的那一项，因此这时不要再显示补全列表
+			TemplateCompletionEngine.ResetCommitState();
+			TemplateCompletionEngine.MarkCommit();
+			TemplateCompletionEngine.MarkCommittedText("List");
+
+			Assert.IsTrue(TemplateCompletionEngine.IsCommittedText("List"),
+				"正在输入的内容就是刚刚上屏的补全项");
+			Assert.IsFalse(TemplateCompletionEngine.IsCommittedText("list2"),
+				"与上屏的补全项不同的内容不受影响");
+			Assert.IsFalse(TemplateCompletionEngine.IsCommittedText(string.Empty),
+				"空内容不受影响");
 		}
 	}
 }

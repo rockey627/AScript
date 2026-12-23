@@ -45,6 +45,12 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>是否已经有补全项上屏过</summary>
 		private static bool _hasCommit;
 
+		/// <summary>补全项上屏的次数</summary>
+		private static int _commitCount;
+
+		/// <summary>刚刚上屏的补全项的文字</summary>
+		private static string _committedText;
+
 		/// <summary>
 		/// 常用的系统命名空间（没有扫描到项目信息时也能补全）
 		/// </summary>
@@ -802,41 +808,22 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>找到与正在输入的内容最匹配的补全项</para>
-		/// <para>该项作为补全列表中默认选中的项，输入空格或者点号时会被直接上屏</para>
-		/// </summary>
-		/// <param name="result">补全结果</param>
-		/// <param name="prefix">正在输入的内容</param>
-		/// <returns>补全项的序号，没有匹配的项时返回 -1</returns>
-		public static int FindBestMatchIndex(TemplateCompletionResult result, string prefix)
-		{
-			if (result == null || result.Items.Count == 0) return -1;
-			if (string.IsNullOrEmpty(prefix)) return -1;
-
-			// 补全列表已经按匹配程度排序，取第一个匹配的项
-			for (int i = 0; i < result.Items.Count; i++)
-			{
-				if (result.Items[i].DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return i;
-			}
-			return -1;
-		}
-
-		/// <summary>
 		/// <para>补全列表中默认选中的项</para>
-		/// <para>只选中第一项：选中后面的项会让列表滚动到中间，</para>
-		/// <para>刷新之后滚动条应该停在第一条记录处</para>
+		/// <para>总是选中第一项：补全列表滚动条的位置由选中的项决定，</para>
+		/// <para>没有选中项时列表会保留上一次的滚动位置</para>
+		/// <para>（输入 t 再删除再输入 t 时，滚动条会停在下面而不是回到第一条记录）</para>
+		/// <para>补全列表已经按匹配程度排序，第一项就是匹配得最好的项</para>
 		/// <para>（委托类型的参数中不选中任何项，否则输入 =&gt; 时会把补全项上屏）</para>
 		/// </summary>
 		/// <param name="result">补全结果</param>
-		/// <param name="prefix">正在输入的内容</param>
 		/// <param name="suppressSelection">是否不选中任何项</param>
 		/// <returns>补全项的序号，不选中时返回 -1</returns>
-		public static int GetPreselectedIndex(TemplateCompletionResult result, string prefix, bool suppressSelection)
+		public static int GetPreselectedIndex(TemplateCompletionResult result, bool suppressSelection)
 		{
 			if (suppressSelection) return -1;
-			int index = FindBestMatchIndex(result, prefix);
-			// 只选中第一项，其余的项选中之后列表会滚动到中间
-			return index == 0 ? 0 : -1;
+			if (result == null || result.Items.Count == 0) return -1;
+			// 总是选中第一项，列表的滚动条才会回到第一条记录处
+			return 0;
 		}
 
 		/// <summary>
@@ -1145,6 +1132,37 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			_lastCommitTicks = Environment.TickCount;
 			_hasCommit = true;
+			_commitCount++;
+			_committedText = null;
+		}
+
+		/// <summary>
+		/// <para>补全项上屏的次数</para>
+		/// <para>在安排「重新计算补全内容」时记下当时的次数，执行时次数变了就说明</para>
+		/// <para>中间有补全项上屏，这次重新计算的内容已经过期，不能再显示补全列表</para>
+		/// </summary>
+		public static int CommitCount
+		{
+			get { return _commitCount; }
+		}
+
+		/// <summary>
+		/// <para>记录刚刚上屏的补全项的文字</para>
+		/// <para>上屏之后光标处的文字就是补全项的文字，编辑器按这个文字过滤补全项，</para>
+		/// <para>列表中只剩下刚刚上屏的那一项，因此这时不要再显示补全列表</para>
+		/// </summary>
+		/// <param name="text">上屏的补全项的文字</param>
+		public static void MarkCommittedText(string text)
+		{
+			_committedText = text;
+		}
+
+		/// <summary>
+		/// <para>刚刚上屏的补全项的文字（没有记录时返回 null）</para>
+		/// </summary>
+		public static string CommittedText
+		{
+			get { return _committedText; }
 		}
 
 		/// <summary>
@@ -1154,6 +1172,29 @@ namespace AScriptToolkit.TemplateLanguage
 		public static bool IsRecentCommit()
 		{
 			return _hasCommit && Environment.TickCount - _lastCommitTicks < CommitIgnoreMilliseconds;
+		}
+
+		/// <summary>
+		/// <para>正在输入的内容是不是刚刚上屏的补全项</para>
+		/// <para>是的话补全列表中只剩下这一项，列表会再次弹出来，因此不要显示</para>
+		/// </summary>
+		/// <param name="text">正在输入的内容</param>
+		public static bool IsCommittedText(string text)
+		{
+			if (!IsRecentCommit()) return false;
+			if (string.IsNullOrEmpty(_committedText)) return false;
+			return string.Equals(text, _committedText, StringComparison.Ordinal);
+		}
+
+		/// <summary>
+		/// <para>清除补全项上屏的记录（供单元测试使用）</para>
+		/// </summary>
+		internal static void ResetCommitState()
+		{
+			_lastCommitTicks = 0;
+			_hasCommit = false;
+			_commitCount = 0;
+			_committedText = null;
 		}
 
 		/// <summary>

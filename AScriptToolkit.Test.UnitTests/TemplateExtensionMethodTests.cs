@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using AScriptToolkit.TemplateLanguage;
@@ -48,14 +49,17 @@ namespace AScriptToolkit.Test.UnitTests
 			// 程序集扫描在后台线程中进行：扫描完成之前补全列表中没有扩展方法，
 			// 扫描完成之后必须能出现，缓存中的空结果不能一直生效
 			bool found = false;
+			bool found2 = false;
 			for (int i = 0; i < 150 && !found; i++)
 			{
 				var result = TemplateCompletionEngine.GetCompletions(document, caret);
 				found = HasItem(result, "WhereScript") && HasItem(result, "SelectScript");
-				if (!found) Thread.Sleep(100);
+				found2 = HasItem(result, "Where") && HasItem(result, "Select") && HasItem(result, "OrderBy");
+				if (!found && !found2) Thread.Sleep(100);
 			}
 
 			Assert.IsTrue(found, "补全列表中没有出现扩展方法 WhereScript、SelectScript");
+			Assert.IsTrue(found, "补全列表中没有出现扩展方法 Where、Select、OrderBy");
 		}
 
 		[TestMethod]
@@ -206,6 +210,73 @@ namespace AScriptToolkit.Test.UnitTests
 				if (string.Equals(member.Name, name, StringComparison.Ordinal)) count++;
 			}
 			return count;
+		}
+
+		/// <summary>
+		/// <para>有项目范围时框架命名空间中的类型不会丢失</para>
+		/// <para>项目程序集里的类型与框架中的类型要合并在一起：</para>
+		/// <para>覆盖之后框架中的类型就只剩下项目程序集里的那几个，扩展方法大量减少</para>
+		/// </summary>
+		[TestMethod]
+		public void 项目范围不会丢掉框架命名空间中的类型()
+		{
+			// 没有项目范围时框架中的类型数量
+			TemplateProjectInfo.ClearCurrentScope();
+			int coreCount = TemplateProjectInfo.GetClrTypesInNamespace("System.Linq").Count;
+			Assert.IsTrue(coreCount > 1, "框架中的 System.Linq 类型太少：" + coreCount);
+
+			// 有项目范围时，框架中的类型不能被项目程序集中的类型覆盖
+			CreateSampleProject();
+			int scopeCount = TemplateProjectInfo.GetClrTypesInNamespace("System.Linq").Count;
+			Assert.IsTrue(scopeCount >= coreCount,
+				"项目范围中框架的 System.Linq 类型被覆盖了：" + scopeCount + "（框架中本来有 " + coreCount + " 个）");
+		}
+
+		/// <summary>
+		/// <para>合并命名空间中的类型时不会覆盖已经合并的类型</para>
+		/// <para>框架中的类型与项目程序集中的类型要合并在一起：</para>
+		/// <para>覆盖之后框架中的类型（例如 System.Linq 中的类型）就消失了，</para>
+		/// <para>扩展方法也就没有了</para>
+		/// </summary>
+		[TestMethod]
+		public void 合并类型时不会覆盖已经合并的类型()
+		{
+			var target = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+
+			// 先合并框架中的类型
+			TemplateProjectInfo.MergeClrTypes(target, new Dictionary<string, Type>(StringComparer.Ordinal)
+			{
+				{ "System.Linq.Enumerable", typeof(Enumerable) },
+			});
+			// 再合并项目程序集中的类型（同一个命名空间）
+			TemplateProjectInfo.MergeClrTypes(target, new Dictionary<string, Type>(StringComparer.Ordinal)
+			{
+				{ "System.Linq.IGrouping`2", typeof(IGrouping<,>) },
+			});
+
+			List<Type> list;
+			Assert.IsTrue(target.TryGetValue("System.Linq", out list), "没有合并到 System.Linq 命名空间");
+			Assert.AreEqual(2, list.Count, "后合并的类型不能覆盖先合并的类型");
+		}
+
+		/// <summary>
+		/// 合并类型时同一个类型不会重复添加
+		/// </summary>
+		[TestMethod]
+		public void 合并类型时不会重复添加同一个类型()
+		{
+			var target = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+			var source = new Dictionary<string, Type>(StringComparer.Ordinal)
+			{
+				{ "System.Linq.Enumerable", typeof(Enumerable) },
+			};
+
+			TemplateProjectInfo.MergeClrTypes(target, source);
+			TemplateProjectInfo.MergeClrTypes(target, source);
+
+			List<Type> list;
+			Assert.IsTrue(target.TryGetValue("System.Linq", out list));
+			Assert.AreEqual(1, list.Count, "同一个类型不应该被重复添加");
 		}
 
 		/// <summary>

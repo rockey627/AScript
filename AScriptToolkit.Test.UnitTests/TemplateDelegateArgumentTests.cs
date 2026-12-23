@@ -26,7 +26,7 @@ namespace AScriptToolkit.Test.UnitTests
 				"没有识别出 ForEach 的参数是委托类型");
 
 			var result = TemplateCompletionEngine.GetCompletions(document, caret);
-			int index = TemplateCompletionEngine.GetPreselectedIndex(result, "x", true);
+			int index = TemplateCompletionEngine.GetPreselectedIndex(result, true);
 			Assert.AreEqual(-1, index, "委托类型的参数中不应该默认选中补全项");
 		}
 
@@ -111,16 +111,18 @@ namespace AScriptToolkit.Test.UnitTests
 			};
 			var result = new TemplateCompletionResult(0, 0, items, true);
 
-			Assert.AreEqual(0, TemplateCompletionEngine.GetPreselectedIndex(result, "te", false),
+			Assert.AreEqual(0, TemplateCompletionEngine.GetPreselectedIndex(result, false),
 				"以 te 开头的项排在第一位时应该选中第一项");
-			Assert.AreEqual(-1, TemplateCompletionEngine.GetPreselectedIndex(result, "te", true),
+			Assert.AreEqual(-1, TemplateCompletionEngine.GetPreselectedIndex(result, true),
 				"不选中任何项时不应该返回补全项的序号");
 		}
 
 		[TestMethod]
-		public void 匹配项不在第一位时不选中()
+		public void 匹配项不在第一位时仍然选中第一项()
 		{
-			// 匹配项排在中间时不选中任何项，列表就不会滚动到中间
+			// 补全列表滚动条的位置由选中的项决定，没有选中项时列表会保留上一次的滚动位置
+			// （输入 t、删除、再输入 t 时滚动条停在下面，而不是回到第一条记录），
+			// 因此总是选中第一项（补全列表已经按匹配程度排序，第一项就是匹配得最好的项）
 			var items = new List<TemplateCompletionEntry>
 			{
 				new TemplateCompletionEntry("System", "System", "命名空间", TemplateCompletionKind.Namespace),
@@ -129,8 +131,16 @@ namespace AScriptToolkit.Test.UnitTests
 			};
 			var result = new TemplateCompletionResult(0, 0, items, true);
 
-			Assert.AreEqual(-1, TemplateCompletionEngine.GetPreselectedIndex(result, "te", false),
-				"匹配项不在第一位时不应该选中任何项");
+			Assert.AreEqual(0, TemplateCompletionEngine.GetPreselectedIndex(result, false),
+				"总是选中第一项，列表的滚动条才会回到第一条记录处");
+		}
+
+		[TestMethod]
+		public void 没有补全项时不选中任何项()
+		{
+			var result = new TemplateCompletionResult(0, 0, new List<TemplateCompletionEntry>(), true);
+			Assert.AreEqual(-1, TemplateCompletionEngine.GetPreselectedIndex(result, false),
+				"没有补全项时不应该返回补全项的序号");
 		}
 
 		/// <summary>
