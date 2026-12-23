@@ -272,7 +272,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 同一个程序集可能有多个副本（多目标框架、NuGet 的 lib/ref 目录），
 		/// 宿主进程是 .NET Framework，只能使用面向 .NET Framework 的那一份，
 		/// 因此按「框架优先」的顺序返回候选</remarks>
-		private static List<string> GetCandidatePaths(string simpleName)
+		internal static List<string> GetCandidatePaths(string simpleName)
 		{
 			var result = new List<string>();
 			List<string> candidates;
@@ -335,7 +335,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>宿主进程（VS）是 .NET Framework：net4x 的程序集可以直接使用，
 		/// netstandard 的勉强可用，netcoreapp/net5.0 以上的基本无法加载</para>
 		/// </summary>
-		private static int GetFrameworkScore(string path)
+		internal static int GetFrameworkScore(string path)
 		{
 			string directory;
 			try
@@ -450,7 +450,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 加载到宿主进程后会顶替同名的框架程序集（例如 System.Reflection.Emit），
 		/// 使得依赖它的程序集在枚举类型时抛异常
 		/// </remarks>
-		private static bool IsReferenceAssemblyPath(string path)
+		internal static bool IsReferenceAssemblyPath(string path)
 		{
 			if (string.IsNullOrEmpty(path)) return false;
 			try

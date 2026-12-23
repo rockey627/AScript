@@ -61,6 +61,13 @@ namespace AScriptToolkit.TemplateLanguage
 		private static ScopeData _currentScope;
 
 		/// <summary>
+		/// <para>CLR 类型数据的版本号</para>
+		/// <para>每次重新合并扫描结果（源文件、程序集、进程内程序集扫描完成）后递增</para>
+		/// <para>按此版本缓存扩展方法：扫描完成之前缓存到的空结果不会一直生效</para>
+		/// </summary>
+		private static int _clrTypesVersion;
+
+		/// <summary>
 		/// <para>当前线程激活的项目范围</para>
 		/// <para>同时打开多个模板文件时，各文件的补全可能运行在不同的线程上，</para>
 		/// <para>用线程级的范围避免互相串扰</para>
@@ -365,6 +372,35 @@ namespace AScriptToolkit.TemplateLanguage
 					ScopeData scope = ActiveScope;
 					return scope == null ? string.Empty : scope.Key;
 				}
+			}
+		}
+
+		/// <summary>
+		/// <para>CLR 类型数据的版本号</para>
+		/// <para>扫描结果重新合并之后递增，调用方据此判断缓存的数据是否已经过期</para>
+		/// </summary>
+		internal static int ClrTypesVersion
+		{
+			get
+			{
+				lock (_sync)
+				{
+					return _clrTypesVersion;
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>清除当前激活的项目范围</para>
+		/// <para>单元测试用它恢复全局状态，避免影响其它测试</para>
+		/// </summary>
+		internal static void ClearCurrentScope()
+		{
+			lock (_sync)
+			{
+				_currentScope = null;
+				_ambientScope = null;
+				_ambientDocumentPath = null;
 			}
 		}
 
@@ -730,17 +766,21 @@ namespace AScriptToolkit.TemplateLanguage
 			lock (_sync)
 			{
 				ScopeData scope = ActiveScope;
-				if (scope == null)
+				if (scope != null)
 				{
-					// 没有项目范围时（例如模板不在任何项目中），框架中的类型仍然可用
+					List<Type> list;
+					if (scope.ClrTypesByNamespace.TryGetValue(ns, out list)) result.AddRange(list);
+				}
+				// 框架中的类型始终可用：
+				// 项目范围中的扫描结果还没有合并时（例如刚打开文件），
+				// 只看范围中的结果会一个类型都拿不到，扩展方法也就不会出现
+				if (result.Count == 0)
+				{
 					var coreTypes = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
 					MergeClrTypes(coreTypes, _coreTypesByFullName);
 					List<Type> core;
 					if (coreTypes.TryGetValue(ns, out core)) result.AddRange(core);
-					return result;
 				}
-				List<Type> list;
-				if (scope.ClrTypesByNamespace.TryGetValue(ns, out list)) result.AddRange(list);
 			}
 			return result;
 		}
@@ -1360,6 +1400,10 @@ namespace AScriptToolkit.TemplateLanguage
 				_coreTypesByNamespace = typesByNamespace;
 				_coreTypesByFullName = typesByFullName;
 				_coreTypesBySimpleName = typesBySimpleName;
+				// 一个类型都没有收到时允许下次重新扫描：
+				// 框架程序集有可能在第一次扫描时尚未加载（加载失败时不会抛异常），
+				// 这时如果把「已扫描」记下来，框架中的类型就永远拿不到了
+				_coreScanned = typesByFullName.Count > 0;
 			}
 		}
 
@@ -1892,6 +1936,10 @@ namespace AScriptToolkit.TemplateLanguage
 			MergeClrTypes(clrTypesByNamespace, scope.AssemblyTypesByFullName);
 			MergeClrTypes(clrTypesByNamespace, scope.RuntimeTypesByFullName);
 			scope.ClrTypesByNamespace = clrTypesByNamespace;
+
+			// 类型数据已经更新：按此版本缓存的数据（例如扩展方法）需要重新计算，
+			// 否则扫描完成之前缓存到的空结果会一直生效
+			_clrTypesVersion++;
 		}
 
 		/// <summary>

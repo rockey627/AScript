@@ -182,6 +182,10 @@ namespace AScriptToolkit.TemplateLanguage
 			string propertyDescription = GetInitializerPropertyDescription(document, region, wordStart, word);
 			if (propertyDescription != null) return propertyDescription;
 
+			// 带作用域的参数（方法参数、lambda 参数）：参数只在方法体、表达式体内部可见
+			string scopedDescription = GetScopedParameterDescription(document, region, wordStart, word);
+			if (scopedDescription != null) return scopedDescription;
+
 			// 变量优先于类型：变量名可能与类型名相似（例如变量 list 与类型 List），
 			// 此时提示的应该是变量而不是类型
 			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
@@ -253,6 +257,33 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			// 类型与命名空间：拼上前面书写的命名空间
 			return GetTypeOrNamespaceDescription(document, region, wordStart, word);
+		}
+
+		/// <summary>
+		/// <para>获取带作用域的参数（方法参数、lambda 参数）的说明</para>
+		/// <para>参数只在方法体（或表达式体）内部可见，因此按悬停的位置判断</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="wordStart">单词的起始位置（文档偏移）</param>
+		/// <param name="word">单词</param>
+		private static string GetScopedParameterDescription(TemplateDocument document, TemplateRegion region,
+			int wordStart, string word)
+		{
+			if (document == null || region == null) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+
+			int offset = wordStart - region.ContentStart;
+			if (offset < 0 || offset > script.Length) return null;
+
+			foreach (ScriptScopedParameter parameter in ScriptVariableScanner.ScanScopedParameters(script))
+			{
+				if (!string.Equals(parameter.Name, word, StringComparison.Ordinal)) continue;
+				if (!parameter.Contains(offset)) continue;
+				return parameter.DisplayText;
+			}
+			return null;
 		}
 
 		/// <summary>

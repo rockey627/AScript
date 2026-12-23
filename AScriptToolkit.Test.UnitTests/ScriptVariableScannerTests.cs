@@ -91,5 +91,42 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsTrue(HasVariable(methodVariables, "a1"), "补全列表中没有方法参数 a1");
 			Assert.IsTrue(HasVariable(methodVariables, "a2"), "补全列表中没有方法参数 a2");
 		}
+
+		[TestMethod]
+		public void 方法参数与lambda参数能被扫描出来()
+		{
+			string script = "int sum(int a1, int a2) { return a1 + a2; }\nlist.ForEach(x => x);";
+			List<ScriptScopedParameter> parameters = ScriptVariableScanner.ScanScopedParameters(script);
+
+			Assert.IsTrue(HasParameter(parameters, "a1"), "没有扫描到方法参数 a1");
+			Assert.IsTrue(HasParameter(parameters, "a2"), "没有扫描到方法参数 a2");
+			Assert.IsTrue(HasParameter(parameters, "x"), "没有扫描到 lambda 参数 x");
+
+			ScriptScopedParameter a1 = FindParameter(parameters, "a1");
+			Assert.AreEqual("int", a1.TypeName, "方法参数 a1 的类型不正确");
+			Assert.IsFalse(a1.IsLambda, "方法参数不是 lambda 参数");
+
+			ScriptScopedParameter x = FindParameter(parameters, "x");
+			Assert.IsTrue(x.IsLambda, "lambda 参数没有标记为 lambda 参数");
+		}
+
+		[TestMethod]
+		public void 参数只在作用域内可见()
+		{
+			string script = "int sum(int a1, int a2) { return a1 + a2; }\nlist.ForEach(x => x);";
+			List<ScriptScopedParameter> parameters = ScriptVariableScanner.ScanScopedParameters(script);
+
+			ScriptScopedParameter a1 = FindParameter(parameters, "a1");
+			// 参数名本身的位置在作用域内
+			Assert.IsTrue(a1.Contains(a1.Start), "参数名本身的位置不在作用域内");
+			// 方法体中的使用位置在作用域内
+			Assert.IsTrue(a1.Contains(script.IndexOf("return a1", StringComparison.Ordinal)), "方法体中的位置不在作用域内");
+			// 方法体之外不可见
+			Assert.IsFalse(a1.Contains(script.Length - 1), "方法体之外的位置仍然在作用域内");
+
+			ScriptScopedParameter x = FindParameter(parameters, "x");
+			Assert.IsTrue(x.Contains(x.Start), "lambda 参数名本身的位置不在作用域内");
+			Assert.IsFalse(x.Contains(script.Length - 1), "lambda 表达式体之外的位置仍然在作用域内");
+		}
 	}
 }

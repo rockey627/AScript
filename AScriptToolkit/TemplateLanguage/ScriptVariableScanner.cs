@@ -428,6 +428,123 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>扫描脚本中带作用域的参数</para>
+		/// <para>包括自定义方法的参数与 lambda 表达式的参数；</para>
+		/// <para>参数只在参数列表与方法体（或表达式体）内部可见</para>
+		/// </summary>
+		/// <param name="scriptText">脚本内容</param>
+		public static List<ScriptScopedParameter> ScanScopedParameters(string scriptText)
+		{
+			var result = new List<ScriptScopedParameter>();
+			if (string.IsNullOrEmpty(scriptText)) return result;
+
+			// 屏蔽字符串与注释后，各处的位置与原文一致（屏蔽只是替换成空格）
+			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+			masked = TemplateStatement.MaskStatements(masked);
+
+			// 自定义方法的参数
+			foreach (ScriptMethod method in ScriptMethodScanner.ScanText(masked))
+			{
+				if (method.ParametersStart < 0) continue;
+				int scopeEnd = method.HasBody
+					? method.BodyEnd
+					: method.ParametersStart + method.ParametersLength;
+				// 参数列表的原始内容（去掉首尾空白之后位置会发生变化，因此按位置取原文）
+				string parameters = method.ParametersStart + method.ParametersLength <= masked.Length
+					? masked.Substring(method.ParametersStart, method.ParametersLength)
+					: method.Parameters;
+				foreach (ParameterEntry entry in ParseParameterList(parameters, method.ParametersStart))
+				{
+					result.Add(new ScriptScopedParameter(entry.Name, entry.TypeName,
+						entry.Start, entry.Length, method.ParametersStart, scopeEnd, false));
+				}
+			}
+
+			// lambda 表达式的参数
+			foreach (Match match in _lambdaRegex.Matches(masked))
+			{
+				Group group = match.Groups["list"].Success ? match.Groups["list"] : match.Groups["single"];
+				int bodyStart = match.Index + match.Length;
+				int bodyEnd = ScriptMethodScanner.FindBodyEnd(masked, bodyStart);
+				if (bodyEnd < 0) continue;
+
+				if (match.Groups["single"].Success)
+				{
+					string name = match.Groups["single"].Value;
+					if (!_parameterNameRegex.IsMatch(name)) continue;
+					result.Add(new ScriptScopedParameter(name, null,
+						group.Index, group.Length, group.Index, bodyEnd, true));
+					continue;
+				}
+
+				foreach (ParameterEntry entry in ParseParameterList(group.Value, group.Index))
+				{
+					result.Add(new ScriptScopedParameter(entry.Name, entry.TypeName,
+						entry.Start, entry.Length, group.Index, bodyEnd, true));
+				}
+			}
+
+			return result;
+		}
+
+		/// <summary>
+		/// <para>参数列表中的一个参数</para>
+		/// <para>记录参数名、类型名以及参数名在脚本内容中的位置</para>
+		/// </summary>
+		private sealed class ParameterEntry
+		{
+			public string Name { get; set; }
+			public string TypeName { get; set; }
+			public int Start { get; set; }
+			public int Length { get; set; }
+		}
+
+		/// <summary>
+		/// <para>解析参数列表，记录每个参数的名字、类型与位置</para>
+		/// <para>例如 int a, string b = "x" → a、b</para>
+		/// </summary>
+		/// <param name="list">参数列表的内容</param>
+		/// <param name="listStart">参数列表在脚本内容中的起始位置</param>
+		private static IEnumerable<ParameterEntry> ParseParameterList(string list, int listStart)
+		{
+			if (string.IsNullOrEmpty(list)) yield break;
+			int offset = 0;
+			foreach (string part in list.Split(','))
+			{
+				string parameter = part.Trim();
+				if (parameter.Length > 0)
+				{
+					// 去掉默认值
+					int equal = parameter.IndexOf('=');
+					if (equal >= 0) parameter = parameter.Substring(0, equal).Trim();
+					string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+					if (words.Length > 0)
+					{
+						string name = words[words.Length - 1].Replace("[]", string.Empty);
+						if (_parameterNameRegex.IsMatch(name))
+						{
+							string typeName = words.Length >= 2 ? words[words.Length - 2] : null;
+							if (typeName != null && _parameterModifiers.Contains(typeName)) typeName = null;
+
+							// 参数名在参数列表中的位置
+							int leading = part.Length - part.TrimStart().Length;
+							int nameOffset = parameter.LastIndexOf(words[words.Length - 1], StringComparison.Ordinal);
+							if (nameOffset < 0) nameOffset = 0;
+							yield return new ParameterEntry
+							{
+								Name = name,
+								TypeName = typeName,
+								Start = listStart + offset + leading + nameOffset,
+								Length = name.Length,
+							};
+						}
+					}
+				}
+				offset += part.Length + 1;
+			}
+		}
+
+		/// <summary>
 		/// <para>解析方法的参数列表</para>
 		/// <para>例如 int a, string b = "x" → a、b；参数的类型也会被解析出来</para>
 		/// </summary>

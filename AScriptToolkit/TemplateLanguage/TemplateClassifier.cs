@@ -196,6 +196,8 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			// 当前区域中声明的局部变量同样加入可见集合
 			CollectVariables(script, visibleLocals, visibleFields);
+			// 带作用域的参数（方法参数、lambda 参数）：参数按局部变量着色
+			List<ScriptScopedParameter> scopedParameters = ScriptVariableScanner.ScanScopedParameters(script);
 			for (int i = 0; i < tokens.Count; i++)
 			{
 				ScriptToken token = tokens[i];
@@ -240,6 +242,11 @@ namespace AScriptToolkit.TemplateLanguage
 						// 命名空间限定的名称中，只有最后一段是类型，其余各段是命名空间
 						kind = nameKind;
 					}
+					else if (IsScopedParameter(scopedParameters, offset, word))
+					{
+						// 方法参数、lambda 参数：按局部变量着色（与 C# 一致）
+						kind = TemplateClassificationKind.LocalVariable;
+					}
 					else if (AScriptSymbols.IsType(word))
 					{
 						kind = TemplateClassificationKind.Type;
@@ -256,6 +263,25 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				Add(result, token.Start, token.Length, kind);
 			}
+		}
+
+		/// <summary>
+		/// <para>指定位置是否是带作用域的参数（方法参数、lambda 参数）</para>
+		/// <para>参数只在方法体（或表达式体）内部可见，因此按位置判断</para>
+		/// </summary>
+		/// <param name="parameters">带作用域的参数</param>
+		/// <param name="offset">位置（脚本内容内的偏移）</param>
+		/// <param name="word">单词</param>
+		private static bool IsScopedParameter(List<ScriptScopedParameter> parameters, int offset, string word)
+		{
+			if (parameters == null || parameters.Count == 0) return false;
+			foreach (ScriptScopedParameter parameter in parameters)
+			{
+				if (!string.Equals(parameter.Name, word, StringComparison.Ordinal)) continue;
+				if (!parameter.Contains(offset)) continue;
+				return true;
+			}
+			return false;
 		}
 
 		/// <summary>

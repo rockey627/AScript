@@ -4,6 +4,24 @@ using System.Collections.Generic;
 namespace AScriptToolkit.TemplateLanguage
 {
 	/// <summary>
+	/// <para>输入字符之后补全列表的行为</para>
+	/// </summary>
+	public enum CompletionCharAction
+	{
+		/// <summary>不做任何处理</summary>
+		None,
+
+		/// <summary>按新的前缀重新计算补全内容</summary>
+		Recompute,
+
+		/// <summary>把补全列表中选中的项上屏</summary>
+		Commit,
+
+		/// <summary>隐藏补全列表（选中的项不上屏）</summary>
+		Dismiss,
+	}
+
+	/// <summary>
 	/// <para>模板语法与脚本的补全引擎</para>
 	/// <para>该类不依赖编辑器，可以在任何环境中使用</para>
 	/// </summary>
@@ -674,6 +692,54 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>计算补全查询时应该使用的光标位置</para>
+		/// <para>编辑器在文本变化的过程中还没有移动光标，触发位置也正好落在刚输入的字符上，</para>
+		/// <para>此时按光标位置算出来的「正在输入的内容」少一个字符，</para>
+		/// <para>补全列表的顺序就会停留在上一个前缀上</para>
+		/// <para>（例如输入 tem、删除、再输入 tem，列表的顺序就不对了），</para>
+		/// <para>因此这里按触发位置与触发字符把光标位置修正到刚输入的字符之后</para>
+		/// </summary>
+		/// <param name="text">当前的文本</param>
+		/// <param name="caret">编辑器给出的光标位置</param>
+		/// <param name="triggerPosition">触发补全的位置</param>
+		/// <param name="triggerChar">触发补全的字符（删除字符与主动触发时为 '\0'）</param>
+		/// <param name="isDeletion">是否是删除字符引起的触发</param>
+		public static int GetEffectiveCaret(string text, int caret, int triggerPosition, char triggerChar,
+			bool isDeletion)
+		{
+			if (text == null) return caret;
+			if (caret < 0) caret = 0;
+			if (caret > text.Length) caret = text.Length;
+			if (triggerPosition < 0) triggerPosition = caret;
+			if (triggerPosition > text.Length) triggerPosition = text.Length;
+
+			// 删除字符：删除之后的光标在被删除字符的位置上
+			// （Backspace 删除的是光标前面的字符，Delete 删除的是光标处的字符，
+			//   两种情况下删除之后的光标都在被删除字符的位置上）
+			if (isDeletion) return Math.Min(triggerPosition, caret);
+
+			// 主动触发补全（Ctrl+Space）与自行重新计算：按光标位置计算
+			if (triggerChar == '\0') return caret;
+
+			// 触发位置落在刚输入的字符上：光标在它之后
+			if (triggerPosition < text.Length && text[triggerPosition] == triggerChar)
+			{
+				return triggerPosition + 1;
+			}
+
+			// 编辑器还没有移动光标（光标停在刚输入的字符上）：光标在它之后
+			if (caret == triggerPosition && caret < text.Length && text[caret] == triggerChar)
+			{
+				return caret + 1;
+			}
+
+			// 光标还在触发位置之前：编辑器还没有移动光标，用触发位置
+			if (triggerPosition > caret) return triggerPosition;
+
+			return caret;
+		}
+
+		/// <summary>
 		/// <para>获取光标处正在输入的内容（用于与补全项比较）</para>
 		/// <para>脚本关键字（@lang）的 @ 是关键字的一部分，因此正在输入的内容也带上 @</para>
 		/// </summary>
@@ -914,6 +980,58 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// <para>补全项的排序文字</para>
+		/// <para>编辑器按排序文字排列补全列表，用序号前缀保留补全引擎给出的顺序</para>
+		/// <para>（编辑器的过滤不会改变顺序，顺序由这里决定）</para>
+		/// </summary>
+		/// <param name="index">补全项在列表中的序号</param>
+		/// <param name="displayText">补全项的显示文字</param>
+		public static string GetSortText(int index, string displayText)
+		{
+			return index.ToString("D4", System.Globalization.CultureInfo.InvariantCulture)
+				+ (displayText ?? string.Empty);
+		}
+
+		/// <summary>
+		/// <para>输入标识符字符之后是否要重新计算补全内容</para>
+		/// <para>编辑器只会过滤已经显示的补全列表，不会重新查询补全源，</para>
+		/// <para>因此删除字符之后列表的顺序会停留在删除之前的状态</para>
+		/// <para>（例如输入 tem、删除、再输入 tem，列表的顺序就不对了），</para>
+		/// <para>所以输入标识符字符时要按新的前缀重新查询一次</para>
+		/// </summary>
+		/// <param name="typedChar">刚输入的字符</param>
+		/// <param name="listOpen">补全列表当前是否处于显示状态</param>
+		public static bool ShouldRecomputeOnTypedChar(char typedChar, bool listOpen)
+		{
+			return GetCharAction(typedChar, listOpen) == CompletionCharAction.Recompute;
+		}
+
+		/// <summary>
+		/// <para>输入字符之后补全列表要做什么</para>
+		/// <para>该逻辑放在引擎中，编辑器只负责执行，便于编写单元测试</para>
+		/// </summary>
+		/// <param name="typedChar">刚输入的字符</param>
+		/// <param name="listOpen">补全列表当前是否处于显示状态</param>
+		public static CompletionCharAction GetCharAction(char typedChar, bool listOpen)
+		{
+			if (typedChar == '\0') return CompletionCharAction.None;
+
+			// 分号结束一条语句：与其它结束补全的字符一样，选中的补全项上屏、补全列表隐藏
+			if (typedChar == ';') return listOpen ? CompletionCharAction.Commit : CompletionCharAction.None;
+
+			// 标识符中的字符（字母、数字、下划线）不会结束补全，要按新的前缀重新计算
+			if (char.IsLetterOrDigit(typedChar) || typedChar == '_')
+			{
+				return listOpen ? CompletionCharAction.Recompute : CompletionCharAction.None;
+			}
+
+			// 其它会结束补全的字符（空格、点号、运算符等）：把选中的补全项上屏
+			if (IsCommitCharacter(typedChar)) return CompletionCharAction.Commit;
+
+			return CompletionCharAction.None;
 		}
 
 		/// <summary>
@@ -1471,6 +1589,11 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.IsNullOrEmpty(member.Summary)) description += "\n" + member.Summary.Trim();
 				items.Add(new TemplateCompletionEntry(member.Name, member.Name, description, kind));
 			}
+
+			// 项目自身的类型也可能适用扩展方法：
+			// 程序集没有加载成功时没有 CLR 类型，只能按类型名匹配
+			items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethodsByTypeName(reference.TypeName,
+				reference.ElementTypeName, visibleNamespaces)));
 		}
 
 		private static List<TemplateCompletionEntry> ToEntries(Type type)

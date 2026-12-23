@@ -388,10 +388,23 @@ namespace AScriptToolkit.TemplateLanguage
 
 		#region 扩展方法
 
-		private static readonly Dictionary<string, List<MethodInfo>> _extensionMethodsByNamespace =
-			new Dictionary<string, List<MethodInfo>>(StringComparer.Ordinal);
+		private static readonly Dictionary<string, ExtensionCacheEntry> _extensionMethodsByNamespace =
+			new Dictionary<string, ExtensionCacheEntry>(StringComparer.Ordinal);
 
 		private static readonly object _extensionSync = new object();
+
+		/// <summary>
+		/// <para>扩展方法的缓存项</para>
+		/// <para>记录缓存时的 CLR 类型数据版本：扫描结果更新之后缓存的内容就过期了</para>
+		/// </summary>
+		private sealed class ExtensionCacheEntry
+		{
+			/// <summary>缓存时的 CLR 类型数据版本</summary>
+			public int Version;
+
+			/// <summary>缓存的扩展方法</summary>
+			public List<MethodInfo> Methods = new List<MethodInfo>();
+		}
 
 		/// <summary>
 		/// <para>获取某个命名空间中定义的扩展方法</para>
@@ -403,12 +416,16 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(ns)) return new MethodInfo[0];
 			// 按项目范围缓存：不同项目里可能有同名的命名空间，其中的扩展方法并不相同
 			string key = TemplateProjectInfo.CurrentScopeKey + "|" + ns;
+			int version = TemplateProjectInfo.ClrTypesVersion;
 			lock (_extensionSync)
 			{
-				List<MethodInfo> list;
-				if (_extensionMethodsByNamespace.TryGetValue(key, out list)) return list;
+				ExtensionCacheEntry entry;
+				if (_extensionMethodsByNamespace.TryGetValue(key, out entry) && entry.Version == version)
+				{
+					return entry.Methods;
+				}
 
-				list = new List<MethodInfo>();
+				var list = new List<MethodInfo>();
 				foreach (Type type in TemplateProjectInfo.GetClrTypesInNamespace(ns))
 				{
 					if (type == null) continue;
@@ -420,7 +437,16 @@ namespace AScriptToolkit.TemplateLanguage
 						list.Add(method);
 					}
 				}
-				_extensionMethodsByNamespace[key] = list;
+				// 空结果不缓存：扫描还没有完成时拿到空结果很常见，
+				// 缓存下来就会一直生效，扫描完成之后扩展方法仍然不出现
+				if (list.Count > 0)
+				{
+					_extensionMethodsByNamespace[key] = new ExtensionCacheEntry { Version = version, Methods = list };
+				}
+				else
+				{
+					_extensionMethodsByNamespace.Remove(key);
+				}
 				return list;
 			}
 		}
@@ -459,6 +485,144 @@ namespace AScriptToolkit.TemplateLanguage
 						DescribeExtensionMethod(method, targetType, elementTypeName), TemplateProjectInfo.GetMemberSummary(closed.DeclaringType, closed));
 				}
 			}
+		}
+
+		/// <summary>
+		/// <para>按类型名查找适用于该类型的扩展方法</para>
+		/// <para>项目自身的类型在 VS 中可能无法加载为程序集（加载失败时没有 CLR 类型），</para>
+		/// <para>这时按扩展方法第一个参数的类型来匹配，同样能给出扩展方法：</para>
+		/// <para>参数的类型名与目标类型名相同就适用；</para>
+		/// <para>参数是集合类型（IEnumerable&lt;T&gt; 等）时，只要目标是集合类型就适用</para>
+		/// </summary>
+		/// <param name="typeName">脚本中书写的类型名（例如 Order、List&lt;Order&gt;）</param>
+		/// <param name="elementTypeName">元素类型名（例如 List&lt;Order&gt; 中的 Order）</param>
+		/// <param name="namespaces">可见的命名空间</param>
+		public static IEnumerable<MemberInfoEntry> GetExtensionMethodsByTypeName(string typeName,
+			string elementTypeName, IEnumerable<string> namespaces)
+		{
+			if (namespaces == null) yield break;
+			string target = GetTypeNameForMatch(elementTypeName ?? typeName);
+			if (string.IsNullOrEmpty(target)) yield break;
+			bool collection = IsCollectionTypeName(typeName) || IsCollectionTypeName(elementTypeName);
+
+			foreach (string ns in namespaces)
+			{
+				foreach (MethodInfo method in GetExtensionMethods(ns))
+				{
+					ParameterInfo[] parameters = method.GetParameters();
+					if (parameters.Length == 0) continue;
+					Type parameterType = parameters[0].ParameterType;
+					if (!IsApplicableByName(parameterType, target, collection)) continue;
+
+					yield return new MemberInfoEntry(method.Name, method.ReturnType, MemberInfoEntryKind.ExtensionMethod,
+						DescribeExtensionMethod(method, null, elementTypeName), TemplateProjectInfo.GetMemberSummary(method.DeclaringType, method));
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>按类型名判断扩展方法是否适用于目标类型</para>
+		/// </summary>
+		/// <param name="parameterType">扩展方法第一个参数的类型</param>
+		/// <param name="target">目标类型名</param>
+		/// <param name="collection">目标是否是集合类型</param>
+		private static bool IsApplicableByName(Type parameterType, string target, bool collection)
+		{
+			if (parameterType == null) return false;
+
+			// 集合类型（IEnumerable<T>、ICollection<T> 等）：目标是集合时适用
+			if (parameterType.IsGenericType && IsCollectionDefinition(parameterType.GetGenericTypeDefinition()))
+			{
+				return collection;
+			}
+
+			string parameterName = GetTypeNameForMatch(parameterType);
+			if (string.IsNullOrEmpty(parameterName)) return false;
+			return string.Equals(parameterName, target, StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// <para>是否是集合类型的定义</para>
+		/// </summary>
+		/// <param name="definition">泛型类型定义</param>
+		private static bool IsCollectionDefinition(Type definition)
+		{
+			if (definition == null) return false;
+			if (definition == typeof(IEnumerable<>)) return true;
+			if (definition == typeof(ICollection<>)) return true;
+			if (definition == typeof(IList<>)) return true;
+			if (definition == typeof(IReadOnlyCollection<>)) return true;
+			if (definition == typeof(IReadOnlyList<>)) return true;
+			if (definition == typeof(List<>)) return true;
+			if (definition == typeof(HashSet<>)) return true;
+			if (definition == typeof(Dictionary<,>)) return true;
+			return false;
+		}
+
+		/// <summary>
+		/// <para>脚本中书写的类型名是否是集合类型</para>
+		/// <para>例如 List&lt;Order&gt;、IEnumerable&lt;Order&gt;、Order[] 都是集合</para>
+		/// </summary>
+		/// <param name="typeName">脚本中书写的类型名</param>
+		private static bool IsCollectionTypeName(string typeName)
+		{
+			if (string.IsNullOrEmpty(typeName)) return false;
+			string name = typeName.Trim();
+			if (name.EndsWith("[]", StringComparison.Ordinal)) return true;
+			int index = name.IndexOf('<');
+			if (index <= 0) return false;
+			string definition = name.Substring(0, index);
+			return definition == "List" || definition == "IList" || definition == "ICollection"
+				|| definition == "IEnumerable" || definition == "IReadOnlyList" || definition == "IReadOnlyCollection"
+				|| definition == "HashSet" || definition == "Dictionary" || definition == "Queue" || definition == "Stack";
+		}
+
+		/// <summary>
+		/// <para>取得用于匹配的类型名</para>
+		/// <para>泛型类型取元素类型（List&lt;Order&gt; 与 IEnumerable&lt;Order&gt; 都得到 Order），</para>
+		/// <para>类型名中带泛型参数时取第一个类型参数</para>
+		/// </summary>
+		/// <param name="type">类型</param>
+		private static string GetTypeNameForMatch(Type type)
+		{
+			if (type == null) return null;
+			if (type.IsArray) return GetTypeNameForMatch(type.GetElementType());
+			if (type.IsGenericType)
+			{
+				Type[] arguments = type.GetGenericArguments();
+				if (arguments.Length == 1 && !arguments[0].IsGenericParameter)
+				{
+					return GetTypeNameForMatch(arguments[0]);
+				}
+			}
+			return type.Name;
+		}
+
+		/// <summary>
+		/// <para>取得用于匹配的类型名（脚本中书写的名字）</para>
+		/// <para>例如 List&lt;Order&gt; 得到 Order</para>
+		/// </summary>
+		/// <param name="typeName">脚本中书写的类型名</param>
+		private static string GetTypeNameForMatch(string typeName)
+		{
+			if (string.IsNullOrEmpty(typeName)) return null;
+			string name = typeName.Trim();
+			int index = name.IndexOf('<');
+			if (index > 0)
+			{
+				string element = name.Substring(index + 1);
+				int end = element.IndexOf('>');
+				if (end > 0) element = element.Substring(0, end);
+				int comma = element.IndexOf(',');
+				if (comma > 0) element = element.Substring(0, comma);
+				element = element.Trim();
+				if (element.Length > 0) name = element;
+			}
+
+			// 脚本中写的是 int、string 这样的别名，比较时要用 CLR 中的名字（Int32、String）
+			Type simple;
+			if (_simpleTypes.TryGetValue(name, out simple)) return simple.Name;
+			return name;
 		}
 
 		/// <summary>
@@ -516,25 +680,94 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>判断扩展方法的第一个参数是否适用于目标类型</para>
 		/// <para>泛型集合（例如 IEnumerable&lt;T&gt;）按其非泛型接口来判断</para>
+		/// <para><b>这里按类型名判断，不用运行时的类型引用判断</b>：</para>
+		/// <para>同一个框架程序集在进程里可能有多份（例如项目的编译产物中带着另一份），</para>
+		/// <para>它们的类型不是同一个对象，按引用判断会认为「不适用」，扩展方法就消失了。</para>
 		/// </summary>
 		private static bool IsApplicable(Type parameterType, Type targetType)
 		{
 			if (parameterType == null || targetType == null) return false;
-			if (!parameterType.ContainsGenericParameters) return parameterType.IsAssignableFrom(targetType);
+			if (!parameterType.ContainsGenericParameters) return IsAssignableByName(parameterType, targetType);
 			if (targetType.ContainsGenericParameters) return false;
 			if (!parameterType.IsGenericType) return false;
 
-			Type definition = parameterType.GetGenericTypeDefinition();
-			if (definition == typeof(IEnumerable<>)) return typeof(System.Collections.IEnumerable).IsAssignableFrom(targetType);
-			if (definition == typeof(ICollection<>)) return typeof(System.Collections.ICollection).IsAssignableFrom(targetType);
-			if (definition == typeof(IList<>)) return typeof(System.Collections.IList).IsAssignableFrom(targetType);
-			if (definition == typeof(IReadOnlyCollection<>)) return typeof(System.Collections.IEnumerable).IsAssignableFrom(targetType);
-			if (definition == typeof(IReadOnlyList<>)) return typeof(System.Collections.IEnumerable).IsAssignableFrom(targetType);
-			if (definition == typeof(List<>)) return typeof(System.Collections.IList).IsAssignableFrom(targetType);
-			if (definition == typeof(Dictionary<,>)) return typeof(System.Collections.IDictionary).IsAssignableFrom(targetType);
-			if (definition == typeof(HashSet<>)) return targetType.IsGenericType
-				&& targetType.GetGenericTypeDefinition() == typeof(HashSet<>);
+			string definitionName = GetGenericDefinitionName(parameterType);
+			if (definitionName == "System.Collections.Generic.IEnumerable`1") return ImplementsInterface(targetType, "System.Collections.IEnumerable");
+			if (definitionName == "System.Collections.Generic.ICollection`1") return ImplementsInterface(targetType, "System.Collections.ICollection");
+			if (definitionName == "System.Collections.Generic.IList`1") return ImplementsInterface(targetType, "System.Collections.IList");
+			if (definitionName == "System.Collections.Generic.IReadOnlyCollection`1") return ImplementsInterface(targetType, "System.Collections.IEnumerable");
+			if (definitionName == "System.Collections.Generic.IReadOnlyList`1") return ImplementsInterface(targetType, "System.Collections.IEnumerable");
+			if (definitionName == "System.Collections.Generic.List`1") return ImplementsInterface(targetType, "System.Collections.IList");
+			if (definitionName == "System.Collections.Generic.Dictionary`2") return ImplementsInterface(targetType, "System.Collections.IDictionary");
+			if (definitionName == "System.Collections.Generic.HashSet`1") return GetGenericDefinitionName(targetType) == definitionName;
 			return false;
+		}
+
+		/// <summary>
+		/// 泛型类型定义的完整名称（例如 System.Collections.Generic.IEnumerable`1）
+		/// </summary>
+		private static string GetGenericDefinitionName(Type type)
+		{
+			if (type == null || !type.IsGenericType) return null;
+			try
+			{
+				return type.GetGenericTypeDefinition().FullName;
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// <para>按类型名判断目标类型是否实现了参数类型</para>
+		/// <para>类型来自不同程序集副本时，运行时判断会失效，这里按名字判断</para>
+		/// </summary>
+		private static bool IsAssignableByName(Type parameterType, Type targetType)
+		{
+			string parameterName = GetFullName(parameterType);
+			string targetName = GetFullName(targetType);
+			if (string.IsNullOrEmpty(parameterName) || string.IsNullOrEmpty(targetName)) return false;
+			if (string.Equals(parameterName, targetName, StringComparison.Ordinal)) return true;
+			return ImplementsInterface(targetType, parameterName);
+		}
+
+		/// <summary>
+		/// <para>类型是否实现了指定名字的接口</para>
+		/// <para>接口按完整名称比较（System.Collections.IEnumerable 等）</para>
+		/// </summary>
+		private static bool ImplementsInterface(Type type, string interfaceName)
+		{
+			if (type == null || string.IsNullOrEmpty(interfaceName)) return false;
+			try
+			{
+				foreach (Type item in type.GetInterfaces())
+				{
+					string name = GetFullName(item);
+					if (string.Equals(name, interfaceName, StringComparison.Ordinal)) return true;
+				}
+			}
+			catch (Exception)
+			{
+				// 忽略无法读取的类型
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 类型的完整名称
+		/// </summary>
+		private static string GetFullName(Type type)
+		{
+			if (type == null) return null;
+			try
+			{
+				return type.FullName;
+			}
+			catch (Exception)
+			{
+				return null;
+			}
 		}
 
 		#endregion

@@ -74,7 +74,7 @@ namespace AScriptToolkit.Test.UnitTests
 		/// <summary>
 		/// 把补全项连接成字符串，便于比较
 		/// </summary>
-		public static string Join(List<TemplateCompletionEntry> items)
+		public static string Join(IReadOnlyList<TemplateCompletionEntry> items)
 		{
 			var builder = new StringBuilder();
 			for (int i = 0; i < items.Count; i++)
@@ -95,6 +95,26 @@ namespace AScriptToolkit.Test.UnitTests
 				if (string.Equals(variable.Name, name, StringComparison.Ordinal)) return true;
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// 带作用域的参数列表中是否有指定名字的参数
+		/// </summary>
+		public static bool HasParameter(List<ScriptScopedParameter> parameters, string name)
+		{
+			return FindParameter(parameters, name) != null;
+		}
+
+		/// <summary>
+		/// 取带作用域的参数列表中指定名字的参数（找不到时返回 null）
+		/// </summary>
+		public static ScriptScopedParameter FindParameter(List<ScriptScopedParameter> parameters, string name)
+		{
+			foreach (ScriptScopedParameter parameter in parameters)
+			{
+				if (string.Equals(parameter.Name, name, StringComparison.Ordinal)) return parameter;
+			}
+			return null;
 		}
 
 		/// <summary>

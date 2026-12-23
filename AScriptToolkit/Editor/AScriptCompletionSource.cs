@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.ComponentModel.Composition;
 using System.Threading;
@@ -97,12 +98,22 @@ namespace AScriptToolkit.Editor
 		/// <summary>当前文档的路径（用于判断是否需要重新扫描项目信息）</summary>
 		private string _documentPath;
 
+		/// <summary>
+		/// <para>重新计算补全内容时使用的位置</para>
+		/// <para>编辑器在文本变化的过程中还没有移动光标，光标位置是旧的，</para>
+		/// <para>用它来查询会少一个字符，正在输入的内容与列表的顺序都不对</para>
+		/// </summary>
+		private int _queryPosition = -1;
+
 		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService,
 			IAsyncCompletionBroker broker)
 		{
 			this._textView = textView;
 			this._documentFactoryService = documentFactoryService;
 			this._broker = broker;
+
+			// 记录当前运行的版本，用来确认 VS 中装的是不是刚编译出来的版本
+			AScriptLog.WriteVersion();
 
 			if (textView != null && textView.TextBuffer != null)
 			{
@@ -145,14 +156,26 @@ namespace AScriptToolkit.Editor
 
 			var document = AScriptDocumentParser.Parse(this._textView != null ? this._textView.TextBuffer : null, text);
 			if (document == null) return CompletionStartData.DoesNotParticipateInCompletion;
-			var region = document.FindRegion(triggerLocation.Position);
+
+			// 触发位置落在刚输入的字符上：补全查询要用刚输入的字符之后的位置，
+			// 否则正在输入的内容少一个字符，列表的顺序会停留在上一个前缀上
+			int viewCaret = GetCaretPosition();
+			// 主动触发（Ctrl+Space）与自行重新计算时，触发位置就是准确的位置：
+			// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的
+			int baseCaret = trigger.Character == '\0'
+				? GetQueryPosition(triggerLocation.Position)
+				: (viewCaret >= 0 ? viewCaret : triggerLocation.Position);
+			int caret = TemplateCompletionEngine.GetEffectiveCaret(text, baseCaret,
+				triggerLocation.Position, trigger.Character, IsDeletion(trigger));
+
+			var region = document.FindRegion(caret);
 			// 只有脚本块、脚本行、表达式中才提供智能提示，模板的普通文本中不提供
 			if (!TemplateCompletionEngine.CanComplete(region)) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
 			UpdateProjectInfo();
 
-			var result = TemplateCompletionEngine.GetCompletions(document, triggerLocation.Position);
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
 			if (result.Items.Count == 0) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			SnapshotSpan span = GetApplicableSpan(triggerLocation, result);
@@ -178,7 +201,10 @@ namespace AScriptToolkit.Editor
 			}
 
 			// 补全内容以当前光标位置为准，这样输入点号后重新计算时能拿到新的上下文
-			SnapshotPoint location = ResolveLocation(session, triggerLocation);
+			SnapshotPoint location = ResolveLocation(session, triggerLocation, trigger.Character, deletion);
+
+			// 查询位置用过之后就不再保留，避免影响之后的查询
+			this._queryPosition = -1;
 
 			string text = location.Snapshot.GetText();
 			var document = AScriptDocumentParser.Parse(this._textView != null ? this._textView.TextBuffer : null, text);
@@ -188,6 +214,9 @@ namespace AScriptToolkit.Editor
 			UpdateProjectInfo();
 
 			var result = TemplateCompletionEngine.GetCompletions(document, location.Position);
+			string typedPrefix = TemplateCompletionEngine.GetTypedPrefix(document, location.Position);
+			LogResult(location.Position, typedPrefix, result);
+			LogExtensionMethods(document);
 			if (!result.HasMatches)
 			{
 				// 没有与输入内容匹配的补全项，列表中是空的，直接关闭补全列表
@@ -201,8 +230,7 @@ namespace AScriptToolkit.Editor
 
 			// 与正在输入的内容最匹配的一项作为默认选中的项，
 			// 输入空格或者点号时该项会被直接上屏
-			int preselectedIndex = TemplateCompletionEngine.FindBestMatchIndex(result,
-				TemplateCompletionEngine.GetTypedPrefix(document, location.Position));
+			int preselectedIndex = TemplateCompletionEngine.FindBestMatchIndex(result, typedPrefix);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
 			for (int i = 0; i < result.Items.Count; i++)
@@ -215,7 +243,7 @@ namespace AScriptToolkit.Editor
 					filters: ImmutableArray<CompletionFilter>.Empty,
 					suffix: string.Empty,
 					insertText: entry.InsertText,
-					sortText: i.ToString("D4") + entry.DisplayText,
+					sortText: TemplateCompletionEngine.GetSortText(i, entry.DisplayText),
 					filterText: entry.FilterText,
 					automationText: entry.DisplayText,
 					attributeIcons: ImmutableArray<ImageElement>.Empty,
@@ -269,6 +297,61 @@ namespace AScriptToolkit.Editor
 			catch (Exception ex)
 			{
 				AScriptLog.Write("获取当前项目信息失败：" + ex.Message);
+			}
+		}
+
+		/// <summary>
+		/// <para>记录补全结果（排查补全列表中缺少内容、顺序不对时很有用）</para>
+		/// <para>记录正在输入的内容、补全项数量、扩展方法数量以及补全引擎给出的顺序，</para>
+		/// <para>这样就能区分「引擎没有给出扩展方法」与「编辑器过滤之后没有了」</para>
+		/// </summary>
+		/// <param name="position">补全的位置</param>
+		/// <param name="prefix">正在输入的内容</param>
+		/// <param name="result">补全结果</param>
+		private static void LogResult(int position, string prefix, TemplateCompletionResult result)
+		{
+			if (!AScriptLog.Enabled || result == null) return;
+			int extensionMethods = 0;
+			foreach (var item in result.Items)
+			{
+				if (item.Kind == TemplateCompletionKind.ExtensionMethod) extensionMethods++;
+			}
+			AScriptLog.Write("补全：位置 " + position + "，正在输入「" + prefix + "」，补全项 "
+				+ result.Items.Count + " 个（其中扩展方法 " + extensionMethods + " 个）");
+
+			var names = new List<string>();
+			for (int i = 0; i < result.Items.Count && i < 20; i++)
+			{
+				names.Add(result.Items[i].DisplayText);
+			}
+			if (names.Count > 0) AScriptLog.Write("补全顺序：" + string.Join(", ", names));
+		}
+
+		/// <summary>
+		/// <para>记录可见命名空间中的扩展方法（排查扩展方法不出现时很有用）</para>
+		/// <para>记录每个命名空间中的类型数量与扩展方法数量，</para>
+		/// <para>这样就能区分「命名空间没有类型」与「扩展方法不适用」</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		private static void LogExtensionMethods(TemplateDocument document)
+		{
+			if (!AScriptLog.Enabled || document == null) return;
+			try
+			{
+				var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+				var parts = new List<string>();
+				foreach (string ns in namespaces)
+				{
+					int types = TemplateProjectInfo.GetClrTypesInNamespace(ns).Count;
+					int methods = ScriptTypeResolver.GetExtensionMethods(ns).Count;
+					if (types == 0 && methods == 0) continue;
+					parts.Add(ns + "(" + types + " 个类型，" + methods + " 个扩展方法)");
+				}
+				if (parts.Count > 0) AScriptLog.Write("扩展方法：" + string.Join("，", parts));
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("记录扩展方法失败：" + ex.Message);
 			}
 		}
 
@@ -367,14 +450,46 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
+		/// <para>取重新计算补全内容时使用的位置</para>
+		/// <para>重新计算时编辑器给出的位置可能是旧的（文本变化时光标还没有移动），</para>
+		/// <para>这时用文本变化之后的位置，否则正在输入的内容会少一个字符</para>
+		/// </summary>
+		/// <param name="fallback">编辑器给出的位置</param>
+		private int GetQueryPosition(int fallback)
+		{
+			int position = this._queryPosition;
+			if (position < 0) return fallback;
+			return position;
+		}
+
+		/// <summary>
 		/// <para>取当前光标所在的位置</para>
 		/// <para>补全会话开始时传入的位置可能已经过时（例如输入点号之后），</para>
-		/// <para>因此以光标位置为准，保证重新计算时拿到的是最新的上下文</para>
+		/// <para>因此以光标位置为准，保证重新计算时拿到的是最新的上下文；</para>
+		/// <para>编辑器在文本变化的过程中还没有移动光标，</para>
+		/// <para>因此还要按触发位置修正光标的位置（刚输入的字符之后）</para>
 		/// </summary>
-		private SnapshotPoint ResolveLocation(IAsyncCompletionSession session, SnapshotPoint fallback)
+		/// <param name="session">补全会话</param>
+		/// <param name="fallback">触发补全的位置（触发位置不正确时用它）</param>
+		/// <param name="triggerChar">触发补全的字符</param>
+		/// <param name="deletion">是否是删除字符引起的触发</param>
+		private SnapshotPoint ResolveLocation(IAsyncCompletionSession session, SnapshotPoint fallback, char triggerChar,
+			bool deletion)
 		{
 			try
 			{
+				// 自行重新计算时（触发字符为 '\0'），触发位置就是准确的位置：
+				// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的，
+				// 用它来查询会少一个字符，正在输入的内容与列表的顺序都不对
+				if (triggerChar == '\0')
+				{
+					int query = GetQueryPosition(fallback.Position);
+					if (query == fallback.Position) return fallback;
+					ITextSnapshot querySnapshot = fallback.Snapshot;
+					if (querySnapshot == null || query < 0 || query > querySnapshot.Length) return fallback;
+					return new SnapshotPoint(querySnapshot, query);
+				}
+
 				ITextView view = session != null ? session.TextView : this._textView;
 				if (view == null) return fallback;
 				ITextBuffer buffer = view.TextBuffer;
@@ -387,6 +502,11 @@ namespace AScriptToolkit.Editor
 				{
 					offset = view.Caret.Position.BufferPosition.Position;
 				}
+				if (offset < 0 || offset > snapshot.Length) return fallback;
+
+				// 刚输入的字符之后才是真正的光标位置
+				offset = TemplateCompletionEngine.GetEffectiveCaret(snapshot.GetText(), offset,
+					fallback.Position, triggerChar, deletion);
 				if (offset < 0 || offset > snapshot.Length) return fallback;
 				return new SnapshotPoint(snapshot, offset);
 			}
@@ -403,7 +523,8 @@ namespace AScriptToolkit.Editor
 		/// <para>否则会一直停留在输入点号之前的补全内容上；</para>
 		/// <para>删除字符时同样要按新的内容重新计算，否则列表中还是删除之前的内容</para>
 		/// <para>（例如输入 @ 之后删除，列表中仍然显示 @lang）；</para>
-		/// <para>输入空格、点号、运算符等字符时，把补全列表中当前选中的项上屏并关闭列表</para>
+		/// <para>输入空格、点号、运算符等字符时，把补全列表中当前选中的项上屏并关闭列表；</para>
+		/// <para>输入分号时直接关闭列表，选中的项不上屏</para>
 		/// </summary>
 		private void OnTextBufferChanged(object sender, TextContentChangedEventArgs e)
 		{
@@ -417,7 +538,7 @@ namespace AScriptToolkit.Editor
 				// 之前已经弹出补全列表时保留列表，并按删除之后的内容重新计算；
 				// 之前没有弹出补全列表时不弹出补全列表
 				if (!IsCompletionListOpen()) return;
-				ScheduleRecomputeCompletion('@');
+				ScheduleRecomputeCompletion('\0', change.NewEnd);
 				return;
 			}
 			string newText = change.NewText;
@@ -427,7 +548,7 @@ namespace AScriptToolkit.Editor
 			// （不上屏当前的补全项，由补全源按新的位置重新计算）
 			if (IsNewLine(newText) && IsInInitializerPropertyPosition(change.NewEnd))
 			{
-				ScheduleRecomputeCompletion('@');
+				ScheduleRecomputeCompletion('\0', change.NewEnd);
 				return;
 			}
 
@@ -453,7 +574,30 @@ namespace AScriptToolkit.Editor
 				return;
 			}
 
-			if (!TemplateCompletionEngine.IsCommitCharacter(newText[0])) return;
+			// 输入字符之后补全列表要做什么，由补全引擎统一决定（便于编写单元测试）：
+			// 标识符字符 → 按新的前缀重新计算；分号等结束补全的字符 → 上屏选中的项并隐藏列表
+			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(newText[0],
+				IsCompletionListOpen());
+
+			// 输入标识符字符时，正在显示的补全列表要按新的前缀重新计算：
+			// 编辑器只会过滤已经显示的列表，不会重新查询补全源，
+			// 因此删除字符之后列表的顺序会停留在删除之前的状态
+			// （例如输入 tem、删除、再输入 tem，列表的顺序就不对了）
+			if (action == CompletionCharAction.Recompute)
+			{
+				// 以文本变化之后的位置重新计算（触发字符用 '\0'，避免把刚输入的字符当成查询位置）
+				ScheduleRecomputeCompletion('\0', change.NewEnd);
+				return;
+			}
+
+			// 直接隐藏补全列表，选中的补全项不上屏
+			if (action == CompletionCharAction.Dismiss)
+			{
+				DismissCompletion();
+				return;
+			}
+
+			if (action != CompletionCharAction.Commit) return;
 
 			// 输入空格、点号、运算符等字符时，把当前选中的补全项上屏
 			CommitSelectedItem();
@@ -461,19 +605,21 @@ namespace AScriptToolkit.Editor
 			{
 				// 文本变化时界面上的光标可能还没有移动到新位置，
 				// 因此把重新计算推迟到本次输入处理结束之后再做
-				ScheduleRecomputeCompletion();
+				ScheduleRecomputeCompletion('\0', change.NewEnd);
 			}
 			else if (IsScriptKeywordValuePosition())
 			{
 				// 脚本关键字（例如 @@lang）之后要继续补全脚本语言，
 				// 因此关闭旧的补全列表并重新计算，让列表显示脚本语言
 				DismissCompletion();
-				ScheduleRecomputeCompletion('@');
+				ScheduleRecomputeCompletion('\0', change.NewEnd);
 			}
 			else
 			{
 				// 关闭正在显示的补全列表
-				DismissCompletion();
+				// 补全项上屏是编辑器处理输入时完成的，
+				// 因此要等编辑器处理完本次输入之后再关闭列表，否则列表会留在屏幕上
+				DismissCompletion(System.Windows.Threading.DispatcherPriority.Background);
 			}
 		}
 
@@ -611,7 +757,11 @@ namespace AScriptToolkit.Editor
 		/// <para>关闭正在显示的补全列表</para>
 		/// <para>输入分号或者没有匹配的补全项时，列表中的内容已经没有意义，直接关闭</para>
 		/// </summary>
-		private void DismissCompletion()
+		/// <param name="priority">关闭的时机：
+		/// 补全项上屏之后要关闭列表时用 Background（等编辑器处理完本次输入之后再关闭），
+		/// 否则用 Input</param>
+		private void DismissCompletion(System.Windows.Threading.DispatcherPriority priority =
+			System.Windows.Threading.DispatcherPriority.Input)
 		{
 			try
 			{
@@ -624,7 +774,7 @@ namespace AScriptToolkit.Editor
 				{
 					// 关闭补全列表需要在界面线程上执行
 					wpfView.VisualElement.Dispatcher.BeginInvoke(
-						System.Windows.Threading.DispatcherPriority.Input,
+						priority,
 						new Action(() => DismissSession(session)));
 					return;
 				}
@@ -652,9 +802,12 @@ namespace AScriptToolkit.Editor
 
 		/// <summary>
 		/// 把重新计算补全内容的工作安排到界面线程上稍后执行
+		/// <para>触发字符用 '\0' 表示「不是某个字符引起的触发」：</para>
+		/// <para>此时补全查询直接以传入的位置为准，不会再猜测刚输入的字符在哪里</para>
 		/// </summary>
 		/// <param name="triggerCharacter">触发重新计算的字符（必须是能够触发补全的字符）</param>
-		private void ScheduleRecomputeCompletion(char triggerCharacter = '.')
+		/// <param name="position">重新计算的位置（文本变化之后光标所在的位置，-1 表示用当前光标位置）</param>
+		private void ScheduleRecomputeCompletion(char triggerCharacter = '\0', int position = -1)
 		{
 			try
 			{
@@ -664,7 +817,7 @@ namespace AScriptToolkit.Editor
 
 				wpfView.VisualElement.Dispatcher.BeginInvoke(
 					System.Windows.Threading.DispatcherPriority.Input,
-					new Action(() => RecomputeCompletion(triggerCharacter)));
+					new Action(() => RecomputeCompletion(triggerCharacter, position)));
 			}
 			catch (Exception ex)
 			{
@@ -676,8 +829,9 @@ namespace AScriptToolkit.Editor
 		/// <para>让当前的补全会话按新的位置重新计算补全内容</para>
 		/// <para>重新计算时会再次调用补全源，从而得到点号之后的内容（成员、扩展方法等）</para>
 		/// </summary>
-		/// <param name="triggerCharacter">触发重新计算的字符</param>
-		private void RecomputeCompletion(char triggerCharacter = '.')
+		/// <param name="triggerCharacter">触发重新计算的字符（'\0' 表示以传入的位置为准）</param>
+		/// <param name="position">重新计算的位置（-1 表示用当前光标位置）</param>
+		private void RecomputeCompletion(char triggerCharacter = '\0', int position = -1)
 		{
 			try
 			{
@@ -687,16 +841,25 @@ namespace AScriptToolkit.Editor
 				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
 				if (snapshot == null) return;
 
-				// 以当前光标位置为准
-				int offset = -1;
-				if (view.Caret != null && view.Caret.Position != null)
+				// 以文本变化之后的位置为准：
+				// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的
+				int offset = position;
+				if (offset < 0 || offset > snapshot.Length)
 				{
-					offset = view.Caret.Position.BufferPosition.Position;
+					offset = -1;
+					if (view.Caret != null && view.Caret.Position != null)
+					{
+						offset = view.Caret.Position.BufferPosition.Position;
+					}
 				}
 				if (offset < 0 || offset > snapshot.Length) return;
 
 				var location = new SnapshotPoint(snapshot, offset);
 				var trigger = new CompletionTrigger(CompletionTriggerReason.Insertion, snapshot, triggerCharacter);
+
+				// 记录查询位置：编辑器给出的位置可能是旧的，
+				// 补全源被询问时用它来计算正在输入的内容
+				this._queryPosition = offset;
 
 				IAsyncCompletionSession session = this._session;
 				if (session != null && !session.IsDismissed)

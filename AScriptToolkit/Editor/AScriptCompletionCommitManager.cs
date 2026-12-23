@@ -79,7 +79,8 @@ namespace AScriptToolkit.Editor
 		/// <summary>
 		/// <para>处理用户输入的字符</para>
 		/// <para>输入空格、点号、运算符等字符时，</para>
-		/// <para>有匹配的补全项时提交补全列表中选中的项，没有则关闭补全列表</para>
+		/// <para>有匹配的补全项时提交补全列表中选中的项，没有则关闭补全列表；</para>
+		/// <para>输入分号时直接关闭补全列表，选中的项不上屏</para>
 		/// </summary>
 		public CompletionContinuation HandleTypedChar(IAsyncCompletionSession session, SnapshotPoint location,
 			char typedChar, CancellationToken token)
@@ -90,11 +91,51 @@ namespace AScriptToolkit.Editor
 			{
 				return CompletionContinuation.Continue;
 			}
-			if (!TemplateCompletionEngine.IsCommitCharacter(typedChar)) return CompletionContinuation.Continue;
-			// 有匹配的补全项时把选中的项上屏，否则直接关闭补全列表
-			return HasMatch(location)
-				? CompletionContinuation.Commit
-				: CompletionContinuation.Dismiss;
+			// 补全列表的行为由补全引擎统一决定（便于编写单元测试）
+			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(typedChar, true);
+			// 输入分号：隐藏补全列表，不上屏选中的项
+			if (action == CompletionCharAction.Dismiss) return CompletionContinuation.Dismiss;
+			if (action != CompletionCharAction.Commit) return CompletionContinuation.Continue;
+			// 没有匹配的补全项时直接关闭补全列表
+			if (!HasMatch(location)) return CompletionContinuation.Dismiss;
+			// 分号：选中项上屏之后还要隐藏补全列表。
+			// 上屏是编辑器在本次输入的处理过程中完成的，
+			// 因此要等它完成之后再关闭列表，否则列表会留在屏幕上
+			if (typedChar == ';') ScheduleDismiss(session);
+			return CompletionContinuation.Commit;
+		}
+
+		/// <summary>
+		/// <para>在编辑器处理完本次输入之后关闭补全列表</para>
+		/// <para>补全项上屏之后列表仍然显示着，要把它关掉</para>
+		/// </summary>
+		/// <param name="session">补全会话</param>
+		private void ScheduleDismiss(IAsyncCompletionSession session)
+		{
+			try
+			{
+				var wpfView = this._textView as IWpfTextView;
+				if (wpfView == null || wpfView.VisualElement == null) return;
+
+				wpfView.VisualElement.Dispatcher.BeginInvoke(
+					System.Windows.Threading.DispatcherPriority.Background,
+					new Action(() =>
+					{
+						try
+						{
+							if (session == null || session.IsDismissed) return;
+							session.Dismiss();
+						}
+						catch (Exception)
+						{
+							// 忽略关闭补全列表时的异常
+						}
+					}));
+			}
+			catch (Exception)
+			{
+				// 忽略关闭补全列表时的异常
+			}
 		}
 
 		public bool ShouldCommitCompletion(IAsyncCompletionSession session, SnapshotPoint location, char typedChar,

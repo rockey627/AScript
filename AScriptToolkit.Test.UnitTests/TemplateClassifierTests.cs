@@ -69,5 +69,32 @@ namespace AScriptToolkit.Test.UnitTests
 			var document = TemplateDocument.Parse(text);
 			Assert.AreEqual("ControlKeyword", KindOf(document, "if", 1));
 		}
+
+		[TestMethod]
+		public void 方法参数按局部变量着色()
+		{
+			string text = "@{ int sum(int a1, int a2) { return a1 + a2; } }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("LocalVariable", KindOf(document, "a1", 1));
+			Assert.AreEqual("LocalVariable", KindOf(document, "a2", 1));
+		}
+
+		[TestMethod]
+		public void 表达式体的方法参数按局部变量着色()
+		{
+			string text = "@{ int sum(int a1, int a2) => a1 + a2; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("LocalVariable", KindOf(document, "a1", 1));
+			Assert.AreEqual("LocalVariable", KindOf(document, "a2", 1));
+		}
+
+		[TestMethod]
+		public void lambda参数按局部变量着色()
+		{
+			string text = "@{ var list = new List<int>(); list.ForEach(x => x); }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("LocalVariable", KindOf(document, "x", 1));
+			Assert.AreEqual("LocalVariable", KindOf(document, "x", 2));
+		}
 	}
 }

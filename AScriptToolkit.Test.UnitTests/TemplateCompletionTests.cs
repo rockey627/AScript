@@ -166,5 +166,80 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsTrue(HasItem(result, "Select"), "补全列表中没有 Select");
 			Assert.IsTrue(HasItem(result, "Add"), "补全列表中没有 Add");
 		}
+
+		[TestMethod]
+		public void 删除之后重新输入时补全列表按新的前缀排序()
+		{
+			// 编辑器只会过滤已经显示的补全列表，不会重新查询补全源，
+			// 因此删除字符之后列表的顺序会停留在删除之前的状态，
+			// 这时必须按新的前缀重新查询一次
+			var items = new List<TemplateCompletionEntry>
+			{
+				new TemplateCompletionEntry("System", "System", null, TemplateCompletionKind.Namespace),
+				new TemplateCompletionEntry("Template", "Template", null, TemplateCompletionKind.Type),
+			};
+
+			// 正在输入 tem：匹配到的项排在前面
+			TemplateCompletionEngine.SortItems(items, "tem");
+			Assert.AreEqual("Template,System", Join(items));
+
+			// 删除到空（没有正在输入的内容）：按字符串排序
+			TemplateCompletionEngine.SortItems(items, "");
+			Assert.AreEqual("System,Template", Join(items));
+		}
+
+		[TestMethod]
+		public void 输入标识符字符时补全列表要重新计算()
+		{
+			// 补全列表没有显示时不需要重新计算
+			Assert.IsFalse(TemplateCompletionEngine.ShouldRecomputeOnTypedChar('t', false));
+			// 补全列表正在显示时，标识符字符要重新计算
+			Assert.IsTrue(TemplateCompletionEngine.ShouldRecomputeOnTypedChar('t', true));
+			Assert.IsTrue(TemplateCompletionEngine.ShouldRecomputeOnTypedChar('_', true));
+			Assert.IsTrue(TemplateCompletionEngine.ShouldRecomputeOnTypedChar('1', true));
+			// 结束补全的字符不需要重新计算
+			Assert.IsFalse(TemplateCompletionEngine.ShouldRecomputeOnTypedChar(' ', true));
+			Assert.IsFalse(TemplateCompletionEngine.ShouldRecomputeOnTypedChar('.', true));
+			Assert.IsFalse(TemplateCompletionEngine.ShouldRecomputeOnTypedChar('\0', true));
+		}
+
+		[TestMethod]
+		public void 补全列表的排序文字保留补全引擎给出的顺序()
+		{
+			// 编辑器按排序文字排列补全列表：序号前缀必须保留补全引擎的顺序，
+			// 否则输入、删除字符之后列表的顺序就会乱掉
+			var items = new List<TemplateCompletionEntry>
+			{
+				new TemplateCompletionEntry("Template", "Template", null, TemplateCompletionKind.Type),
+				new TemplateCompletionEntry("System", "System", null, TemplateCompletionKind.Namespace),
+				new TemplateCompletionEntry("Test", "Test", null, TemplateCompletionKind.Type),
+			};
+
+			var sortTexts = new List<string>();
+			for (int i = 0; i < items.Count; i++)
+			{
+				sortTexts.Add(TemplateCompletionEngine.GetSortText(i, items[i].DisplayText));
+			}
+
+			var sorted = new List<string>(sortTexts);
+			sorted.Sort(StringComparer.Ordinal);
+			CollectionAssert.AreEqual(sortTexts, sorted, "按排序文字排序之后顺序变了");
+		}
+
+		[TestMethod]
+		public void 同样的输入总是得到同样的补全顺序()
+		{
+			// 补全列表的顺序只由当前输入的内容决定：
+			// 输入 tem、删除、再输入 tem，顺序必须与第一次输入 tem 时相同
+			string text = "@{ var list = new List<int>(); list.Tem }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("Tem", StringComparison.Ordinal) + 3;
+
+			var first = TemplateCompletionEngine.GetCompletions(document, caret);
+			var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+			Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+		}
 	}
 }
