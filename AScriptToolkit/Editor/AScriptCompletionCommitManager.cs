@@ -78,63 +78,58 @@ namespace AScriptToolkit.Editor
 
 		/// <summary>
 		/// <para>处理用户输入的字符</para>
-		/// <para>输入空格、点号、运算符等字符时，</para>
-		/// <para>有匹配的补全项时提交补全列表中选中的项，没有则关闭补全列表；</para>
-		/// <para>输入分号时直接关闭补全列表，选中的项不上屏</para>
+		/// <para>输入空格、点号、分号、运算符等字符时，</para>
+		/// <para>有匹配的补全项时提交补全列表中选中的项，没有则关闭补全列表</para>
 		/// </summary>
 		public CompletionContinuation HandleTypedChar(IAsyncCompletionSession session, SnapshotPoint location,
 			char typedChar, CancellationToken token)
 		{
 			if (session == null) return CompletionContinuation.Continue;
+			// 补全列表已经关闭（补全项已经上屏）：不要再提交，否则会重复上屏
+			if (session.IsDismissed) return CompletionContinuation.Continue;
 			// 初始化器中按空格时弹出属性列表，不上屏当前的补全项，也不关闭补全列表
 			if (typedChar == ' ' && IsInInitializerPropertyPosition(location))
 			{
 				return CompletionContinuation.Continue;
 			}
+			// 委托类型的参数中通常写的是 lambda 表达式（x => ...）：
+			// = 与 > 是 => 的组成部分，此时不能把选中的补全项上屏，
+			// 否则会覆盖用户自己写的参数名
+			bool suppressCommit = IsInDelegateArgument(location);
 			// 补全列表的行为由补全引擎统一决定（便于编写单元测试）
-			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(typedChar, true);
-			// 输入分号：隐藏补全列表，不上屏选中的项
+			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(typedChar, true, suppressCommit);
+			// 直接隐藏补全列表，选中的项不上屏
 			if (action == CompletionCharAction.Dismiss) return CompletionContinuation.Dismiss;
 			if (action != CompletionCharAction.Commit) return CompletionContinuation.Continue;
 			// 没有匹配的补全项时直接关闭补全列表
-			if (!HasMatch(location)) return CompletionContinuation.Dismiss;
-			// 分号：选中项上屏之后还要隐藏补全列表。
-			// 上屏是编辑器在本次输入的处理过程中完成的，
-			// 因此要等它完成之后再关闭列表，否则列表会留在屏幕上
-			if (typedChar == ';') ScheduleDismiss(session);
+			if (!HasMatch(location, typedChar)) return CompletionContinuation.Dismiss;
+			// 记录补全项上屏：上屏时插入的文字会触发一次新的补全，要忽略掉
+			TemplateCompletionEngine.MarkCommit();
 			return CompletionContinuation.Commit;
 		}
 
 		/// <summary>
-		/// <para>在编辑器处理完本次输入之后关闭补全列表</para>
-		/// <para>补全项上屏之后列表仍然显示着，要把它关掉</para>
+		/// <para>指定位置是不是委托类型的参数</para>
+		/// <para>调用方法时如果参数是委托类型，通常会写 lambda 表达式，</para>
+		/// <para>此时不能把补全项上屏（会覆盖用户自己写的参数名）</para>
 		/// </summary>
-		/// <param name="session">补全会话</param>
-		private void ScheduleDismiss(IAsyncCompletionSession session)
+		/// <param name="location">位置</param>
+		private bool IsInDelegateArgument(SnapshotPoint location)
 		{
 			try
 			{
-				var wpfView = this._textView as IWpfTextView;
-				if (wpfView == null || wpfView.VisualElement == null) return;
-
-				wpfView.VisualElement.Dispatcher.BeginInvoke(
-					System.Windows.Threading.DispatcherPriority.Background,
-					new Action(() =>
-					{
-						try
-						{
-							if (session == null || session.IsDismissed) return;
-							session.Dismiss();
-						}
-						catch (Exception)
-						{
-							// 忽略关闭补全列表时的异常
-						}
-					}));
+				ITextSnapshot snapshot = location.Snapshot;
+				if (snapshot == null) return false;
+				string text = snapshot.GetText();
+				ITextBuffer buffer = this._textView != null ? this._textView.TextBuffer : null;
+				var document = AScriptDocumentParser.Parse(buffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInDelegateArgumentBefore(document, location.Position);
 			}
-			catch (Exception)
+			catch (Exception ex)
 			{
-				// 忽略关闭补全列表时的异常
+				AScriptLog.Write("判断是否处于委托参数中失败：" + ex.Message);
+				return false;
 			}
 		}
 
@@ -180,8 +175,10 @@ namespace AScriptToolkit.Editor
 		/// <summary>
 		/// <para>正在输入的内容是否有匹配的补全项</para>
 		/// <para>没有匹配项时输入的字符只会关闭补全列表</para>
+		/// <para>输入分号等结束补全的字符时，正在输入的内容在刚输入的字符之前，</para>
+		/// <para>因此按刚输入的字符之前的位置查询</para>
 		/// </summary>
-		private bool HasMatch(SnapshotPoint location)
+		private bool HasMatch(SnapshotPoint location, char typedChar)
 		{
 			try
 			{
@@ -191,16 +188,15 @@ namespace AScriptToolkit.Editor
 				int caret = location.Position;
 				if (caret < 0 || caret > text.Length) return false;
 
-				// 光标之前正在输入的标识符
-				int start = caret;
-				while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
-				string prefix = text.Substring(start, caret - start);
+				// 刚输入的字符之前正在输入的标识符
+				string prefix = TemplateCompletionEngine.GetPrefixBeforeTypedChar(text, caret, typedChar,
+					out int position);
 				if (prefix.Length == 0) return false;
 
 				ITextBuffer buffer = this._textView != null ? this._textView.TextBuffer : null;
 				var document = AScriptDocumentParser.Parse(buffer, text);
 				if (document == null) return false;
-				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				var result = TemplateCompletionEngine.GetCompletions(document, position);
 				return result.HasMatches;
 			}
 			catch (Exception ex)
@@ -208,11 +204,6 @@ namespace AScriptToolkit.Editor
 				AScriptLog.Write("判断补全项是否需要上屏失败：" + ex.Message);
 				return false;
 			}
-		}
-
-		private static bool IsIdentifierChar(char c)
-		{
-			return char.IsLetterOrDigit(c) || c == '_';
 		}
 	}
 }

@@ -14,7 +14,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>按新的前缀重新计算补全内容</summary>
 		Recompute,
 
-		/// <summary>把补全列表中选中的项上屏</summary>
+		/// <summary>把补全列表中选中的项上屏，并隐藏补全列表</summary>
 		Commit,
 
 		/// <summary>隐藏补全列表（选中的项不上屏）</summary>
@@ -31,6 +31,19 @@ namespace AScriptToolkit.TemplateLanguage
 		/// 补全列表中最多返回的条目数
 		/// </summary>
 		private const int MaxItems = 500;
+
+		/// <summary>
+		/// <para>补全项上屏之后多久之内触发的补全要忽略</para>
+		/// <para>补全项上屏时会插入文字，编辑器会因此再触发一次补全，</para>
+		/// <para>这一次补全中只剩下刚刚上屏的那一项，列表会再次弹出来</para>
+		/// </summary>
+		private const int CommitIgnoreMilliseconds = 500;
+
+		/// <summary>最后一次补全项上屏的时间（Environment.TickCount）</summary>
+		private static int _lastCommitTicks;
+
+		/// <summary>是否已经有补全项上屏过</summary>
+		private static bool _hasCommit;
 
 		/// <summary>
 		/// 常用的系统命名空间（没有扫描到项目信息时也能补全）
@@ -808,6 +821,69 @@ namespace AScriptToolkit.TemplateLanguage
 			return -1;
 		}
 
+		/// <summary>
+		/// <para>补全列表中默认选中的项</para>
+		/// <para>只选中第一项：选中后面的项会让列表滚动到中间，</para>
+		/// <para>刷新之后滚动条应该停在第一条记录处</para>
+		/// <para>（委托类型的参数中不选中任何项，否则输入 =&gt; 时会把补全项上屏）</para>
+		/// </summary>
+		/// <param name="result">补全结果</param>
+		/// <param name="prefix">正在输入的内容</param>
+		/// <param name="suppressSelection">是否不选中任何项</param>
+		/// <returns>补全项的序号，不选中时返回 -1</returns>
+		public static int GetPreselectedIndex(TemplateCompletionResult result, string prefix, bool suppressSelection)
+		{
+			if (suppressSelection) return -1;
+			int index = FindBestMatchIndex(result, prefix);
+			// 只选中第一项，其余的项选中之后列表会滚动到中间
+			return index == 0 ? 0 : -1;
+		}
+
+		/// <summary>
+		/// <para>指定位置所在的参数是不是委托类型</para>
+		/// <para>调用方法时如果参数是委托类型，通常会写 lambda 表达式，</para>
+		/// <para>此时不能默认选中补全项，也不能把补全项上屏覆盖用户自己写的参数名</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsInDelegateArgument(TemplateDocument document, int caret)
+		{
+			ScriptCallContext context = GetCallContext(document, caret);
+			return context != null && context.IsDelegateArgument;
+		}
+
+		/// <summary>
+		/// <para>刚输入的字符之前的位置是不是委托类型的参数</para>
+		/// <para>编辑器给出的位置可能是刚输入的字符之前，也可能是之后，两种都要考虑</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="position">位置（文档偏移）</param>
+		public static bool IsInDelegateArgumentBefore(TemplateDocument document, int position)
+		{
+			if (IsInDelegateArgument(document, position)) return true;
+			return position > 0 && IsInDelegateArgument(document, position - 1);
+		}
+
+		/// <summary>
+		/// <para>光标所在的调用</para>
+		/// <para>用于判断参数的类型是不是委托</para>
+		/// </summary>
+		private static ScriptCallContext GetCallContext(TemplateDocument document, int caret)
+		{
+			if (document == null) return null;
+			if (caret < 0 || caret > document.Text.Length) return null;
+
+			TemplateRegion region = document.FindRegion(caret);
+			if (!CanComplete(region)) return null;
+			if (TemplateScript.IsInString(document, region, caret)) return null;
+
+			string script = document.GetScriptText(region);
+			int caretInRegion = caret - region.ContentStart;
+			List<ScriptVariable> variables = GetVariables(document, region, caret);
+			List<string> namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+			return ScriptCallAnalyzer.Analyze(script, caretInRegion, variables, namespaces);
+		}
+
 		#region 排序
 
 		/// <summary>
@@ -883,6 +959,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>计算正在输入的内容与补全项的匹配情况</para>
 		/// <para>匹配方式与编辑器的模糊匹配一致：</para>
 		/// <para>按顺序逐个字符地匹配（忽略大小写），匹配不上时该补全项排在最后。</para>
+		/// <para><b>匹配的起始位置按忽略大小写的结果计算</b>：</para>
+		/// <para>先找大小写完全一致的匹配会让「Template」这样的名字匹配到后面的大写字母上</para>
+		/// <para>（Template 中第二个 t 在「Tem」之后），排序时就会排在 System 后面。</para>
 		/// </summary>
 		/// <param name="candidate">补全项</param>
 		/// <param name="prefix">正在输入的内容</param>
@@ -900,34 +979,25 @@ namespace AScriptToolkit.TemplateLanguage
 
 			int start;
 			int count;
-			// 先找大小写完全一致的匹配
-			if (TryMatch(candidate, prefix, true, out start, out count))
-			{
-				info.StartIndex = start;
-				info.MatchCount = count;
-				info.CaseExact = true;
-				return info;
-			}
-			// 再找忽略大小写的匹配
-			if (TryMatch(candidate, prefix, false, out start, out count))
-			{
-				info.StartIndex = start;
-				info.MatchCount = count;
-			}
+			if (!TryMatch(candidate, prefix, out start, out count)) return info;
+
+			info.StartIndex = start;
+			info.MatchCount = count;
+			// 大小写是否完全一致单独判断：匹配位置相同时，完全一致的排在前面
+			info.CaseExact = IsExactMatchAt(candidate, prefix, start);
 			return info;
 		}
 
 		/// <summary>
 		/// <para>在补全项中查找正在输入的内容</para>
-		/// <para>按顺序逐个字符地匹配，返回匹配的起始下标与连续匹配的字符数。</para>
+		/// <para>按顺序逐个字符地匹配（忽略大小写），返回匹配的起始下标与连续匹配的字符数。</para>
 		/// </summary>
 		/// <param name="candidate">补全项</param>
 		/// <param name="prefix">正在输入的内容</param>
-		/// <param name="caseSensitive">是否区分大小写</param>
 		/// <param name="start">匹配的起始下标</param>
 		/// <param name="matchCount">连续匹配的字符数</param>
 		/// <returns>匹配成功时返回 true</returns>
-		private static bool TryMatch(string candidate, string prefix, bool caseSensitive, out int start, out int matchCount)
+		private static bool TryMatch(string candidate, string prefix, out int start, out int matchCount)
 		{
 			start = 0;
 			matchCount = 0;
@@ -937,16 +1007,7 @@ namespace AScriptToolkit.TemplateLanguage
 			int run = 0;
 			for (int i = 0; i < candidate.Length && index < prefix.Length; i++)
 			{
-				bool equal;
-				if (caseSensitive)
-				{
-					equal = candidate[i] == prefix[index];
-				}
-				else
-				{
-					equal = char.ToUpperInvariant(candidate[i]) == char.ToUpperInvariant(prefix[index]);
-				}
-				if (!equal) continue;
+				if (char.ToUpperInvariant(candidate[i]) != char.ToUpperInvariant(prefix[index])) continue;
 				if (first < 0) first = i;
 				// 连续匹配时延长连续的长度，否则重新开始
 				run = (i == last + 1) ? run + 1 : 1;
@@ -957,6 +1018,26 @@ namespace AScriptToolkit.TemplateLanguage
 			if (index < prefix.Length) return false;
 			start = first;
 			return true;
+		}
+
+		/// <summary>
+		/// <para>从指定位置开始，大小写是否完全一致地匹配</para>
+		/// <para>用于判断匹配的大小写是否一致：</para>
+		/// <para>第一个字符必须就在该位置上，否则不算一致</para>
+		/// </summary>
+		/// <param name="candidate">补全项</param>
+		/// <param name="prefix">正在输入的内容</param>
+		/// <param name="start">匹配的起始下标</param>
+		private static bool IsExactMatchAt(string candidate, string prefix, int start)
+		{
+			if (start < 0 || start >= candidate.Length) return false;
+			if (candidate[start] != prefix[0]) return false;
+			int index = 1;
+			for (int i = start + 1; i < candidate.Length && index < prefix.Length; i++)
+			{
+				if (candidate[i] == prefix[index]) index++;
+			}
+			return index >= prefix.Length;
 		}
 
 		#endregion
@@ -1017,9 +1098,22 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="listOpen">补全列表当前是否处于显示状态</param>
 		public static CompletionCharAction GetCharAction(char typedChar, bool listOpen)
 		{
+			return GetCharAction(typedChar, listOpen, false);
+		}
+
+		/// <summary>
+		/// <para>输入字符之后补全列表要做什么</para>
+		/// <para>该逻辑放在引擎中，编辑器只负责执行，便于编写单元测试</para>
+		/// </summary>
+		/// <param name="typedChar">刚输入的字符</param>
+		/// <param name="listOpen">补全列表当前是否处于显示状态</param>
+		/// <param name="suppressCommit">是否不上屏选中的补全项</param>
+		public static CompletionCharAction GetCharAction(char typedChar, bool listOpen, bool suppressCommit)
+		{
 			if (typedChar == '\0') return CompletionCharAction.None;
 
-			// 分号结束一条语句：与其它结束补全的字符一样，选中的补全项上屏、补全列表隐藏
+			// 分号结束一条语句：选中的补全项照常上屏（上屏的是正在输入的标识符），
+			// 补全列表随之隐藏
 			if (typedChar == ';') return listOpen ? CompletionCharAction.Commit : CompletionCharAction.None;
 
 			// 标识符中的字符（字母、数字、下划线）不会结束补全，要按新的前缀重新计算
@@ -1028,10 +1122,70 @@ namespace AScriptToolkit.TemplateLanguage
 				return listOpen ? CompletionCharAction.Recompute : CompletionCharAction.None;
 			}
 
+			// 委托类型的参数中通常写的是 lambda 表达式（x => ...）：
+			// = 与 > 是 => 的组成部分，不能把选中的补全项上屏，
+			// 否则会覆盖用户自己写的参数名
+			if (suppressCommit && (typedChar == '=' || typedChar == '>'))
+			{
+				return listOpen ? CompletionCharAction.Dismiss : CompletionCharAction.None;
+			}
+
 			// 其它会结束补全的字符（空格、点号、运算符等）：把选中的补全项上屏
 			if (IsCommitCharacter(typedChar)) return CompletionCharAction.Commit;
 
 			return CompletionCharAction.None;
+		}
+
+		/// <summary>
+		/// <para>记录刚刚有补全项上屏</para>
+		/// <para>补全项上屏时会插入补全项的文字，编辑器会因此再触发一次补全，</para>
+		/// <para>这一次补全中只剩下刚刚上屏的那一项，补全列表会再次弹出来</para>
+		/// </summary>
+		public static void MarkCommit()
+		{
+			_lastCommitTicks = Environment.TickCount;
+			_hasCommit = true;
+		}
+
+		/// <summary>
+		/// <para>刚刚是否有补全项上屏</para>
+		/// <para>上屏之后编辑器触发的那一次补全要忽略掉，否则列表会再次弹出来</para>
+		/// </summary>
+		public static bool IsRecentCommit()
+		{
+			return _hasCommit && Environment.TickCount - _lastCommitTicks < CommitIgnoreMilliseconds;
+		}
+
+		/// <summary>
+		/// <para>取刚输入的字符之前正在输入的标识符</para>
+		/// <para>输入分号等结束补全的字符时，正在输入的内容在刚输入的字符之前，</para>
+		/// <para>用它来判断有没有匹配的补全项（没有匹配项时只隐藏列表，不上屏）</para>
+		/// </summary>
+		/// <param name="text">文本内容</param>
+		/// <param name="caret">刚输入的字符所在的位置（字符可能已经插入，也可能还没有插入）</param>
+		/// <param name="typedChar">刚输入的字符</param>
+		/// <param name="endPosition">正在输入的标识符之后的位置（查询补全项时用它）</param>
+		/// <returns>正在输入的标识符，没有时返回空字符串</returns>
+		public static string GetPrefixBeforeTypedChar(string text, int caret, char typedChar,
+			out int endPosition)
+		{
+			endPosition = caret < 0 ? 0 : caret;
+			if (string.IsNullOrEmpty(text)) return string.Empty;
+			if (caret < 0) caret = 0;
+			if (caret > text.Length) caret = text.Length;
+
+			// 刚输入的字符可能已经插入到光标之前，也可能还没有插入，两种情况都要能处理
+			int end = caret;
+			if (end > 0 && text[end - 1] == typedChar) end--;
+
+			// 正在输入的内容是紧挨着刚输入的字符的那个标识符
+			int wordEnd = end - 1;
+			if (wordEnd < 0 || !IsIdentifierChar(text[wordEnd])) return string.Empty;
+
+			int wordStart = wordEnd;
+			while (wordStart > 0 && IsIdentifierChar(text[wordStart - 1])) wordStart--;
+			endPosition = wordEnd + 1;
+			return text.Substring(wordStart, wordEnd - wordStart + 1);
 		}
 
 		/// <summary>

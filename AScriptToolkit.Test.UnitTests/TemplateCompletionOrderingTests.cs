@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using AScriptToolkit.TemplateLanguage;
 using static AScriptToolkit.Test.UnitTests.TemplateTestHelper;
@@ -15,6 +16,56 @@ namespace AScriptToolkit.Test.UnitTests
 	[TestClass]
 	public class TemplateCompletionOrderingTests
 	{
+		[TestMethod]
+		public void 匹配位置按忽略大小写计算()
+		{
+			// Template 中第二个 t 在「Tem」之后：
+			// 如果先找大小写完全一致的匹配，匹配位置就会落在后面，
+			// 排序时 Template 会被排到 System 后面
+			var items = new List<TemplateCompletionEntry>
+			{
+				new TemplateCompletionEntry("System", "System", "命名空间", TemplateCompletionKind.Namespace),
+				new TemplateCompletionEntry("Template", "Template", "类型", TemplateCompletionKind.Type),
+			};
+
+			TemplateCompletionEngine.SortItems(items, "te");
+
+			Assert.AreEqual("Template", items[0].DisplayText,
+				"以 te 开头的 Template 应该排在 System 前面，实际顺序：" + Join(items));
+		}
+
+		[TestMethod]
+		public void 匹配位置相同时大小写一致的排在前面()
+		{
+			var items = new List<TemplateCompletionEntry>
+			{
+				new TemplateCompletionEntry("Template", "Template", "类型", TemplateCompletionKind.Type),
+				new TemplateCompletionEntry("template", "template", "变量", TemplateCompletionKind.Variable),
+			};
+
+			TemplateCompletionEngine.SortItems(items, "te");
+
+			Assert.AreEqual("template", items[0].DisplayText,
+				"大小写完全一致的 template 应该排在前面，实际顺序：" + Join(items));
+		}
+
+		[TestMethod]
+		public void 输入te时以te开头的项排在前面()
+		{
+			string text = "@{ var Template = 1; var orders = 2; te }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("te }", StringComparison.Ordinal) + "te".Length;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			int template = IndexOf(result, "Template");
+			int system = IndexOf(result, "System");
+
+			Assert.IsTrue(template >= 0, "补全列表中没有 Template");
+			Assert.IsTrue(system >= 0, "补全列表中没有 System");
+			Assert.IsTrue(template < system,
+				"以正在输入的内容开头的 Template 应该排在 System 前面，实际顺序：" + Join(result.Items));
+		}
+
 		[TestMethod]
 		public void 输入tem时以tem开头的项排在前面()
 		{

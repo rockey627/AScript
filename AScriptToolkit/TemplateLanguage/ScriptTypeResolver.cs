@@ -262,6 +262,7 @@ namespace AScriptToolkit.TemplateLanguage
 				case "queue": return typeof(Queue<>).MakeGenericType(args);
 				case "stack": return typeof(Stack<>).MakeGenericType(args);
 				case "nullable": return typeof(Nullable<>).MakeGenericType(args);
+				case "keyvaluepair": return typeof(KeyValuePair<,>).MakeGenericType(args);
 			}
 			return null;
 		}
@@ -488,6 +489,29 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取适用于指定类型的扩展方法（方法本身）</para>
+		/// <para>用于分析调用语句中参数的类型（例如委托类型的参数）</para>
+		/// </summary>
+		/// <param name="targetType">扩展的目标类型</param>
+		/// <param name="namespaces">命名空间</param>
+		public static IEnumerable<MethodInfo> GetApplicableExtensionMethods(Type targetType,
+			IEnumerable<string> namespaces)
+		{
+			if (targetType == null || namespaces == null) yield break;
+			foreach (string ns in namespaces)
+			{
+				foreach (MethodInfo method in GetExtensionMethods(ns))
+				{
+					ParameterInfo[] parameters = method.GetParameters();
+					if (parameters.Length == 0) continue;
+					if (!IsApplicable(parameters[0].ParameterType, targetType)) continue;
+					// 泛型方法要闭合之后，参数的类型才是具体的类型
+					yield return CloseGenericMethod(method, targetType);
+				}
+			}
+		}
+
+		/// <summary>
 		/// <para>按类型名查找适用于该类型的扩展方法</para>
 		/// <para>项目自身的类型在 VS 中可能无法加载为程序集（加载失败时没有 CLR 类型），</para>
 		/// <para>这时按扩展方法第一个参数的类型来匹配，同样能给出扩展方法：</para>
@@ -650,6 +674,42 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取类型在脚本中书写的名字</para>
+		/// <para>基本类型用脚本中的写法（int、string 等），</para>
+		/// <para>泛型类型带上类型参数（例如 List&lt;Order&gt;）</para>
+		/// </summary>
+		/// <param name="type">类型</param>
+		public static string GetWrittenTypeName(Type type)
+		{
+			if (type == null) return null;
+			if (type.IsArray)
+			{
+				string element = GetWrittenTypeName(type.GetElementType());
+				return element == null ? null : element + "[]";
+			}
+
+			string alias;
+			if (_primitiveAliases.TryGetValue(type, out alias)) return alias;
+
+			if (type.IsGenericType)
+			{
+				string name = type.Name;
+				int tick = name.IndexOf('`');
+				if (tick > 0) name = name.Substring(0, tick);
+				Type[] arguments = type.GetGenericArguments();
+				var parts = new List<string>();
+				foreach (Type argument in arguments)
+				{
+					string part = GetWrittenTypeName(argument);
+					parts.Add(part ?? argument.Name);
+				}
+				return name + "<" + string.Join(", ", parts) + ">";
+			}
+
+			return type.Name;
+		}
+
+		/// <summary>
 		/// 获取集合类型的元素类型
 		/// </summary>
 		private static Type GetElementType(Type type)
@@ -782,6 +842,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>描述扩展方法的签名</para>
+		/// <para>写成「返回类型 第一个参数的类型.方法名(其余参数)」，</para>
 		/// <para>只把能够推断出来的泛型参数（例如元素类型）替换为具体类型，其余保留原名</para>
 		/// </summary>
 		private static string DescribeExtensionMethod(MethodInfo method, Type targetType, string elementTypeName)
@@ -799,9 +860,13 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.IsNullOrEmpty(element)) map[openArguments[0].Name] = element;
 			}
 
-			string returnText = FormatType(method.ReturnType, map);
-			var pars = method.GetParameters().Select(p => FormatType(p.ParameterType, map) + " " + p.Name);
-			return returnText + " " + method.Name + "(" + string.Join(", ", pars) + ")";
+			ParameterInfo[] parameters = method.GetParameters();
+			// 扩展方法的「方法类型」是第一个参数的类型，
+			// 因此签名写成「类型.方法名(其余参数)」，第一个参数不再重复写出来
+			string methodType = parameters.Length > 0 ? FormatType(parameters[0].ParameterType, map) : "?";
+			var pars = parameters.Skip(1).Select(p => FormatType(p.ParameterType, map) + " " + p.Name);
+			string returnType = FormatType(method.ReturnType, map);
+			return returnType + " " + methodType + "." + method.Name + "(" + string.Join(", ", pars) + ")";
 		}
 
 		/// <summary>

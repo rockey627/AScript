@@ -105,6 +105,14 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		private int _queryPosition = -1;
 
+		/// <summary>
+		/// <para>是否要忽略下一次补全触发</para>
+		/// <para>补全项上屏时会插入补全项的文字，编辑器会因此再触发一次补全，</para>
+		/// <para>这一次补全中只剩下刚刚上屏的那一项，列表会再次弹出来，</para>
+		/// <para>因此要把它忽略掉</para>
+		/// </summary>
+		private bool _suppressNextTrigger;
+
 		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService,
 			IAsyncCompletionBroker broker)
 		{
@@ -139,6 +147,14 @@ namespace AScriptToolkit.Editor
 		{
 			if (triggerLocation.Snapshot == null) return CompletionStartData.DoesNotParticipateInCompletion;
 
+			// 补全项上屏之后编辑器会再触发一次补全（插入的文字触发的），
+			// 这一次补全中只剩下刚刚上屏的那一项，列表会再次弹出来，因此忽略掉
+			if (ShouldSuppressTrigger(trigger))
+			{
+				AScriptLog.Write("忽略补全项上屏之后触发的补全");
+				return CompletionStartData.DoesNotParticipateInCompletion;
+			}
+
 			// 删除字符（Backspace 等）时不弹出补全列表
 			// （之前已经弹出补全列表时，由正在显示的列表按新的内容重新计算）
 			if (IsDeletion(trigger)) return CompletionStartData.DoesNotParticipateInCompletion;
@@ -160,13 +176,26 @@ namespace AScriptToolkit.Editor
 			// 触发位置落在刚输入的字符上：补全查询要用刚输入的字符之后的位置，
 			// 否则正在输入的内容少一个字符，列表的顺序会停留在上一个前缀上
 			int viewCaret = GetCaretPosition();
-			// 主动触发（Ctrl+Space）与自行重新计算时，触发位置就是准确的位置：
-			// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的
-			int baseCaret = trigger.Character == '\0'
-				? GetQueryPosition(triggerLocation.Position)
-				: (viewCaret >= 0 ? viewCaret : triggerLocation.Position);
-			int caret = TemplateCompletionEngine.GetEffectiveCaret(text, baseCaret,
-				triggerLocation.Position, trigger.Character, IsDeletion(trigger));
+			// 自行重新计算时查询位置是准确的（编辑器在文本变化的过程中还没有移动光标，
+			// 光标位置是旧的），直接用它
+			int query = this._queryPosition;
+			int baseCaret;
+			int caret;
+			if (query >= 0 && query <= text.Length)
+			{
+				baseCaret = query;
+				caret = query;
+			}
+			else
+			{
+				// 主动触发（Ctrl+Space）与自行重新计算时，触发位置就是准确的位置：
+				// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的
+				baseCaret = trigger.Character == '\0'
+					? GetQueryPosition(triggerLocation.Position)
+					: (viewCaret >= 0 ? viewCaret : triggerLocation.Position);
+				caret = TemplateCompletionEngine.GetEffectiveCaret(text, baseCaret,
+					triggerLocation.Position, trigger.Character, IsDeletion(trigger));
+			}
 
 			var region = document.FindRegion(caret);
 			// 只有脚本块、脚本行、表达式中才提供智能提示，模板的普通文本中不提供
@@ -229,8 +258,12 @@ namespace AScriptToolkit.Editor
 			SnapshotSpan itemSpan = GetApplicableSpan(location, result);
 
 			// 与正在输入的内容最匹配的一项作为默认选中的项，
-			// 输入空格或者点号时该项会被直接上屏
-			int preselectedIndex = TemplateCompletionEngine.FindBestMatchIndex(result, typedPrefix);
+			// 输入空格或者点号时该项会被直接上屏。
+			// 委托类型的参数中通常写的是 lambda 表达式，此时不选中任何项：
+			// 否则输入 => 时会把补全项上屏，覆盖用户自己写的参数名
+			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgument(document, location.Position);
+			int preselectedIndex = TemplateCompletionEngine.GetPreselectedIndex(result, typedPrefix,
+				suppressSelection);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
 			for (int i = 0; i < result.Items.Count; i++)
@@ -387,6 +420,33 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
+		/// <para>是否要忽略这一次补全触发</para>
+		/// <para>补全项上屏时会插入补全项的文字，编辑器会因此再触发一次补全，</para>
+		/// <para>这一次补全中只剩下刚刚上屏的那一项，列表会再次弹出来，因此要忽略</para>
+		/// </summary>
+		/// <param name="trigger">触发补全的信息</param>
+		private bool ShouldSuppressTrigger(CompletionTrigger trigger)
+		{
+			// 自行重新计算时不能忽略
+			if (this._queryPosition >= 0) return false;
+			// 主动触发（Ctrl+Space）时不能忽略
+			if (trigger.Reason == CompletionTriggerReason.Invoke
+				|| trigger.Reason == CompletionTriggerReason.InvokeAndCommitIfUnique
+				|| trigger.Reason == CompletionTriggerReason.InvokeMatchingType)
+			{
+				return false;
+			}
+
+			// 补全项上屏时插入的文字触发的补全
+			if (this._suppressNextTrigger)
+			{
+				this._suppressNextTrigger = false;
+				return true;
+			}
+			return TemplateCompletionEngine.IsRecentCommit();
+		}
+
+		/// <summary>
 		/// <para>当前光标的位置</para>
 		/// </summary>
 		private int GetCaretPosition()
@@ -478,6 +538,19 @@ namespace AScriptToolkit.Editor
 		{
 			try
 			{
+				// 自行重新计算时记录了准确的查询位置：
+				// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的，
+				// 用它来查询会少一个字符，正在输入的内容与列表的顺序都不对
+				int recorded = this._queryPosition;
+				if (recorded >= 0)
+				{
+					ITextSnapshot recordedSnapshot = fallback.Snapshot;
+					if (recordedSnapshot != null && recorded <= recordedSnapshot.Length)
+					{
+						return new SnapshotPoint(recordedSnapshot, recorded);
+					}
+				}
+
 				// 自行重新计算时（触发字符为 '\0'），触发位置就是准确的位置：
 				// 编辑器在文本变化的过程中还没有移动光标，光标位置是旧的，
 				// 用它来查询会少一个字符，正在输入的内容与列表的顺序都不对
@@ -524,16 +597,24 @@ namespace AScriptToolkit.Editor
 		/// <para>删除字符时同样要按新的内容重新计算，否则列表中还是删除之前的内容</para>
 		/// <para>（例如输入 @ 之后删除，列表中仍然显示 @lang）；</para>
 		/// <para>输入空格、点号、运算符等字符时，把补全列表中当前选中的项上屏并关闭列表；</para>
-		/// <para>输入分号时直接关闭列表，选中的项不上屏</para>
+		/// <para>输入分号时同样把选中的项上屏并关闭列表</para>
 		/// </summary>
 		private void OnTextBufferChanged(object sender, TextContentChangedEventArgs e)
 		{
+			// 文本变了，之前记录的查询位置不再有效
+			this._queryPosition = -1;
 			if (e == null || e.Changes.Count != 1) return;
 			ITextChange change = e.Changes[0];
 			if (change.OldLength != 0)
 			{
-				// 替换（补全项上屏）不需要处理
-				if (change.NewLength != 0) return;
+				// 替换（补全项上屏）：
+				// 插入的文字会触发一次新的补全，这一次补全中只剩下刚刚上屏的那一项，
+				// 列表会再次弹出来，因此要忽略掉这一次触发
+				if (change.NewLength != 0)
+				{
+					this._suppressNextTrigger = true;
+					return;
+				}
 				// 删除字符（Backspace、Delete）：
 				// 之前已经弹出补全列表时保留列表，并按删除之后的内容重新计算；
 				// 之前没有弹出补全列表时不弹出补全列表
@@ -575,9 +656,12 @@ namespace AScriptToolkit.Editor
 			}
 
 			// 输入字符之后补全列表要做什么，由补全引擎统一决定（便于编写单元测试）：
-			// 标识符字符 → 按新的前缀重新计算；分号等结束补全的字符 → 上屏选中的项并隐藏列表
+			// 标识符字符 → 按新的前缀重新计算；
+			// 空格、点号、分号等结束补全的字符 → 上屏选中的项并隐藏列表
+			// 委托类型的参数中写的是 lambda 表达式时，= 与 > 不能上屏选中的项
+			bool suppressCommit = IsInDelegateArgument(change.NewEnd - 1);
 			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(newText[0],
-				IsCompletionListOpen());
+				IsCompletionListOpen(), suppressCommit);
 
 			// 输入标识符字符时，正在显示的补全列表要按新的前缀重新计算：
 			// 编辑器只会过滤已经显示的列表，不会重新查询补全源，
@@ -585,8 +669,10 @@ namespace AScriptToolkit.Editor
 			// （例如输入 tem、删除、再输入 tem，列表的顺序就不对了）
 			if (action == CompletionCharAction.Recompute)
 			{
-				// 以文本变化之后的位置重新计算（触发字符用 '\0'，避免把刚输入的字符当成查询位置）
-				ScheduleRecomputeCompletion('\0', change.NewEnd);
+				// 以文本变化之后的位置重新计算：
+				// 触发字符用刚输入的字符，查询位置用文本变化之后的位置
+				// （编辑器在文本变化的过程中还没有移动光标）
+				ScheduleRecomputeCompletion(newText[0], change.NewEnd);
 				return;
 			}
 
@@ -676,6 +762,34 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
+		/// <para>指定位置是不是委托类型的参数</para>
+		/// <para>调用方法时如果参数是委托类型，通常会写 lambda 表达式，</para>
+		/// <para>此时不能把补全项上屏（会覆盖用户自己写的参数名）</para>
+		/// </summary>
+		/// <param name="position">位置（刚输入的字符之前）</param>
+		private bool IsInDelegateArgument(int position)
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return false;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return false;
+				if (position < 0 || position > snapshot.Length) return false;
+
+				string text = snapshot.GetText();
+				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInDelegateArgumentBefore(document, position);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于委托参数中失败：" + ex.Message);
+				return false;
+			}
+		}
+
+		/// <summary>
 		/// <para>光标处是否是脚本关键字之后（补全脚本语言）的位置</para>
 		/// <para>例如 @@lang 之后（关键字与光标之间只有空白）</para>
 		/// </summary>
@@ -744,6 +858,9 @@ namespace AScriptToolkit.Editor
 				}
 				if (span.End.Position > wordEnd) return;
 
+				// 上屏时插入的文字会触发一次新的补全，要忽略掉
+				// （先记录再上屏，插入文字时触发的补全才会被忽略）
+				TemplateCompletionEngine.MarkCommit();
 				session.Commit('\0', CancellationToken.None);
 				AScriptLog.Write("补全项已上屏");
 			}
@@ -766,7 +883,7 @@ namespace AScriptToolkit.Editor
 			try
 			{
 				IAsyncCompletionSession session = this._session;
-				if (session == null || session.IsDismissed) return;
+				if (session == null) return;
 
 				ITextView view = this._textView;
 				var wpfView = view as IWpfTextView;
@@ -790,7 +907,9 @@ namespace AScriptToolkit.Editor
 		{
 			try
 			{
-				if (session == null || session.IsDismissed) return;
+				if (session == null) return;
+				// 会话可能已经被标记为关闭，但界面上的补全列表仍然显示着，
+				// 因此照样再关闭一次
 				session.Dismiss();
 				AScriptLog.Write("已关闭补全列表");
 			}
@@ -860,17 +979,28 @@ namespace AScriptToolkit.Editor
 				// 记录查询位置：编辑器给出的位置可能是旧的，
 				// 补全源被询问时用它来计算正在输入的内容
 				this._queryPosition = offset;
+				// 自行重新计算时不用忽略触发
+				this._suppressNextTrigger = false;
 
 				IAsyncCompletionSession session = this._session;
 				if (session != null && !session.IsDismissed)
 				{
-					// 已经有正在显示的补全列表，让它按新的位置重新计算
-					session.OpenOrUpdate(trigger, location, CancellationToken.None);
-					AScriptLog.Write("重新计算补全内容，位置 " + offset);
-					return;
+					// 关闭正在显示的补全列表：
+					// 编辑器只会过滤已经显示的列表，不会按新的前缀重新查询补全源，
+					// 列表的顺序就会停留在上一个前缀上
+					// （例如输入 tem 时 Template 排在 System 后面）
+					try
+					{
+						session.Dismiss();
+					}
+					catch (Exception)
+					{
+						// 忽略关闭补全列表时的异常
+					}
 				}
+				this._session = null;
 
-				// 补全列表已经被关闭（例如用户按了 Esc），重新触发一次
+				// 重新触发补全：编辑器按新的位置重新查询补全源，列表的内容与顺序才是对的
 				if (this._broker == null) return;
 				IAsyncCompletionSession newSession = this._broker.TriggerCompletion(view, trigger, location, CancellationToken.None);
 				if (newSession == null) return;

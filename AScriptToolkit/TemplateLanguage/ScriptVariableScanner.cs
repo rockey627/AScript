@@ -185,6 +185,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// 推断变量的类型：此时指令声明的变量（例如 @context 的集合）也能参与推断，
 			// 例如 var order = orders[0]; 中 order 的类型是集合的元素类型
+			List<string> namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
 			foreach (var region in document.Regions)
 			{
 				if (region.Type != TemplateRegionType.ScriptBlock && region.Type != TemplateRegionType.ScriptLine)
@@ -194,7 +195,7 @@ namespace AScriptToolkit.TemplateLanguage
 				string script = document.GetScriptText(region);
 				InferTypes(script, result);
 				InferForeachElementTypes(script, result);
-				InferLambdaParameterTypes(script, result);
+				InferLambdaParameterTypes(script, result, namespaces);
 			}
 
 			return result;
@@ -202,17 +203,24 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>推断 lambda 参数的类型</para>
-		/// <para>例如 orders.OrderByDescending(a =&gt; a.Created) 中 a 的类型是集合的元素类型</para>
+		/// <para>优先按调用方法的委托参数推断（例如 Func&lt;Order, bool&gt; 中的 Order），</para>
+		/// <para>推断不出来时按集合的元素类型推断</para>
+		/// <para>（例如 orders.OrderByDescending(a =&gt; a.Created) 中 a 的类型是集合的元素类型）</para>
 		/// </summary>
 		/// <param name="scriptText">脚本内容</param>
 		/// <param name="variables">可见的变量（会被就地更新）</param>
-		private static void InferLambdaParameterTypes(string scriptText, List<ScriptVariable> variables)
+		/// <param name="namespaces">可见的命名空间（用于查找扩展方法）</param>
+		private static void InferLambdaParameterTypes(string scriptText, List<ScriptVariable> variables,
+			List<string> namespaces)
 		{
 			if (string.IsNullOrEmpty(scriptText) || variables == null || variables.Count == 0) return;
 			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
 
 			foreach (Match lambda in _lambdaRegex.Matches(masked))
 			{
+				// 调用方法的参数是委托类型时，按委托的参数类型推断
+				if (InferDelegateParameterTypes(masked, lambda, variables, namespaces)) continue;
+
 				string collection = FindEnclosingCollection(masked, lambda.Index);
 				if (string.IsNullOrEmpty(collection)) continue;
 
@@ -238,6 +246,63 @@ namespace AScriptToolkit.TemplateLanguage
 					}
 				}
 			}
+		}
+
+		/// <summary>
+		/// <para>按调用方法的委托参数推断 lambda 参数的类型</para>
+		/// <para>例如 orders.Where(o =&gt; ...) 中 Where 的参数是 Func&lt;Order, bool&gt;，</para>
+		/// <para>因此 o 的类型是 Order</para>
+		/// </summary>
+		/// <param name="masked">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="lambda">lambda 表达式</param>
+		/// <param name="variables">可见的变量（会被就地更新）</param>
+		/// <param name="namespaces">可见的命名空间</param>
+		/// <returns>推断成功时返回 true</returns>
+		private static bool InferDelegateParameterTypes(string masked, Match lambda, List<ScriptVariable> variables,
+			List<string> namespaces)
+		{
+			ScriptCallContext context = ScriptCallAnalyzer.Analyze(masked, lambda.Index, variables, namespaces);
+			if (!context.IsDelegateArgument) return false;
+			string[] names = context.DelegateParameterTypeNames;
+			Type[] types = context.DelegateParameterTypes;
+			if (names == null || names.Length == 0) return false;
+
+			// 类型解析不出来时（得到 object）按集合的元素类型推断更准确
+			bool inferred = false;
+			if (lambda.Groups["single"].Success)
+			{
+				if (IsKnownType(types, 0))
+				{
+					SetVariableType(variables, lambda.Groups["single"].Value, names[0]);
+					inferred = true;
+				}
+				return inferred;
+			}
+
+			if (!lambda.Groups["list"].Success) return false;
+			string[] parts = lambda.Groups["list"].Value.Split(',');
+			for (int i = 0; i < parts.Length && i < names.Length; i++)
+			{
+				if (!IsKnownType(types, i)) continue;
+				string parameter = parts[i].Trim();
+				if (parameter.Length == 0) continue;
+				string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+				if (words.Length == 0) continue;
+				SetVariableType(variables, words[words.Length - 1].Replace("[]", string.Empty), names[i]);
+				inferred = true;
+			}
+			return inferred;
+		}
+
+		/// <summary>
+		/// <para>委托中指定位置的参数类型是不是明确的类型</para>
+		/// <para>类型解析不出来时得到 object，这时按集合的元素类型推断更准确</para>
+		/// </summary>
+		private static bool IsKnownType(Type[] types, int index)
+		{
+			if (types == null || index < 0 || index >= types.Length) return false;
+			Type type = types[index];
+			return type != null && type != typeof(object);
 		}
 
 		/// <summary>

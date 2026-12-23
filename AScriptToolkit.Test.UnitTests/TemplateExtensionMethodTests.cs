@@ -163,12 +163,36 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 扩展方法的签名是第一个参数的类型加上方法名()
+		{
+			// 扩展方法的「方法类型」是第一个参数的类型，
+			// 签名写成「类型.方法名(其余参数)」，第一个参数不再重复写出来
+			var methods = ScriptTypeResolver.GetExtensionMethods(typeof(List<int>), new[] { "System.Linq" });
+			string description = FindDescription(methods, "Where");
+
+			Assert.IsNotNull(description, "没有找到 Where 扩展方法");
+			Assert.AreEqual("IEnumerable<int> IEnumerable<int>.Where(Func<int, bool> predicate)", description);
+		}
+
+		[TestMethod]
 		public void 不是集合的类型不会给出集合上的扩展方法()
 		{
 			// 按类型名匹配时，普通类型不能匹配 IEnumerable<T> 上的扩展方法
 			var methods = ScriptTypeResolver.GetExtensionMethodsByTypeName("Order", "Order",
 				new[] { "System.Linq" });
 			Assert.AreEqual(0, CountOf(methods, "OrderBy"), "普通类型不应该匹配集合上的扩展方法");
+		}
+
+		/// <summary>
+		/// 取指定名字的扩展方法的签名（找不到时返回 null）
+		/// </summary>
+		private static string FindDescription(IEnumerable<MemberInfoEntry> members, string name)
+		{
+			foreach (MemberInfoEntry member in members)
+			{
+				if (string.Equals(member.Name, name, StringComparison.Ordinal)) return member.Description;
+			}
+			return null;
 		}
 
 		/// <summary>
