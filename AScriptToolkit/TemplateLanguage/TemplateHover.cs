@@ -572,20 +572,17 @@ namespace AScriptToolkit.TemplateLanguage
 				string scopedTypeName = GetScopedParameterTypeName(document, region, expression, wordStart, variables);
 				if (!string.IsNullOrEmpty(scopedTypeName))
 				{
-					Type scopedType = ScriptTypeResolver.Resolve(scopedTypeName);
-					if (scopedType != null)
-					{
-						string description = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(scopedType), word);
-						if (!string.IsNullOrEmpty(description)) return description;
+					string scopedDescription = FindMemberDescriptionByTypeName(document, scopedTypeName, word);
+					if (!string.IsNullOrEmpty(scopedDescription)) return scopedDescription;
+				}
 
-						description = FindExtensionMethodDescription(document, scopedType, word,
-							ScriptTypeResolver.GetElementTypeName(scopedTypeName));
-						if (!string.IsNullOrEmpty(description)) return description;
-					}
-
-					// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
-					string sourceDescription = FindSourceMemberDescription(scopedTypeName, word);
-					if (!string.IsNullOrEmpty(sourceDescription)) return sourceDescription;
+				// LINQ 查询的范围变量的成员
+				// 例如 from o in list where o.OrderNo 中的 OrderNo
+				string rangeTypeName = GetLinqRangeVariableTypeName(document, region, expression, wordStart, variables);
+				if (!string.IsNullOrEmpty(rangeTypeName))
+				{
+					string rangeDescription = FindMemberDescriptionByTypeName(document, rangeTypeName, word);
+					if (!string.IsNullOrEmpty(rangeDescription)) return rangeDescription;
 				}
 
 				// 类型：静态成员
@@ -658,6 +655,54 @@ namespace AScriptToolkit.TemplateLanguage
 						variables, namespaces);
 				}
 				return typeName;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>按类型名查找成员的说明</para>
+		/// <para>先在程序集中的类型中查找，找不到时再到项目源代码中查找</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="typeName">类型名</param>
+		/// <param name="word">成员名</param>
+		private static string FindMemberDescriptionByTypeName(TemplateDocument document, string typeName, string word)
+		{
+			if (string.IsNullOrEmpty(typeName)) return null;
+			Type type = ScriptTypeResolver.Resolve(typeName);
+			if (type != null)
+			{
+				string description = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(type), word);
+				if (!string.IsNullOrEmpty(description)) return description;
+
+				description = FindExtensionMethodDescription(document, type, word,
+					ScriptTypeResolver.GetElementTypeName(typeName));
+				if (!string.IsNullOrEmpty(description)) return description;
+			}
+
+			// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
+			return FindSourceMemberDescription(typeName, word);
+		}
+
+		/// <summary>
+		/// <para>获取 LINQ 查询的范围变量（from o in list 中的 o）的类型名</para>
+		/// <para>范围变量的类型是数据源的元素类型</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="name">范围变量的名称</param>
+		/// <param name="wordStart">成员名的起始位置（文档偏移）</param>
+		/// <param name="variables">脚本区域中的变量（用于推导数据源的类型）</param>
+		private static string GetLinqRangeVariableTypeName(TemplateDocument document, TemplateRegion region,
+			string name, int wordStart, List<ScriptVariable> variables)
+		{
+			if (document == null || region == null) return null;
+			if (string.IsNullOrEmpty(name)) return null;
+			LinqQueryScope scope = LinqQueryScopeScanner.GetScope(document, wordStart);
+			foreach (var rangeVariable in scope.RangeVariables)
+			{
+				if (!string.Equals(rangeVariable.Name, name, StringComparison.Ordinal)) continue;
+				return LinqRangeVariableType.Infer(document, region, variables, rangeVariable.Source);
 			}
 			return null;
 		}

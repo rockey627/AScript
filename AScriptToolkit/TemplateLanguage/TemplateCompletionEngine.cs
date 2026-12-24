@@ -1876,6 +1876,14 @@ namespace AScriptToolkit.TemplateLanguage
 					return true;
 				}
 
+				// LINQ 查询的范围变量（from x in list 中的 x）：补全实例成员与扩展方法
+				string rangeTypeName = GetLinqRangeVariableTypeName(document, region, expression, caret);
+				if (!string.IsNullOrEmpty(rangeTypeName))
+				{
+					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(rangeTypeName), visibleNamespaces);
+					return true;
+				}
+
 				// 类型：补全静态成员与内部类型
 				Type qualifierType = ScriptTypeResolver.Resolve(expression);
 				if (qualifierType != null)
@@ -2036,6 +2044,29 @@ namespace AScriptToolkit.TemplateLanguage
 			// 当前区域只扫描光标之前的声明，之前的脚本块中声明的变量同样可见
 			int caretInRegion = caret - region.ContentStart;
 			return ScriptVariableScanner.ScanDocument(document, region, caretInRegion);
+		}
+
+		/// <summary>
+		/// <para>获取 LINQ 查询的范围变量（from x in list 中的 x）的类型名</para>
+		/// <para>范围变量的类型是数据源的元素类型</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="name">范围变量的名称</param>
+		/// <param name="caret">补全的位置（文档偏移）</param>
+		private static string GetLinqRangeVariableTypeName(TemplateDocument document, TemplateRegion region,
+			string name, int caret)
+		{
+			if (document == null || region == null) return null;
+			if (string.IsNullOrEmpty(name)) return null;
+			LinqQueryScope scope = LinqQueryScopeScanner.GetScope(document, caret);
+			foreach (var rangeVariable in scope.RangeVariables)
+			{
+				if (!string.Equals(rangeVariable.Name, name, StringComparison.Ordinal)) continue;
+				return LinqRangeVariableType.Infer(document, region, GetVariables(document, region, caret),
+					rangeVariable.Source);
+			}
+			return null;
 		}
 
 		/// <summary>

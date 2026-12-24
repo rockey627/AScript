@@ -99,6 +99,36 @@ namespace AScriptToolkit.Test.UnitTests
 			}
 		}
 
+		[TestMethod]
+		public void Linq参数属性悬停时提示_Order()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@{ var list = new List<Order>(); var q = from o in list where o.OrderNo==\"\" }";
+				var document = TemplateDocument.Parse(text);
+				// 悬停在表达式体中参数的属性上
+				int position = text.Length - 10;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "linq 参数的属性没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) string Order.OrderNo");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
 		/// <summary>
 		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
 		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>

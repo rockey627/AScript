@@ -92,6 +92,17 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 范围变量的成员能补全()
+		{
+			// from x in list 中的 x 是范围变量（元素类型是 string），x. 之后要能补全它的成员
+			string text = "@{ var list = new System.Collections.Generic.List<string>(); var r = from x in list where x. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("x.") + "x.".Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Length"), "补全列表中没有 Length");
+		}
+
+		[TestMethod]
 		public void 补全列表按匹配起始下标匹配数大小写字符串排序()
 		{
 			// 匹配起始下标优先，其次匹配数，其次大小写一致，最后按字符串排序
