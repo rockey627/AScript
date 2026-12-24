@@ -567,6 +567,27 @@ namespace AScriptToolkit.TemplateLanguage
 					return FindSourceMemberDescription(variable.TypeName, word);
 				}
 
+				// 带作用域的参数（方法参数、lambda 参数）的成员
+				// 例如 list.Select(x => x.OrderNo) 中的 OrderNo
+				string scopedTypeName = GetScopedParameterTypeName(document, region, expression, wordStart, variables);
+				if (!string.IsNullOrEmpty(scopedTypeName))
+				{
+					Type scopedType = ScriptTypeResolver.Resolve(scopedTypeName);
+					if (scopedType != null)
+					{
+						string description = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(scopedType), word);
+						if (!string.IsNullOrEmpty(description)) return description;
+
+						description = FindExtensionMethodDescription(document, scopedType, word,
+							ScriptTypeResolver.GetElementTypeName(scopedTypeName));
+						if (!string.IsNullOrEmpty(description)) return description;
+					}
+
+					// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
+					string sourceDescription = FindSourceMemberDescription(scopedTypeName, word);
+					if (!string.IsNullOrEmpty(sourceDescription)) return sourceDescription;
+				}
+
 				// 类型：静态成员
 				Type qualifierType = ScriptTypeResolver.Resolve(expression);
 				if (qualifierType != null)
@@ -599,6 +620,65 @@ namespace AScriptToolkit.TemplateLanguage
 				return FindSourceMemberDescription(reference.TypeName, word);
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取带作用域的参数（方法参数、lambda 参数）的类型名</para>
+		/// <para>限定符是参数时（例如 list.Select(x =&gt; x.OrderNo) 中的 x），</para>
+		/// <para>按参数的类型查找它的成员</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="name">限定符的名称</param>
+		/// <param name="wordStart">成员名的起始位置（文档偏移）</param>
+		/// <param name="variables">脚本区域中的变量（用于推导 lambda 参数的类型）</param>
+		private static string GetScopedParameterTypeName(TemplateDocument document, TemplateRegion region,
+			string name, int wordStart, List<ScriptVariable> variables)
+		{
+			if (document == null || region == null) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+
+			int qualifierStart = GetSimpleQualifierStart(document.Text, wordStart, region.ContentStart);
+			if (qualifierStart < 0) return null;
+			int offset = qualifierStart - region.ContentStart;
+			if (offset < 0 || offset > script.Length) return null;
+
+			foreach (ScriptScopedParameter parameter in ScriptVariableScanner.ScanScopedParameters(script))
+			{
+				if (!string.Equals(parameter.Name, name, StringComparison.Ordinal)) continue;
+				if (!parameter.Contains(offset)) continue;
+
+				string typeName = parameter.TypeName;
+				// lambda 参数的类型要按委托的类型推导（例如 list.Select(x => x) 中的 Order）
+				if (string.IsNullOrEmpty(typeName) && parameter.IsLambda)
+				{
+					var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+					typeName = ScriptVariableScanner.InferLambdaParameterTypeName(script, parameter,
+						variables, namespaces);
+				}
+				return typeName;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>取简单限定符的起始位置</para>
+		/// <para>例如 sb. 中的 sb；不是简单限定符时返回 -1</para>
+		/// </summary>
+		private static int GetSimpleQualifierStart(string text, int wordStart, int limit)
+		{
+			if (text == null) return -1;
+			int i = wordStart - 1;
+			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+			if (i < limit || text[i] != '.') return -1;
+
+			int j = i - 1;
+			while (j >= limit && char.IsWhiteSpace(text[j])) j--;
+			int end = j + 1;
+			while (j >= limit && IsIdentifierChar(text[j])) j--;
+			int start = j + 1;
+			return end <= start ? -1 : start;
 		}
 
 		/// <summary>

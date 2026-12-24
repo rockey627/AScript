@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using AScriptToolkit.TemplateLanguage;
 
@@ -62,9 +63,86 @@ namespace AScriptToolkit.Test.UnitTests
 			var hover = TemplateHover.GetHover(document, position);
 
 			Assert.IsNotNull(hover, "lambda 参数没有悬停提示");
+			Console.WriteLine(hover.Description);
 			StringAssert.Contains(hover.Description, "局部变量");
 			StringAssert.Contains(hover.Description, "x");
 			StringAssert.Contains(hover.Description, "int");
+		}
+
+		[TestMethod]
+		public void 扩展方法lambda参数悬停时提示局部变量_Order()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@{ var list = new List<Order>(); list.Select(x => x.OrderNo); }";
+				var document = TemplateDocument.Parse(text);
+				// 悬停在表达式体中参数的属性上
+				int position = text.IndexOf("x => x.OrderNo", StringComparison.Ordinal) + "x => x.O".Length;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "lambda 参数的属性没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) string Order.OrderNo");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
+		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>
+		/// </summary>
+		/// <returns>临时项目的目录</returns>
+		private static string CreateSampleProject()
+		{
+			string directory = Path.Combine(Path.GetTempPath(),
+				"AScriptToolkitHoverTest_" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(directory);
+
+			File.WriteAllText(Path.Combine(directory, "Sample.csproj"),
+				"<Project Sdk=\"Microsoft.NET.Sdk\">"
+				+ "<PropertyGroup>"
+				+ "<TargetFramework>net472</TargetFramework>"
+				+ "</PropertyGroup>"
+				+ "</Project>");
+
+			File.WriteAllText(Path.Combine(directory, "Order.cs"),
+				"namespace Sample" + Environment.NewLine
+				+ "{" + Environment.NewLine
+				+ "	public class Order" + Environment.NewLine
+				+ "	{" + Environment.NewLine
+				+ "		public string OrderNo { get; set; }" + Environment.NewLine
+				+ "	}" + Environment.NewLine
+				+ "}" + Environment.NewLine);
+
+			// 模板文件属于该项目
+			TemplateProjectInfo.SetDocumentPath(Path.Combine(directory, "sample.a3"));
+			return directory;
+		}
+
+		[TestMethod]
+		public void 方法参数的成员悬停时提示成员信息()
+		{
+			// 方法参数的成员（例如 a1.Length）按参数的类型查找
+			string text = "@{ int sum(string a1) { return a1.Length; } }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("a1.Length", StringComparison.Ordinal) + "a1.".Length;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "方法参数的成员没有悬停提示");
+			StringAssert.Contains(hover.Description, "(属性)");
+			StringAssert.Contains(hover.Description, "Length");
 		}
 
 		[TestMethod]
@@ -80,5 +158,63 @@ namespace AScriptToolkit.Test.UnitTests
 			StringAssert.Contains(hover.Description, "局部变量");
 			Assert.IsFalse(hover.Description.Contains("string"), "作用域之外的变量按方法参数提示：" + hover.Description);
 		}
+
+		[TestMethod]
+		public void Test07_using_1()
+		{
+			string text = "@using System.Text;";
+			var document = TemplateDocument.Parse(text);
+			// 悬停在表达式体中的参数上
+			int position = text.Length - 3;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Text没有悬停提示");
+			Console.WriteLine(hover.Description);
+			StringAssert.Contains(hover.Description, "(命名空间) System.Text");
+		}
+
+		[TestMethod]
+		public void Test07_using_2()
+		{
+			string text = "@using System.Linq.Expressions;";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 3;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Expressions没有悬停提示");
+			Console.WriteLine(hover.Description);
+			StringAssert.Contains(hover.Description, "(命名空间) System.Linq.Expressions");
+		}
+
+		[TestMethod]
+		public void Test08_context_1()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@context list3 List<Order>;";
+				var document = TemplateDocument.Parse(text);
+				int position = text.Length - 4;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "Order没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(类型) Sample.Order");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
 	}
 }

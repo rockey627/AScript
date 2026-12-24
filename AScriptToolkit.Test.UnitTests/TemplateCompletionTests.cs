@@ -1,7 +1,8 @@
+using AScriptToolkit.TemplateLanguage;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections.Generic;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
-using AScriptToolkit.TemplateLanguage;
+using System.IO;
 using static AScriptToolkit.Test.UnitTests.TemplateTestHelper;
 
 namespace AScriptToolkit.Test.UnitTests
@@ -241,5 +242,115 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
 			Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
 		}
+
+		[TestMethod]
+		public void Test15_Order1()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"@{ 
+	var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""}, 
+		new Order{ Amount = 5, OrderNo = ""}
+	};
+	list2.OrderBy(a=>a.A
+}";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.IndexOf("a=>a.A", StringComparison.Ordinal) + "a=>a.A".Length;
+
+				var first = TemplateCompletionEngine.GetCompletions(document, caret);
+				var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+				Assert.AreEqual("Amount", first.Items[0].DisplayText);
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test15_Order2()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"@{ 
+	var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""}, 
+		new Order{ Amount = 5, OrderNo = ""}
+	};
+	list2.OrderBy(a=>a.Am
+}";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.IndexOf("a=>a.Am", StringComparison.Ordinal) + "a=>a.Am".Length;
+
+				var first = TemplateCompletionEngine.GetCompletions(document, caret);
+				var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+				Assert.AreEqual("Amount", first.Items[0].DisplayText);
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
+		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>
+		/// </summary>
+		/// <returns>临时项目的目录</returns>
+		private static string CreateSampleProject()
+		{
+			string directory = Path.Combine(Path.GetTempPath(),
+				"AScriptToolkitHoverTest_" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(directory);
+
+			File.WriteAllText(Path.Combine(directory, "Sample.csproj"),
+				"<Project Sdk=\"Microsoft.NET.Sdk\">"
+				+ "<PropertyGroup>"
+				+ "<TargetFramework>net472</TargetFramework>"
+				+ "</PropertyGroup>"
+				+ "</Project>");
+
+			File.WriteAllText(Path.Combine(directory, "Order.cs"),
+				"namespace Sample" + Environment.NewLine
+				+ "{" + Environment.NewLine
+				+ "	public class Order" + Environment.NewLine
+				+ "	{" + Environment.NewLine
+				+ "		public string OrderNo { get; set; }" + Environment.NewLine
+				+ "		public decimal Amount { get; set; }" + Environment.NewLine
+				+ "	}" + Environment.NewLine
+				+ "}" + Environment.NewLine);
+
+			// 模板文件属于该项目
+			TemplateProjectInfo.SetDocumentPath(Path.Combine(directory, "sample.a3"));
+			return directory;
+		}
+
 	}
 }
