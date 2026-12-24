@@ -144,6 +144,118 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		/// <summary>
+		/// <para>lambda 参数部分（箭头之前）不把补全项上屏</para>
+		/// <para>list.ForEach(x 中的参数名不能被补全项覆盖</para>
+		/// </summary>
+		[TestMethod]
+		public void 委托参数的lambda参数部分不上屏()
+		{
+			string text = "@{ var list = new List<int>(); list.ForEach(x }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.LastIndexOf("x", StringComparison.Ordinal) + 1;
+
+			Assert.IsTrue(TemplateCompletionEngine.IsInDelegateArgumentParameter(document, caret),
+				"lambda 的参数部分应该不上屏补全项");
+		}
+
+		/// <summary>
+		/// <para>lambda 箭头（=&gt;）本身属于参数部分</para>
+		/// <para>输入 = 与 &gt; 时不能把补全项上屏，否则会覆盖用户自己写的参数名</para>
+		/// </summary>
+		[TestMethod]
+		public void lambda箭头本身属于参数部分()
+		{
+			// 输入 = 时（箭头还没有写完）
+			string text = "@{ var list = new List<int>(); list.ForEach(x = }";
+			var document = TemplateDocument.Parse(text);
+			int equal = text.LastIndexOf("=", StringComparison.Ordinal);
+			Assert.IsTrue(TemplateCompletionEngine.IsInDelegateArgumentParameter(document, equal, '='),
+				"输入等号时应该不上屏补全项");
+
+			// 输入 &gt; 时（箭头写完了）
+			string text2 = "@{ var list = new List<int>(); list.ForEach(x => }";
+			var document2 = TemplateDocument.Parse(text2);
+			int greater = text2.LastIndexOf(">", StringComparison.Ordinal);
+			Assert.IsTrue(TemplateCompletionEngine.IsInDelegateArgumentParameter(document2, greater, '>'),
+				"输入大于号时应该不上屏补全项");
+
+			// 输入 &gt; 时（字符还没有写入文本中，编辑器给出的位置是字符之前）
+			string text3 = "@{ var list = new List<int>(); list.ForEach(x = }";
+			var document3 = TemplateDocument.Parse(text3);
+			int greaterPosition = text3.LastIndexOf("=", StringComparison.Ordinal) + 1;
+			Assert.IsTrue(TemplateCompletionEngine.IsInDelegateArgumentParameter(document3, greaterPosition, '>'),
+				"输入大于号时应该不上屏补全项");
+		}
+
+		/// <summary>
+		/// <para>lambda 箭头之后按正常逻辑处理</para>
+		/// <para>箭头之后的表达式部分可以正常上屏补全项</para>
+		/// </summary>
+		[TestMethod]
+		public void lambda箭头之后按正常逻辑处理()
+		{
+			string text = "@{ var list = new List<int>(); list.ForEach(x => x }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.LastIndexOf("x", StringComparison.Ordinal) + 1;
+
+			Assert.IsFalse(TemplateCompletionEngine.IsInDelegateArgumentParameter(document, caret),
+				"箭头之后应该按正常逻辑处理");
+
+			// 箭头之后输入空格：正常上屏选中的补全项
+			string text2 = "@{ var list = new List<int>(); list.ForEach(x =>  }";
+			var document2 = TemplateDocument.Parse(text2);
+			int space = text2.LastIndexOf(" ", StringComparison.Ordinal);
+			Assert.IsFalse(TemplateCompletionEngine.IsInDelegateArgumentParameter(document2, space, ' '),
+				"箭头之后输入空格时应该按正常逻辑处理");
+			Assert.AreEqual(CompletionCharAction.Commit,
+				TemplateCompletionEngine.GetCharAction(' ', true, false),
+				"箭头之后输入空格应该上屏选中的补全项");
+
+			// 箭头之后输入空格（字符还没有写入文本中，编辑器给出的位置是字符之前）
+			string text3 = "@{ var list = new List<int>(); list.ForEach(x =>x }";
+			var document3 = TemplateDocument.Parse(text3);
+			int spacePosition = text3.LastIndexOf(">") + 1;
+			Assert.IsFalse(TemplateCompletionEngine.IsInDelegateArgumentParameter(document3, spacePosition, ' '),
+				"箭头之后输入空格时应该按正常逻辑处理");
+		}
+
+		/// <summary>
+		/// <para>箭头之后不选中任何补全项的限制不再生效</para>
+		/// <para>箭头之前不选中任何项（否则输入 =&gt; 时会把补全项上屏）</para>
+		/// </summary>
+		[TestMethod]
+		public void lambda箭头之后可以默认选中补全项()
+		{
+			string text = "@{ var list = new List<int>(); list.ForEach(x => x. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.LastIndexOf("x.", StringComparison.Ordinal) + 2;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgumentParameter(document, caret);
+			Assert.IsFalse(suppressSelection, "箭头之后不应该再限制默认选中的补全项");
+			Assert.AreEqual(0, TemplateCompletionEngine.GetPreselectedIndex(result, suppressSelection),
+				"箭头之后应该选中第一项");
+		}
+
+		/// <summary>
+		/// 委托参数中不上屏选中的补全项
+		/// </summary>
+		[TestMethod]
+		public void 委托参数中不上屏选中的补全项()
+		{
+			// lambda 参数部分中的任何结束补全的字符都只隐藏列表，不上屏
+			Assert.AreEqual(CompletionCharAction.Dismiss,
+				TemplateCompletionEngine.GetCharAction(' ', true, true),
+				"委托参数中输入空格时不应该上屏选中的项");
+			Assert.AreEqual(CompletionCharAction.Dismiss,
+				TemplateCompletionEngine.GetCharAction(';', true, true),
+				"委托参数中输入分号时不应该上屏选中的项");
+			Assert.AreEqual(CompletionCharAction.Dismiss,
+				TemplateCompletionEngine.GetCharAction('.', true, true),
+				"委托参数中输入点号时不应该上屏选中的项");
+		}
+
+		/// <summary>
 		/// 补全列表中是否有指定名字的项
 		/// </summary>
 		private static bool HasItem(TemplateCompletionResult result, string name)

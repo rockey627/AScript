@@ -840,15 +840,50 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>刚输入的字符之前的位置是不是委托类型的参数</para>
-		/// <para>编辑器给出的位置可能是刚输入的字符之前，也可能是之后，两种都要考虑</para>
+		/// <para>指定位置是不是委托类型参数中 lambda 参数的部分（=&gt; 之前）</para>
+		/// <para>调用方法时如果参数是委托类型，通常会写 lambda 表达式（x =&gt; x.Name）：</para>
+		/// <para>1、lambda 箭头的参数部分（x）不能把补全项上屏，否则会覆盖用户自己写的参数名；</para>
+		/// <para>2、箭头之后（x.Name）按正常的补全逻辑处理。</para>
 		/// </summary>
 		/// <param name="document">模板文档</param>
-		/// <param name="position">位置（文档偏移）</param>
-		public static bool IsInDelegateArgumentBefore(TemplateDocument document, int position)
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsInDelegateArgumentParameter(TemplateDocument document, int caret)
 		{
-			if (IsInDelegateArgument(document, position)) return true;
-			return position > 0 && IsInDelegateArgument(document, position - 1);
+			ScriptCallContext context = GetCallContext(document, caret, out int caretInRegion);
+			if (context == null || !context.IsDelegateArgument) return false;
+			// 光标之前已经有 lambda 箭头：光标在箭头之后，按正常逻辑处理
+			if (context.LambdaArrowStart >= 0 && caretInRegion > context.LambdaArrowStart) return false;
+			return true;
+		}
+
+		/// <summary>
+		/// <para>指定位置输入字符时，是不是委托类型参数中 lambda 参数的部分（=&gt; 之前）</para>
+		/// <para>刚输入的字符可能是箭头（=&gt;）的一部分，这时仍然属于参数部分，不上屏补全项</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="position">刚输入的字符的位置（文档偏移）</param>
+		/// <param name="typedChar">刚输入的字符</param>
+		public static bool IsInDelegateArgumentParameter(TemplateDocument document, int position, char typedChar)
+		{
+			if (document == null) return false;
+			string text = document.Text;
+			if (text == null) return false;
+
+			// 刚输入的字符可能已经在文本中（编辑器给出的位置是字符之前），也可能还没有
+			int effectiveCaret = position;
+			if (position >= 0 && position < text.Length && text[position] == typedChar) effectiveCaret = position + 1;
+
+			ScriptCallContext context = GetCallContext(document, effectiveCaret, out int caretInRegion);
+			if (context == null || !context.IsDelegateArgument) return false;
+			// 还没有 lambda 箭头：整个参数都不上屏
+			if (context.LambdaArrowStart < 0) return true;
+
+			// 刚输入的字符是不是箭头（=>）的一部分：是的话仍然属于参数部分
+			int charIndex = position - effectiveCaret + caretInRegion;
+			if (charIndex == context.LambdaArrowStart || charIndex == context.LambdaArrowEnd - 1) return true;
+
+			// 箭头之后：按正常逻辑处理
+			return false;
 		}
 
 		/// <summary>
@@ -857,6 +892,16 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static ScriptCallContext GetCallContext(TemplateDocument document, int caret)
 		{
+			return GetCallContext(document, caret, out int caretInRegion);
+		}
+
+		/// <summary>
+		/// <para>光标所在的调用</para>
+		/// <para>用于判断参数的类型是不是委托</para>
+		/// </summary>
+		private static ScriptCallContext GetCallContext(TemplateDocument document, int caret, out int caretInRegion)
+		{
+			caretInRegion = 0;
 			if (document == null) return null;
 			if (caret < 0 || caret > document.Text.Length) return null;
 
@@ -865,7 +910,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (TemplateScript.IsInString(document, region, caret)) return null;
 
 			string script = document.GetScriptText(region);
-			int caretInRegion = caret - region.ContentStart;
+			caretInRegion = caret - region.ContentStart;
 			List<ScriptVariable> variables = GetVariables(document, region, caret);
 			List<string> namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
 			return ScriptCallAnalyzer.Analyze(script, caretInRegion, variables, namespaces);
@@ -1099,10 +1144,6 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			if (typedChar == '\0') return CompletionCharAction.None;
 
-			// 分号结束一条语句：选中的补全项照常上屏（上屏的是正在输入的标识符），
-			// 补全列表随之隐藏
-			if (typedChar == ';') return listOpen ? CompletionCharAction.Commit : CompletionCharAction.None;
-
 			// 标识符中的字符（字母、数字、下划线）不会结束补全，要按新的前缀重新计算
 			if (char.IsLetterOrDigit(typedChar) || typedChar == '_')
 			{
@@ -1110,12 +1151,17 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			// 委托类型的参数中通常写的是 lambda 表达式（x => ...）：
-			// = 与 > 是 => 的组成部分，不能把选中的补全项上屏，
+			// lambda 参数的部分（箭头之前）不能把选中的补全项上屏，
 			// 否则会覆盖用户自己写的参数名
-			if (suppressCommit && (typedChar == '=' || typedChar == '>'))
+			// （箭头之后按正常逻辑处理）
+			if (suppressCommit)
 			{
 				return listOpen ? CompletionCharAction.Dismiss : CompletionCharAction.None;
 			}
+
+			// 分号结束一条语句：选中的补全项照常上屏（上屏的是正在输入的标识符），
+			// 补全列表随之隐藏
+			if (typedChar == ';') return listOpen ? CompletionCharAction.Commit : CompletionCharAction.None;
 
 			// 其它会结束补全的字符（空格、点号、运算符等）：把选中的补全项上屏
 			if (IsCommitCharacter(typedChar)) return CompletionCharAction.Commit;

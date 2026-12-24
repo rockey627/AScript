@@ -38,6 +38,17 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>委托的参数类型名（例如 Order），用于推断 lambda 参数的类型</summary>
 		public string[] DelegateParameterTypeNames { get; set; }
+
+		/// <summary>
+		/// <para>参数中 lambda 箭头（=&gt;）的起始位置（没有箭头时为 -1）</para>
+		/// <para>箭头之前是 lambda 的参数部分，箭头之后是 lambda 的表达式部分</para>
+		/// </summary>
+		public int LambdaArrowStart { get; set; } = -1;
+
+		/// <summary>
+		/// lambda 箭头（=&gt;）的结束位置（不包含，没有箭头时为 -1）
+		/// </summary>
+		public int LambdaArrowEnd { get; set; } = -1;
 	}
 
 	/// <summary>
@@ -70,6 +81,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 			context.ArgumentIndex = CountArgumentIndex(masked, open, caret);
 			context.ArgumentCount = CountArguments(masked, open);
+			FindLambdaArrow(masked, open, caret, context);
 
 			// 方法名：左括号之前的标识符
 			int nameEnd = open - 1;
@@ -234,6 +246,52 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			if (stack.Count == 0) return -1;
 			return stack[stack.Count - 1];
+		}
+
+		/// <summary>
+		/// <para>找出参数中的 lambda 箭头（=&gt;）</para>
+		/// <para>箭头之前是 lambda 的参数部分（x），箭头之后是表达式部分（x =&gt; x.Name）</para>
+		/// <para>箭头必须在光标之前、并且与光标在同一个参数中</para>
+		/// </summary>
+		/// <param name="masked">去掉字符串与注释的脚本内容</param>
+		/// <param name="open">参数列表的左括号位置</param>
+		/// <param name="caret">光标在脚本内容中的位置</param>
+		/// <param name="context">分析结果</param>
+		private static void FindLambdaArrow(string masked, int open, int caret, ScriptCallContext context)
+		{
+			int depth = 0;
+			int arrowStart = -1;
+			int arrowEnd = -1;
+			for (int i = open + 1; i < caret; i++)
+			{
+				char c = masked[i];
+				if (c == '(' || c == '[' || c == '{')
+				{
+					depth++;
+					continue;
+				}
+				if (c == ')' || c == ']' || c == '}')
+				{
+					depth--;
+					continue;
+				}
+				if (depth != 0) continue;
+				// 逗号之后是下一个参数，之前找到的箭头不在光标所在的参数中
+				if (c == ',')
+				{
+					arrowStart = -1;
+					arrowEnd = -1;
+					continue;
+				}
+				// 箭头：= 之后紧跟着 >
+				if (c == '=' && i + 1 < caret && masked[i + 1] == '>')
+				{
+					arrowStart = i;
+					arrowEnd = i + 2;
+				}
+			}
+			context.LambdaArrowStart = arrowStart;
+			context.LambdaArrowEnd = arrowEnd;
 		}
 
 		/// <summary>

@@ -278,9 +278,10 @@ namespace AScriptToolkit.Editor
 
 			// 与正在输入的内容最匹配的一项作为默认选中的项，
 			// 输入空格或者点号时该项会被直接上屏。
-			// 委托类型的参数中通常写的是 lambda 表达式，此时不选中任何项：
+			// 委托类型的参数中通常写的是 lambda 表达式，箭头之前不选中任何项：
 			// 否则输入 => 时会把补全项上屏，覆盖用户自己写的参数名
-			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgument(document, location.Position);
+			// （箭头之后按正常逻辑处理）
+			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgumentParameter(document, location.Position);
 			int preselectedIndex = TemplateCompletionEngine.GetPreselectedIndex(result, suppressSelection);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
@@ -686,8 +687,8 @@ namespace AScriptToolkit.Editor
 			// 输入字符之后补全列表要做什么，由补全引擎统一决定（便于编写单元测试）：
 			// 标识符字符 → 按新的前缀重新计算；
 			// 空格、点号、分号等结束补全的字符 → 上屏选中的项并隐藏列表
-			// 委托类型的参数中写的是 lambda 表达式时，= 与 > 不能上屏选中的项
-			bool suppressCommit = IsInDelegateArgument(change.NewEnd - 1);
+			// 委托类型的参数中写的是 lambda 表达式时，箭头之前不能上屏选中的项
+			bool suppressCommit = IsInDelegateArgument(change.NewEnd - 1, newText[0]);
 			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(newText[0],
 				IsCompletionListOpen(), suppressCommit);
 
@@ -791,12 +792,14 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
-		/// <para>指定位置是不是委托类型的参数</para>
+		/// <para>指定位置是不是委托类型参数中 lambda 参数的部分（=&gt; 之前）</para>
 		/// <para>调用方法时如果参数是委托类型，通常会写 lambda 表达式，</para>
-		/// <para>此时不能把补全项上屏（会覆盖用户自己写的参数名）</para>
+		/// <para>此时不能把补全项上屏（会覆盖用户自己写的参数名），</para>
+		/// <para>箭头之后按正常逻辑处理</para>
 		/// </summary>
-		/// <param name="position">位置（刚输入的字符之前）</param>
-		private bool IsInDelegateArgument(int position)
+		/// <param name="position">位置（刚输入的字符的位置）</param>
+		/// <param name="typedChar">刚输入的字符</param>
+		private bool IsInDelegateArgument(int position, char typedChar)
 		{
 			try
 			{
@@ -809,7 +812,7 @@ namespace AScriptToolkit.Editor
 				string text = snapshot.GetText();
 				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
 				if (document == null) return false;
-				return TemplateCompletionEngine.IsInDelegateArgumentBefore(document, position);
+				return TemplateCompletionEngine.IsInDelegateArgumentParameter(document, position, typedChar);
 			}
 			catch (Exception ex)
 			{

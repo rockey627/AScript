@@ -93,9 +93,9 @@ namespace AScriptToolkit.Editor
 				return CompletionContinuation.Continue;
 			}
 			// 委托类型的参数中通常写的是 lambda 表达式（x => ...）：
-			// = 与 > 是 => 的组成部分，此时不能把选中的补全项上屏，
-			// 否则会覆盖用户自己写的参数名
-			bool suppressCommit = IsInDelegateArgument(location);
+			// lambda 参数的部分（箭头之前）不能把选中的补全项上屏，
+			// 否则会覆盖用户自己写的参数名（箭头之后按正常逻辑处理）
+			bool suppressCommit = IsInDelegateArgument(location, typedChar);
 			// 补全列表的行为由补全引擎统一决定（便于编写单元测试）
 			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(typedChar, true, suppressCommit);
 			// 直接隐藏补全列表，选中的项不上屏
@@ -109,12 +109,14 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
-		/// <para>指定位置是不是委托类型的参数</para>
+		/// <para>指定位置是不是委托类型参数中 lambda 参数的部分（=&gt; 之前）</para>
 		/// <para>调用方法时如果参数是委托类型，通常会写 lambda 表达式，</para>
-		/// <para>此时不能把补全项上屏（会覆盖用户自己写的参数名）</para>
+		/// <para>此时不能把补全项上屏（会覆盖用户自己写的参数名），</para>
+		/// <para>箭头之后按正常逻辑处理</para>
 		/// </summary>
 		/// <param name="location">位置</param>
-		private bool IsInDelegateArgument(SnapshotPoint location)
+		/// <param name="typedChar">刚输入的字符</param>
+		private bool IsInDelegateArgument(SnapshotPoint location, char typedChar)
 		{
 			try
 			{
@@ -124,7 +126,7 @@ namespace AScriptToolkit.Editor
 				ITextBuffer buffer = this._textView != null ? this._textView.TextBuffer : null;
 				var document = AScriptDocumentParser.Parse(buffer, text);
 				if (document == null) return false;
-				return TemplateCompletionEngine.IsInDelegateArgumentBefore(document, location.Position);
+				return TemplateCompletionEngine.IsInDelegateArgumentParameter(document, location.Position, typedChar);
 			}
 			catch (Exception ex)
 			{
