@@ -128,5 +128,61 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsTrue(x.Contains(x.Start), "lambda 参数名本身的位置不在作用域内");
 			Assert.IsFalse(x.Contains(script.Length - 1), "lambda 表达式体之外的位置仍然在作用域内");
 		}
+
+		[TestMethod]
+		public void lambda参数的类型不会因为成员名被推断成数值类型()
+		{
+			// list2.OrderBy(a => a.Am) 中的 a 是集合的元素类型（Order）：
+			// lambda 的箭头不是赋值，成员名 Am 也不是数值字面量，
+			// 否则 a 的类型会被推断成 decimal，补全列表里就只剩 decimal 的成员
+			string text = "@{ var list2 = new List<Order>(); list2.OrderBy(a => a.Am); }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("a.Am", StringComparison.Ordinal) + "a.Am".Length;
+			List<ScriptVariable> variables = ScanVariables(document, caret);
+
+			ScriptVariable a = FindVariable(variables, "a");
+			Assert.IsNotNull(a, "没有扫描到 lambda 参数 a");
+			Assert.AreEqual("Order", a.TypeName, "lambda 参数 a 的类型不正确");
+		}
+
+		[TestMethod]
+		public void 成员访问不会被推断成数值类型()
+		{
+			// var x = a.Am; 中的 a.Am 不是数值字面量，不能按后缀推断成 decimal
+			string text = "@{ var x = a.Am; }";
+			var document = TemplateDocument.Parse(text);
+			List<ScriptVariable> variables = ScanAllVariables(document, text.IndexOf("a.Am", StringComparison.Ordinal));
+
+			ScriptVariable x = FindVariable(variables, "x");
+			Assert.IsNotNull(x, "没有扫描到变量 x");
+			Assert.AreNotEqual("decimal", x.TypeName, "成员访问被推断成了 decimal");
+		}
+
+		[TestMethod]
+		public void 数值字面量的类型能推断出来()
+		{
+			// 数值字面量的后缀仍然要生效：5m 是 decimal、1.5f 是 float、2L 是 long
+			string text = "@{ var a1 = 5m; var a2 = 1.5f; var a3 = 2L; var a4 = 3; var a5 = 1.5; }";
+			var document = TemplateDocument.Parse(text);
+			List<ScriptVariable> variables = ScanAllVariables(document, text.IndexOf("var a5", StringComparison.Ordinal));
+
+			Assert.AreEqual("decimal", FindVariable(variables, "a1").TypeName, "5m 的类型不正确");
+			Assert.AreEqual("float", FindVariable(variables, "a2").TypeName, "1.5f 的类型不正确");
+			Assert.AreEqual("long", FindVariable(variables, "a3").TypeName, "2L 的类型不正确");
+			Assert.AreEqual("int", FindVariable(variables, "a4").TypeName, "3 的类型不正确");
+			Assert.AreEqual("double", FindVariable(variables, "a5").TypeName, "1.5 的类型不正确");
+		}
+
+		/// <summary>
+		/// 查找指定名字的变量（找不到时返回 null）
+		/// </summary>
+		private static ScriptVariable FindVariable(List<ScriptVariable> variables, string name)
+		{
+			foreach (ScriptVariable variable in variables)
+			{
+				if (string.Equals(variable.Name, name, StringComparison.Ordinal)) return variable;
+			}
+			return null;
+		}
 	}
 }

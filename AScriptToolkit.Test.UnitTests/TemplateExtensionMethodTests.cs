@@ -48,18 +48,19 @@ namespace AScriptToolkit.Test.UnitTests
 
 			// 程序集扫描在后台线程中进行：扫描完成之前补全列表中没有扩展方法，
 			// 扫描完成之后必须能出现，缓存中的空结果不能一直生效
+			// 两组扩展方法都要等到：项目程序集中的与框架中的
 			bool found = false;
 			bool found2 = false;
-			for (int i = 0; i < 150 && !found; i++)
+			for (int i = 0; i < 150 && (!found || !found2); i++)
 			{
 				var result = TemplateCompletionEngine.GetCompletions(document, caret);
 				found = HasItem(result, "WhereScript") && HasItem(result, "SelectScript");
 				found2 = HasItem(result, "Where") && HasItem(result, "Select") && HasItem(result, "OrderBy");
-				if (!found && !found2) Thread.Sleep(100);
+				if (!found || !found2) Thread.Sleep(100);
 			}
 
 			Assert.IsTrue(found, "补全列表中没有出现扩展方法 WhereScript、SelectScript");
-			Assert.IsTrue(found, "补全列表中没有出现扩展方法 Where、Select、OrderBy");
+			Assert.IsTrue(found2, "补全列表中没有出现扩展方法 Where、Select、OrderBy");
 		}
 
 		[TestMethod]

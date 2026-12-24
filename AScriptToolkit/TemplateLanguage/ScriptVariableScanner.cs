@@ -108,9 +108,10 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// 用于推断变量类型的赋值语句
+		/// <para>lambda 的箭头（=&gt;）不是赋值，不能当成赋值语句</para>
 		/// </summary>
 		private static readonly Regex _inferRegex = new Regex(
-			@"([A-Za-z_]\w*)\s*=\s*([^;\r\n]+)",
+			@"([A-Za-z_]\w*)\s*=(?![=>])\s*([^;\r\n]+)",
 			RegexOptions.Compiled);
 
 		/// <summary>
@@ -880,19 +881,95 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				return value.Substring(start, end - start);
 			}
-			char last = value[value.Length - 1];
-			if (last == 'm' || last == 'M') return "decimal";
-			if (last == 'f' || last == 'F') return "float";
-			if (last == 'd' || last == 'D') return "double";
-			if (last == 'l' || last == 'L') return "long";
-			if (char.IsDigit(value[0]) || (value[0] == '-' && value.Length > 1 && char.IsDigit(value[1])))
-			{
-				return value.IndexOf('.') >= 0 ? "double" : "int";
-			}
+			// 数值字面量：5、5m、1.5、1.5f、2L、3d
+			// 成员访问（例如 a.Am）不是数值，不能按后缀推断成 decimal
+			string literalType = InferNumericLiteralType(value);
+			if (literalType != null) return literalType;
 
 			// 静态成员：var now = DateTime.Now; 推断为 DateTime
 			string staticMember = GetStaticMemberType(value);
 			if (staticMember != null) return staticMember;
+			return null;
+		}
+
+		/// <summary>
+		/// <para>推断数值字面量的类型</para>
+		/// <para>只有数值字面量才有 m、f、d、l 这样的后缀，</para>
+		/// <para>成员访问（例如 a.Am）不是数值，不能推断成 decimal</para>
+		/// </summary>
+		/// <param name="value">赋给变量的值</param>
+		/// <returns>不是数值字面量时返回 null</returns>
+		private static string InferNumericLiteralType(string value)
+		{
+			if (string.IsNullOrEmpty(value)) return null;
+
+			// 十六进制：0x1F、0x1FL
+			if (value.Length > 2 && value[0] == '0' && (value[1] == 'x' || value[1] == 'X'))
+			{
+				int i = 2;
+				while (i < value.Length && Uri.IsHexDigit(value[i])) i++;
+				if (i == 2) return null;
+				if (i == value.Length) return "int";
+				if (i == value.Length - 1 && (value[i] == 'l' || value[i] == 'L')) return "long";
+				return null;
+			}
+
+			int index = 0;
+			if (value[index] == '-' || value[index] == '+') index++;
+			int digits = 0;
+			while (index < value.Length && char.IsDigit(value[index]))
+			{
+				index++;
+				digits++;
+			}
+			bool hasPoint = false;
+			if (index < value.Length && value[index] == '.')
+			{
+				hasPoint = true;
+				index++;
+				while (index < value.Length && char.IsDigit(value[index]))
+				{
+					index++;
+					digits++;
+				}
+			}
+			if (digits == 0) return null;
+
+			// 指数：1e5、1.5E-3
+			if (index < value.Length && (value[index] == 'e' || value[index] == 'E'))
+			{
+				int exp = index + 1;
+				if (exp < value.Length && (value[exp] == '-' || value[exp] == '+')) exp++;
+				int expDigits = 0;
+				while (exp < value.Length && char.IsDigit(value[exp]))
+				{
+					exp++;
+					expDigits++;
+				}
+				if (expDigits == 0) return null;
+				index = exp;
+				if (index == value.Length) return "double";
+			}
+
+			if (index == value.Length) return hasPoint ? "double" : "int";
+			// 后面还有别的字符：不是数值字面量
+			if (index != value.Length - 1) return null;
+
+			switch (value[index])
+			{
+				case 'm':
+				case 'M':
+					return "decimal";
+				case 'f':
+				case 'F':
+					return "float";
+				case 'd':
+				case 'D':
+					return "double";
+				case 'l':
+				case 'L':
+					return "long";
+			}
 			return null;
 		}
 
