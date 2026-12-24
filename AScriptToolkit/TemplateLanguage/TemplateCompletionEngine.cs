@@ -1187,6 +1187,69 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>正在输入的内容是不是刚刚上屏的补全项的开头</para>
+		/// <para>补全项上屏之后编辑器按插入的文字过滤补全项，</para>
+		/// <para>列表中只剩下刚刚上屏的那一项，列表会再次弹出来，因此不要显示</para>
+		/// </summary>
+		/// <param name="text">正在输入的内容</param>
+		public static bool IsCommittedTextPrefix(string text)
+		{
+			if (!IsRecentCommit()) return false;
+			if (string.IsNullOrEmpty(_committedText)) return false;
+			if (string.IsNullOrEmpty(text)) return false;
+			return _committedText.StartsWith(text, StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// <para>重新计算补全内容的内容是不是已经过期</para>
+		/// <para>安排重新计算之后文本发生了变化（或者中间有补全项上屏），</para>
+		/// <para>这次重新计算用的位置与正在输入的内容都已经过时，</para>
+		/// <para>不能再显示补全列表（否则列表中只剩下上屏的那一项）</para>
+		/// </summary>
+		/// <param name="scheduledCommitCount">安排重新计算时的补全项上屏次数</param>
+		/// <param name="scheduledTextVersion">安排重新计算时的文本版本号</param>
+		/// <param name="currentCommitCount">当前的补全项上屏次数</param>
+		/// <param name="currentTextVersion">当前的文本版本号</param>
+		public static bool IsStaleRecompute(int scheduledCommitCount, int scheduledTextVersion,
+			int currentCommitCount, int currentTextVersion)
+		{
+			if (currentCommitCount != scheduledCommitCount) return true;
+			return currentTextVersion != scheduledTextVersion;
+		}
+
+		/// <summary>
+		/// <para>补全项是不是与正在输入的内容匹配</para>
+		/// <para>匹配方式与编辑器的模糊匹配一致：按顺序逐个字符地匹配（忽略大小写）</para>
+		/// </summary>
+		/// <param name="candidate">补全项的文字</param>
+		/// <param name="prefix">正在输入的内容</param>
+		public static bool IsMatch(string candidate, string prefix)
+		{
+			if (string.IsNullOrEmpty(candidate)) return false;
+			if (string.IsNullOrEmpty(prefix)) return true;
+			int start;
+			int count;
+			return TryMatch(candidate, prefix, out start, out count);
+		}
+
+		/// <summary>
+		/// <para>取指定位置之前正在输入的标识符</para>
+		/// <para>用于计算补全列表的过滤条件</para>
+		/// </summary>
+		/// <param name="text">文本内容</param>
+		/// <param name="caret">位置（该位置之前的标识符）</param>
+		public static string GetIdentifierBefore(string text, int caret)
+		{
+			if (string.IsNullOrEmpty(text)) return string.Empty;
+			if (caret < 0) caret = 0;
+			if (caret > text.Length) caret = text.Length;
+			int start = caret;
+			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
+			if (start >= caret) return string.Empty;
+			return text.Substring(start, caret - start);
+		}
+
+		/// <summary>
 		/// <para>清除补全项上屏的记录（供单元测试使用）</para>
 		/// </summary>
 		internal static void ResetCommitState()

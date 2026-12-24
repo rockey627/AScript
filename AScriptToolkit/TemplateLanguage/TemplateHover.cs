@@ -182,15 +182,15 @@ namespace AScriptToolkit.TemplateLanguage
 			string propertyDescription = GetInitializerPropertyDescription(document, region, wordStart, word);
 			if (propertyDescription != null) return propertyDescription;
 
-			// 带作用域的参数（方法参数、lambda 参数）：参数只在方法体、表达式体内部可见
-			string scopedDescription = GetScopedParameterDescription(document, region, wordStart, word);
-			if (scopedDescription != null) return scopedDescription;
-
 			// 变量优先于类型：变量名可能与类型名相似（例如变量 list 与类型 List），
 			// 此时提示的应该是变量而不是类型
 			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
 			// 之前的脚本块中声明的变量同样可以提示
 			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+
+			// 带作用域的参数（方法参数、lambda 参数）：参数只在方法体、表达式体内部可见
+			string scopedDescription = GetScopedParameterDescription(document, region, wordStart, word, variables);
+			if (scopedDescription != null) return scopedDescription;
 
 			// LINQ 查询的范围变量（from x in list 中的 x）
 			// 按单词结束的位置计算，声明处（from x）同样能取到范围变量
@@ -267,8 +267,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="region">脚本区域</param>
 		/// <param name="wordStart">单词的起始位置（文档偏移）</param>
 		/// <param name="word">单词</param>
+		/// <param name="variables">脚本区域中的变量（用于推导 lambda 参数的类型）</param>
 		private static string GetScopedParameterDescription(TemplateDocument document, TemplateRegion region,
-			int wordStart, string word)
+			int wordStart, string word, List<ScriptVariable> variables)
 		{
 			if (document == null || region == null) return null;
 			string script = document.GetScriptText(region);
@@ -281,7 +282,16 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (!string.Equals(parameter.Name, word, StringComparison.Ordinal)) continue;
 				if (!parameter.Contains(offset)) continue;
-				return parameter.DisplayText;
+
+				string typeName = parameter.TypeName;
+				// lambda 参数的类型要按委托的类型推导（例如 list.ForEach(x => x) 中的 int）
+				if (string.IsNullOrEmpty(typeName) && parameter.IsLambda)
+				{
+					var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+					typeName = ScriptVariableScanner.InferLambdaParameterTypeName(script, parameter,
+						variables, namespaces);
+				}
+				return parameter.GetDisplayText(typeName);
 			}
 			return null;
 		}

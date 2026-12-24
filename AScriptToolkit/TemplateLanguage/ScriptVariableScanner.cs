@@ -218,80 +218,155 @@ namespace AScriptToolkit.TemplateLanguage
 
 			foreach (Match lambda in _lambdaRegex.Matches(masked))
 			{
-				// 调用方法的参数是委托类型时，按委托的参数类型推断
-				if (InferDelegateParameterTypes(masked, lambda, variables, namespaces)) continue;
+				List<ParameterEntry> parameters = GetLambdaParameters(lambda);
+				if (parameters.Count == 0) continue;
 
-				string collection = FindEnclosingCollection(masked, lambda.Index);
-				if (string.IsNullOrEmpty(collection)) continue;
-
-				string collectionType = FindVariableType(variables, collection);
-				if (string.IsNullOrEmpty(collectionType)) continue;
-
-				string elementType = ScriptTypeResolver.GetElementTypeName(collectionType);
-				if (string.IsNullOrEmpty(elementType)) continue;
-
-				if (lambda.Groups["single"].Success)
+				List<string> typeNames = GetLambdaParameterTypeNames(masked, lambda, variables, namespaces,
+					parameters.Count);
+				for (int i = 0; i < parameters.Count && i < typeNames.Count; i++)
 				{
-					SetVariableType(variables, lambda.Groups["single"].Value, elementType);
-				}
-				else if (lambda.Groups["list"].Success)
-				{
-					foreach (string part in lambda.Groups["list"].Value.Split(','))
-					{
-						string parameter = part.Trim();
-						if (parameter.Length == 0) continue;
-						string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-						if (words.Length == 0) continue;
-						SetVariableType(variables, words[words.Length - 1].Replace("[]", string.Empty), elementType);
-					}
+					if (string.IsNullOrEmpty(typeNames[i])) continue;
+					SetVariableType(variables, parameters[i].Name, typeNames[i]);
 				}
 			}
 		}
 
 		/// <summary>
-		/// <para>按调用方法的委托参数推断 lambda 参数的类型</para>
-		/// <para>例如 orders.Where(o =&gt; ...) 中 Where 的参数是 Func&lt;Order, bool&gt;，</para>
-		/// <para>因此 o 的类型是 Order</para>
+		/// <para>推断 lambda 的参数类型</para>
+		/// <para>优先按调用方法的委托参数推断（例如 Func&lt;Order, bool&gt; 中的 Order），</para>
+		/// <para>推断不出来时按集合的元素类型推断</para>
+		/// <para>（例如 orders.OrderByDescending(a =&gt; a.Created) 中 a 的类型是集合的元素类型）</para>
 		/// </summary>
 		/// <param name="masked">脚本内容（字符串与注释已经屏蔽）</param>
 		/// <param name="lambda">lambda 表达式</param>
-		/// <param name="variables">可见的变量（会被就地更新）</param>
+		/// <param name="variables">可见的变量</param>
 		/// <param name="namespaces">可见的命名空间</param>
-		/// <returns>推断成功时返回 true</returns>
-		private static bool InferDelegateParameterTypes(string masked, Match lambda, List<ScriptVariable> variables,
-			List<string> namespaces)
+		/// <param name="count">参数的个数</param>
+		/// <returns>各个参数的类型名，推断不出来的位置为 null</returns>
+		private static List<string> GetLambdaParameterTypeNames(string masked, Match lambda,
+			List<ScriptVariable> variables, List<string> namespaces, int count)
 		{
-			ScriptCallContext context = ScriptCallAnalyzer.Analyze(masked, lambda.Index, variables, namespaces);
-			if (!context.IsDelegateArgument) return false;
-			string[] names = context.DelegateParameterTypeNames;
-			Type[] types = context.DelegateParameterTypes;
-			if (names == null || names.Length == 0) return false;
+			var typeNames = new List<string>();
+			for (int i = 0; i < count; i++) typeNames.Add(null);
 
-			// 类型解析不出来时（得到 object）按集合的元素类型推断更准确
-			bool inferred = false;
-			if (lambda.Groups["single"].Success)
+			// 调用方法的参数是委托类型时，按委托的参数类型推断
+			ScriptCallContext context = ScriptCallAnalyzer.Analyze(masked, lambda.Index, variables, namespaces);
+			if (context.IsDelegateArgument && context.DelegateParameterTypeNames != null)
 			{
-				if (IsKnownType(types, 0))
+				bool inferred = false;
+				for (int i = 0; i < typeNames.Count && i < context.DelegateParameterTypeNames.Length; i++)
 				{
-					SetVariableType(variables, lambda.Groups["single"].Value, names[0]);
+					// 类型解析不出来时（得到 object）按集合的元素类型推断更准确
+					if (!IsKnownType(context.DelegateParameterTypes, i)) continue;
+					typeNames[i] = context.DelegateParameterTypeNames[i];
 					inferred = true;
 				}
-				return inferred;
+				if (inferred) return typeNames;
 			}
 
-			if (!lambda.Groups["list"].Success) return false;
-			string[] parts = lambda.Groups["list"].Value.Split(',');
-			for (int i = 0; i < parts.Length && i < names.Length; i++)
+			// 集合上的 lambda：按集合的元素类型推断
+			string collection = FindEnclosingCollection(masked, lambda.Index);
+			if (string.IsNullOrEmpty(collection)) return typeNames;
+
+			string collectionType = FindVariableType(variables, collection);
+			if (string.IsNullOrEmpty(collectionType)) return typeNames;
+
+			string elementType = ScriptTypeResolver.GetElementTypeName(collectionType);
+			if (string.IsNullOrEmpty(elementType)) return typeNames;
+
+			for (int i = 0; i < typeNames.Count; i++) typeNames[i] = elementType;
+			return typeNames;
+		}
+
+		/// <summary>
+		/// <para>lambda 表达式的参数（按顺序）</para>
+		/// <para>记录参数名与参数名在脚本内容中的位置</para>
+		/// </summary>
+		/// <param name="lambda">lambda 表达式</param>
+		private static List<ParameterEntry> GetLambdaParameters(Match lambda)
+		{
+			var result = new List<ParameterEntry>();
+			if (lambda.Groups["single"].Success)
 			{
-				if (!IsKnownType(types, i)) continue;
-				string parameter = parts[i].Trim();
-				if (parameter.Length == 0) continue;
-				string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-				if (words.Length == 0) continue;
-				SetVariableType(variables, words[words.Length - 1].Replace("[]", string.Empty), names[i]);
-				inferred = true;
+				Group group = lambda.Groups["single"];
+				result.Add(new ParameterEntry
+				{
+					Name = group.Value,
+					Start = group.Index,
+					Length = group.Length,
+				});
+				return result;
 			}
-			return inferred;
+			if (!lambda.Groups["list"].Success) return result;
+
+			string list = lambda.Groups["list"].Value;
+			int listStart = lambda.Groups["list"].Index;
+			int offset = 0;
+			foreach (string part in list.Split(','))
+			{
+				string parameter = part.Trim();
+				// 去掉默认值
+				int equal = parameter.IndexOf('=');
+				if (equal >= 0) parameter = parameter.Substring(0, equal).Trim();
+				string[] words = parameter.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+				string name = words.Length > 0 ? words[words.Length - 1].Replace("[]", string.Empty) : string.Empty;
+
+				// 参数名在参数列表中的位置
+				int leading = part.Length - part.TrimStart().Length;
+				int nameOffset = 0;
+				if (name.Length > 0)
+				{
+					nameOffset = parameter.LastIndexOf(name, StringComparison.Ordinal);
+					if (nameOffset < 0) nameOffset = 0;
+				}
+				result.Add(new ParameterEntry
+				{
+					Name = name,
+					Start = listStart + offset + leading + nameOffset,
+					Length = name.Length,
+				});
+				offset += part.Length + 1;
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>推断 lambda 参数的类型</para>
+		/// <para>用于悬停提示：lambda 的参数在补全列表中能推导出类型，</para>
+		/// <para>鼠标停在参数上时也要能给出类型</para>
+		/// </summary>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="parameter">参数</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="namespaces">可见的命名空间</param>
+		/// <returns>类型名，推断不出来时返回 null</returns>
+		public static string InferLambdaParameterTypeName(string scriptText, ScriptScopedParameter parameter,
+			List<ScriptVariable> variables, List<string> namespaces)
+		{
+			if (string.IsNullOrEmpty(scriptText) || parameter == null) return null;
+			if (!parameter.IsLambda) return parameter.TypeName;
+
+			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+			masked = TemplateStatement.MaskStatements(masked);
+
+			foreach (Match lambda in _lambdaRegex.Matches(masked))
+			{
+				List<ParameterEntry> parameters = GetLambdaParameters(lambda);
+				int index = -1;
+				for (int i = 0; i < parameters.Count; i++)
+				{
+					if (parameters[i].Start != parameter.Start) continue;
+					index = i;
+					break;
+				}
+				if (index < 0) continue;
+
+				List<string> typeNames = GetLambdaParameterTypeNames(masked, lambda, variables, namespaces,
+					parameters.Count);
+				if (index < typeNames.Count) return typeNames[index];
+				return null;
+			}
+			return null;
 		}
 
 		/// <summary>

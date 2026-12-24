@@ -56,13 +56,20 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		public string DisplayText
 		{
-			get
-			{
-				string label = ScriptVariable.GetCategoryLabel(ScriptVariableCategory.Local);
-				return this.TypeName == null
-					? label + " " + this.Name
-					: label + " " + this.TypeName + " " + this.Name;
-			}
+			get { return GetDisplayText(this.TypeName); }
+		}
+
+		/// <summary>
+		/// <para>指定类型时的显示文本</para>
+		/// <para>lambda 参数的类型要按委托的类型推导，类型名在构造参数时是不知道的</para>
+		/// </summary>
+		/// <param name="typeName">类型名，未知时为 null</param>
+		public string GetDisplayText(string typeName)
+		{
+			string label = ScriptVariable.GetCategoryLabel(ScriptVariableCategory.Local);
+			return string.IsNullOrEmpty(typeName)
+				? label + " " + this.Name
+				: label + " " + typeName + " " + this.Name;
 		}
 	}
 }

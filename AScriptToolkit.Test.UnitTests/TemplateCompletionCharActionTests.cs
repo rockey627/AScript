@@ -152,5 +152,57 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsFalse(TemplateCompletionEngine.IsCommittedText(string.Empty),
 				"空内容不受影响");
 		}
+
+		[TestMethod]
+		public void 正在输入的内容是刚刚上屏内容的一部分时不再显示补全列表()
+		{
+			// 上屏之后光标处的文字就是补全项的文字，编辑器按这个文字过滤补全项，
+			// 列表中只剩下刚刚上屏的那一项，因此这时不要再显示补全列表
+			TemplateCompletionEngine.ResetCommitState();
+			TemplateCompletionEngine.MarkCommit();
+			TemplateCompletionEngine.MarkCommittedText("Template");
+
+			Assert.IsTrue(TemplateCompletionEngine.IsCommittedTextPrefix("Temp"),
+				"正在输入的内容是刚刚上屏的补全项的一部分");
+			Assert.IsTrue(TemplateCompletionEngine.IsCommittedTextPrefix("Template"),
+				"正在输入的内容就是刚刚上屏的补全项");
+			Assert.IsFalse(TemplateCompletionEngine.IsCommittedTextPrefix("Temp2"),
+				"与上屏的补全项不同的内容不受影响");
+			Assert.IsFalse(TemplateCompletionEngine.IsCommittedTextPrefix(string.Empty),
+				"空内容不受影响");
+		}
+
+		[TestMethod]
+		public void 安排重新计算之后内容已经过期时不再显示补全列表()
+		{
+			Assert.IsFalse(TemplateCompletionEngine.IsStaleRecompute(1, 1, 1, 1),
+				"没有变化时这次重新计算不是过期的");
+			Assert.IsTrue(TemplateCompletionEngine.IsStaleRecompute(1, 1, 2, 1),
+				"上屏的次数变了说明中间有补全项上屏");
+			Assert.IsTrue(TemplateCompletionEngine.IsStaleRecompute(1, 1, 1, 2),
+				"文本的版本号变了说明文本发生了变化");
+		}
+
+		[TestMethod]
+		public void 补全项与正在输入的内容匹配()
+		{
+			Assert.IsTrue(TemplateCompletionEngine.IsMatch("Template", "Temp"), "前缀匹配");
+			Assert.IsTrue(TemplateCompletionEngine.IsMatch("Template", "te"), "匹配时忽略大小写");
+			Assert.IsTrue(TemplateCompletionEngine.IsMatch("Template", string.Empty),
+				"没有正在输入的内容时与所有补全项都匹配");
+			Assert.IsFalse(TemplateCompletionEngine.IsMatch("Template", "xyz"), "不匹配的内容不能匹配上");
+			Assert.IsFalse(TemplateCompletionEngine.IsMatch(string.Empty, "t"), "没有内容的补全项不能匹配上");
+		}
+
+		[TestMethod]
+		public void 光标之前的标识符是正在输入的内容()
+		{
+			Assert.AreEqual("te", TemplateCompletionEngine.GetIdentifierBefore("@{ var te", 9),
+				"取到的是光标之前的标识符");
+			Assert.AreEqual(string.Empty, TemplateCompletionEngine.GetIdentifierBefore("@{ var ", 7),
+				"光标之前没有标识符时取到空内容");
+			Assert.AreEqual("te", TemplateCompletionEngine.GetIdentifierBefore("@{ var te", 100),
+				"位置超出文本长度时按文本的末尾计算");
+		}
 	}
 }

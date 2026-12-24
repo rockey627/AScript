@@ -49,6 +49,22 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsNotNull(hover, "lambda 参数没有悬停提示");
 			StringAssert.Contains(hover.Description, "局部变量");
 			StringAssert.Contains(hover.Description, "x");
+			StringAssert.Contains(hover.Description, "int");
+		}
+
+		[TestMethod]
+		public void 扩展方法lambda参数悬停时提示局部变量()
+		{
+			string text = "@{ var list = new List<int>(); list.Select(x => x); }";
+			var document = TemplateDocument.Parse(text);
+			// 悬停在表达式体中的参数上
+			int position = text.IndexOf("x => x", StringComparison.Ordinal) + "x => ".Length;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "lambda 参数没有悬停提示");
+			StringAssert.Contains(hover.Description, "局部变量");
+			StringAssert.Contains(hover.Description, "x");
+			StringAssert.Contains(hover.Description, "int");
 		}
 
 		[TestMethod]

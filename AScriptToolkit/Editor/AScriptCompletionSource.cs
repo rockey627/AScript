@@ -114,11 +114,11 @@ namespace AScriptToolkit.Editor
 		private bool _suppressNextTrigger;
 
 		/// <summary>
-		/// <para>安排重新计算补全内容时的补全项上屏次数</para>
-		/// <para>执行时次数变了就说明中间有补全项上屏，这次重新计算的内容已经过期，</para>
-		/// <para>不能再显示补全列表（否则列表会再次弹出来，而且只剩下上屏的那一项）</para>
+		/// <para>文本的版本号</para>
+		/// <para>每次文本发生变化都加一：安排重新计算时记下当时的版本号，</para>
+		/// <para>执行时版本号变了就说明文本已经变化，这次重新计算用的位置已经过时</para>
 		/// </summary>
-		private int _recomputeCommitCount;
+		private int _textVersion;
 
 		public AScriptCompletionSource(ITextView textView, ITextDocumentFactoryService documentFactoryService,
 			IAsyncCompletionBroker broker)
@@ -255,7 +255,8 @@ namespace AScriptToolkit.Editor
 			// 正在输入的内容就是刚刚上屏的补全项：
 			// 编辑器按这个文字过滤补全项，列表中只剩下刚刚上屏的那一项，
 			// 列表会再次弹出来，因此不显示补全列表
-			if (TemplateCompletionEngine.IsCommittedText(typedPrefix))
+			if (TemplateCompletionEngine.IsCommittedText(typedPrefix)
+				|| TemplateCompletionEngine.IsCommittedTextPrefix(typedPrefix))
 			{
 				AScriptLog.Write("正在输入的内容就是刚刚上屏的补全项，关闭补全列表");
 				DismissCompletion();
@@ -620,6 +621,9 @@ namespace AScriptToolkit.Editor
 		{
 			// 文本变了，之前记录的查询位置不再有效
 			this._queryPosition = -1;
+			// 文本的版本号加一：已经安排好的重新计算在执行时会发现版本号变了，
+			// 那次重新计算用的位置已经过时，不能再显示补全列表
+			this._textVersion++;
 			if (e == null || e.Changes.Count != 1) return;
 			ITextChange change = e.Changes[0];
 			if (change.OldLength != 0)
@@ -962,13 +966,17 @@ namespace AScriptToolkit.Editor
 				var wpfView = view as IWpfTextView;
 				if (wpfView == null || wpfView.VisualElement == null) return;
 
-				// 记下此时的补全项上屏次数：执行时次数变了就说明中间有补全项上屏，
+				// 记下此时的补全项上屏次数与文本版本号：
+				// 执行时两者变了就说明中间有补全项上屏或者文本发生了变化，
 				// 这次重新计算的内容已经过期
-				this._recomputeCommitCount = TemplateCompletionEngine.CommitCount;
+				// （每一次安排都单独记下，否则后一次安排会覆盖前一次的记录，
+				//   前一次安排的内容就会过期了也照样显示出来）
+				int commitCount = TemplateCompletionEngine.CommitCount;
+				int textVersion = this._textVersion;
 
 				wpfView.VisualElement.Dispatcher.BeginInvoke(
 					System.Windows.Threading.DispatcherPriority.Input,
-					new Action(() => RecomputeCompletion(triggerCharacter, position)));
+					new Action(() => RecomputeCompletion(triggerCharacter, position, commitCount, textVersion)));
 			}
 			catch (Exception ex)
 			{
@@ -982,17 +990,23 @@ namespace AScriptToolkit.Editor
 		/// </summary>
 		/// <param name="triggerCharacter">触发重新计算的字符（'\0' 表示以传入的位置为准）</param>
 		/// <param name="position">重新计算的位置（-1 表示用当前光标位置）</param>
-		private void RecomputeCompletion(char triggerCharacter = '\0', int position = -1)
+		/// <param name="scheduledCommitCount">安排这次重新计算时的补全项上屏次数</param>
+		/// <param name="scheduledTextVersion">安排这次重新计算时的文本版本号</param>
+		private void RecomputeCompletion(char triggerCharacter, int position, int scheduledCommitCount,
+			int scheduledTextVersion)
 		{
 			try
 			{
-				// 安排这次重新计算之后有补全项上屏：这次重新计算的内容已经过期，
+				// 安排这次重新计算之后有补全项上屏或者文本发生了变化：
+				// 这次重新计算用的位置与正在输入的内容都已经过时，
 				// 再显示补全列表的话，列表中只剩下刚刚上屏的那一项
-				if (TemplateCompletionEngine.CommitCount != this._recomputeCommitCount)
+				if (TemplateCompletionEngine.IsStaleRecompute(scheduledCommitCount, scheduledTextVersion,
+					TemplateCompletionEngine.CommitCount, this._textVersion))
 				{
 					AScriptLog.Write("补全项上屏之后重新计算的内容已经过期，关闭补全列表");
 					this._queryPosition = -1;
-					this._session = null;
+					// 关闭可能还显示着的补全列表（列表中只剩下刚刚上屏的那一项）
+					DismissCompletion(System.Windows.Threading.DispatcherPriority.Background);
 					return;
 				}
 
