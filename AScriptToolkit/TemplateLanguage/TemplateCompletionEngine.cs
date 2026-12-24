@@ -696,6 +696,70 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>按文本变化前后的内容计算补全查询时应该使用的光标位置</para>
+		/// <para>编辑器在文本变化的过程中还没有移动光标，光标的位置不可靠，</para>
+		/// <para>而触发位置也落在刚输入的字符上；</para>
+		/// <para>比较变化前后的文本可以直接定位刚输入（或刚删除）的字符，位置最准确，</para>
+		/// <para>这样「正在输入的内容」与补全列表的顺序都不会错</para>
+		/// </summary>
+		/// <param name="beforeText">变化之前的文本（没有时用 null）</param>
+		/// <param name="afterText">变化之后的文本</param>
+		/// <param name="caret">编辑器给出的光标位置</param>
+		/// <param name="triggerChar">触发补全的字符（删除字符与主动触发时为 '\0'）</param>
+		/// <param name="isDeletion">是否是删除字符引起的触发</param>
+		public static int GetEffectiveCaretByChange(string beforeText, string afterText, int caret, char triggerChar,
+			bool isDeletion)
+		{
+			if (afterText == null) return caret;
+			if (caret < 0) caret = 0;
+			if (caret > afterText.Length) caret = afterText.Length;
+
+			// 没有变化之前的文本时只能按光标位置推算
+			if (beforeText == null)
+			{
+				return GetEffectiveCaret(afterText, caret, caret, triggerChar, isDeletion);
+			}
+
+			// 只处理单个字符的变化（输入或删除一个字符）
+			int difference = afterText.Length - beforeText.Length;
+			if (difference != 1 && difference != -1)
+			{
+				return GetEffectiveCaret(afterText, caret, caret, triggerChar, isDeletion);
+			}
+
+			// 变化的位置：变化前后的内容相同的部分之后
+			int position = CommonPrefixLength(beforeText, afterText);
+
+			if (isDeletion)
+			{
+				// 被删除的字符就在变化的位置上，删除之后光标也停在那里
+				if (difference == -1 && position < beforeText.Length) return position;
+			}
+			else
+			{
+				// 刚输入的字符就在变化的位置上，查询的位置在它之后
+				if (difference == 1 && position < afterText.Length)
+				{
+					if (triggerChar == '\0' || afterText[position] == triggerChar) return position + 1;
+				}
+			}
+
+			return GetEffectiveCaret(afterText, caret, caret, triggerChar, isDeletion);
+		}
+
+		/// <summary>
+		/// <para>两个文本开头相同的部分的长度</para>
+		/// </summary>
+		private static int CommonPrefixLength(string first, string second)
+		{
+			if (first == null || second == null) return 0;
+			int length = first.Length < second.Length ? first.Length : second.Length;
+			int i = 0;
+			while (i < length && first[i] == second[i]) i++;
+			return i;
+		}
+
+		/// <summary>
 		/// <para>是否有补全项与正在输入的内容匹配</para>
 		/// <para>没有匹配项时补全列表中什么也看不到，应当关闭补全列表</para>
 		/// </summary>

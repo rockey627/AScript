@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.ComponentModel.Composition;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using AScriptToolkit.TemplateLanguage;
@@ -84,9 +85,22 @@ namespace AScriptToolkit.Editor
 	internal sealed class AScriptCompletionSource : IAsyncCompletionSource
 	{
 		/// <summary>
-		/// 补全项说明在属性表中的键
+		/// <para>各个视图对应的补全源</para>
+		/// <para>补全项管理者用它取得补全源（补全项的说明由补全源提供）</para>
 		/// </summary>
-		private const string DescriptionProperty = "AScriptDescription";
+		private static readonly ConditionalWeakTable<ITextView, AScriptCompletionSource> _sources
+			= new ConditionalWeakTable<ITextView, AScriptCompletionSource>();
+
+		/// <summary>
+		/// <para>取得视图对应的补全源</para>
+		/// <para>补全源还没有创建时返回 null</para>
+		/// </summary>
+		internal static AScriptCompletionSource Find(ITextView textView)
+		{
+			if (textView == null) return null;
+			AScriptCompletionSource source;
+			return _sources.TryGetValue(textView, out source) ? source : null;
+		}
 
 		private readonly ITextView _textView;
 		private readonly ITextDocumentFactoryService _documentFactoryService;
@@ -126,6 +140,13 @@ namespace AScriptToolkit.Editor
 			this._textView = textView;
 			this._documentFactoryService = documentFactoryService;
 			this._broker = broker;
+
+			// 补全项管理者用它取得补全源（补全项的说明由补全源提供）
+			if (textView != null)
+			{
+				_sources.Remove(textView);
+				_sources.Add(textView, this);
+			}
 
 			// 记录当前运行的版本，用来确认 VS 中装的是不是刚编译出来的版本
 			AScriptLog.WriteVersion();
@@ -214,7 +235,8 @@ namespace AScriptToolkit.Editor
 			var result = TemplateCompletionEngine.GetCompletions(document, caret);
 			if (result.Items.Count == 0) return CompletionStartData.DoesNotParticipateInCompletion;
 
-			SnapshotSpan span = GetApplicableSpan(triggerLocation, result);
+			SnapshotSpan span = AScriptCompletionItems.GetApplicableSpan(triggerLocation.Snapshot, result,
+				caret);
 			return new CompletionStartData(CompletionParticipation.ProvidesItems, span);
 		}
 
@@ -273,46 +295,17 @@ namespace AScriptToolkit.Editor
 				return Task.FromResult(CompletionContext.Empty);
 			}
 
-			// 补全项替换的范围：点号补全时只替换正在输入的标识符，不影响点号之前的名称
-			SnapshotSpan itemSpan = GetApplicableSpan(location, result);
-
-			// 与正在输入的内容最匹配的一项作为默认选中的项，
-			// 输入空格或者点号时该项会被直接上屏。
-			// 委托类型的参数中通常写的是 lambda 表达式，箭头之前不选中任何项：
-			// 否则输入 => 时会把补全项上屏，覆盖用户自己写的参数名
-			// （箭头之后按正常逻辑处理）
-			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgumentParameter(document, location.Position);
-			int preselectedIndex = TemplateCompletionEngine.GetPreselectedIndex(result, suppressSelection);
-
-			var builder = ImmutableArray.CreateBuilder<CompletionItem>();
-			for (int i = 0; i < result.Items.Count; i++)
-			{
-				var entry = result.Items[i];
-				var item = new CompletionItem(
-					displayText: entry.DisplayText,
-					source: this,
-					icon: GetIcon(entry.Kind),
-					filters: ImmutableArray<CompletionFilter>.Empty,
-					suffix: string.Empty,
-					insertText: entry.InsertText,
-					sortText: TemplateCompletionEngine.GetSortText(i, entry.DisplayText),
-					filterText: entry.FilterText,
-					automationText: entry.DisplayText,
-					attributeIcons: ImmutableArray<ImageElement>.Empty,
-					commitCharacters: ImmutableArray<Char>.Empty,
-					applicableToSpan: itemSpan,
-					isCommittedAsSnippet: false,
-					isPreselected: i == preselectedIndex);
-				item.Properties.AddProperty(DescriptionProperty, entry.Description);
-				builder.Add(item);
-			}
-			return Task.FromResult(new CompletionContext(builder.ToImmutable()));
+			// 补全项：与正在输入的内容最匹配的一项作为默认选中的项，
+			// 输入空格或者点号时该项会被直接上屏
+			ImmutableArray<CompletionItem> items = AScriptCompletionItems.Build(document, result,
+				location.Snapshot, location.Position, this);
+			return Task.FromResult(new CompletionContext(items));
 		}
 
 		public Task<object> GetDescriptionAsync(IAsyncCompletionSession session, CompletionItem item, CancellationToken token)
 		{
 			string description;
-			if (item.Properties.TryGetProperty(DescriptionProperty, out description))
+			if (item.Properties.TryGetProperty(AScriptCompletionItems.DescriptionProperty, out description))
 			{
 				// 说明中的类型名按类型着色（与编辑器中的类型颜色一致）
 				return Task.FromResult<object>(AScriptDescriptionElement.Create(description));
@@ -324,7 +317,7 @@ namespace AScriptToolkit.Editor
 		/// <para>根据当前文档的路径确定所属项目</para>
 		/// <para>用于 @using 之后补全当前项目的命名空间、@parameter / @context 之后补全当前项目的类型</para>
 		/// </summary>
-		private void UpdateProjectInfo()
+		internal void UpdateProjectInfo()
 		{
 			try
 			{
@@ -645,10 +638,9 @@ namespace AScriptToolkit.Editor
 					return;
 				}
 				// 删除字符（Backspace、Delete）：
-				// 之前已经弹出补全列表时保留列表，并按删除之后的内容重新计算；
-				// 之前没有弹出补全列表时不弹出补全列表
-				if (!IsCompletionListOpen()) return;
-				ScheduleRecomputeCompletion('\0', change.NewEnd);
+				// 正在显示的补全列表由补全项管理者按删除之后的内容就地更新
+				// （列表不会先关闭再打开，因此不会闪烁）；
+				// 之前没有弹出补全列表时不会弹出补全列表
 				return;
 			}
 			string newText = change.NewText;
@@ -692,18 +684,11 @@ namespace AScriptToolkit.Editor
 			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(newText[0],
 				IsCompletionListOpen(), suppressCommit);
 
-			// 输入标识符字符时，正在显示的补全列表要按新的前缀重新计算：
-			// 编辑器只会过滤已经显示的列表，不会重新查询补全源，
-			// 因此删除字符之后列表的顺序会停留在删除之前的状态
-			// （例如输入 tem、删除、再输入 tem，列表的顺序就不对了）
-			if (action == CompletionCharAction.Recompute)
-			{
-				// 以文本变化之后的位置重新计算：
-				// 触发字符用刚输入的字符，查询位置用文本变化之后的位置
-				// （编辑器在文本变化的过程中还没有移动光标）
-				ScheduleRecomputeCompletion(newText[0], change.NewEnd);
-				return;
-			}
+			// 输入标识符字符时，正在显示的补全列表由补全项管理者按新的前缀就地更新：
+			// 编辑器在继续输入时会询问补全项管理者，管理者按新的内容重新查询补全源，
+			// 列表因此既不会先关闭再打开（不会闪烁），顺序也是对的
+			// （例如输入 tem、删除、再输入 tem，列表的顺序仍然是对的）
+			if (action == CompletionCharAction.Recompute) return;
 
 			// 直接隐藏补全列表，选中的补全项不上屏
 			if (action == CompletionCharAction.Dismiss)
@@ -1074,40 +1059,6 @@ namespace AScriptToolkit.Editor
 		}
 
 		/// <summary>
-		/// <para>补全项所替换的范围</para>
-		/// <para>优先使用补全引擎计算出的范围（点号补全时范围为空，成员名插入到点号之后）</para>
-		/// </summary>
-		private static SnapshotSpan GetApplicableSpan(SnapshotPoint location, TemplateCompletionResult result)
-		{
-			string text = location.Snapshot.GetText();
-			int start = result.ApplicableStart;
-			int length = result.ApplicableLength;
-			if (start < 0 || start > text.Length) return GetWordSpan(location);
-			if (start + length > text.Length) length = text.Length - start;
-			if (length < 0) length = 0;
-			return new SnapshotSpan(location.Snapshot, start, length);
-		}
-
-		/// <summary>
-		/// 光标处标识符的范围
-		/// </summary>
-		private static SnapshotSpan GetWordSpan(SnapshotPoint location)
-		{
-			string text = location.Snapshot.GetText();
-			int caret = location.Position;
-			int start = caret;
-			while (start > 0 && IsIdentifierChar(text[start - 1])) start--;
-			int end = caret;
-			while (end < text.Length && IsIdentifierChar(text[end])) end++;
-			return new SnapshotSpan(location.Snapshot, start, end - start);
-		}
-
-		private static bool IsIdentifierChar(char c)
-		{
-			return char.IsLetterOrDigit(c) || c == '_';
-		}
-
-		/// <summary>
 		/// 插入的文字中是否包含换行（回车键）
 		/// </summary>
 		private static bool IsNewLine(string text)
@@ -1118,24 +1069,6 @@ namespace AScriptToolkit.Editor
 				if (c == '\r' || c == '\n') return true;
 			}
 			return false;
-		}
-
-		private static ImageElement GetIcon(TemplateCompletionKind kind)
-		{
-			ImageMoniker moniker;
-			switch (kind)
-			{
-				case TemplateCompletionKind.Keyword: moniker = KnownMonikers.Constant; break;
-				case TemplateCompletionKind.Type: moniker = KnownMonikers.Class; break;
-				// 命名空间使用与 C# 补全提示中相同的图标
-				case TemplateCompletionKind.Namespace: moniker = KnownMonikers.Namespace; break;
-				case TemplateCompletionKind.Method: moniker = KnownMonikers.Method; break;
-				case TemplateCompletionKind.ExtensionMethod: moniker = KnownMonikers.ExtensionMethod; break;
-				case TemplateCompletionKind.Property: moniker = KnownMonikers.Property; break;
-				case TemplateCompletionKind.Variable: moniker = KnownMonikers.LocalVariable; break;
-				default: moniker = KnownMonikers.Field; break;
-			}
-			return new ImageElement(moniker.ToImageId(), moniker.ToString());
 		}
 	}
 }

@@ -84,6 +84,58 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 按文本变化计算补全位置时停在刚输入的字符之后()
+		{
+			// 变化之前 "@{ t"，变化之后 "@{ te"，刚输入的 'e' 在下标 4 处
+			int caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ t", "@{ te", 4, 'e', false);
+			Assert.AreEqual(5, caret, "补全位置应该停在刚输入的字符之后");
+		}
+
+		[TestMethod]
+		public void 按文本变化计算补全位置时不受光标位置影响()
+		{
+			// 编辑器还没有移动光标（光标还停在刚输入的字符上）
+			int caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ t", "@{ te", 4, 'e', false);
+			Assert.AreEqual(5, caret, "补全位置应该停在刚输入的字符之后");
+
+			// 编辑器已经移动光标（光标在刚输入的字符之后）
+			caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ t", "@{ te", 5, 'e', false);
+			Assert.AreEqual(5, caret, "补全位置应该停在刚输入的字符之后");
+		}
+
+		[TestMethod]
+		public void 按文本变化计算补全位置时连续输入相同字符也正确()
+		{
+			// "@{ a" -> "@{ aa"：刚输入的第二个 'a' 在下标 4 处，
+			// 后面恰好还有一个 'a' 时也不能算错位置
+			int caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ a", "@{ aa", 4, 'a', false);
+			Assert.AreEqual(5, caret, "补全位置应该停在刚输入的字符之后");
+
+			// "@{ aa" -> "@{ aaa"
+			caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ aa", "@{ aaa", 5, 'a', false);
+			Assert.AreEqual(6, caret, "补全位置应该停在刚输入的字符之后");
+		}
+
+		[TestMethod]
+		public void 按文本变化计算补全位置时删除字符停在被删除字符的位置()
+		{
+			// "@{ te" -> "@{ t"：被删除的 'e' 在下标 4 处
+			int caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ te", "@{ t", 4, '\0', true);
+			Assert.AreEqual(4, caret, "补全位置应该是被删除字符的位置");
+
+			// 编辑器已经移动光标（光标在 3）
+			caret = TemplateCompletionEngine.GetEffectiveCaretByChange("@{ te", "@{ t", 3, '\0', true);
+			Assert.AreEqual(4, caret, "补全位置应该是被删除字符的位置");
+		}
+
+		[TestMethod]
+		public void 按文本变化计算补全位置时没有变化之前的文本则按光标位置计算()
+		{
+			int caret = TemplateCompletionEngine.GetEffectiveCaretByChange(null, "@{ te", 5, 'e', false);
+			Assert.AreEqual(5, caret, "补全位置应该就是光标位置");
+		}
+
+		[TestMethod]
 		public void 输入过程中正在输入的内容始终正确()
 		{
 			// 每输入一个字符，正在输入的内容都要包含刚输入的字符，

@@ -54,6 +54,7 @@
     <Compile Include="Editor\AScriptClassifier.cs" />
     <Compile Include="Editor\AScriptCompletionCommitManager.cs" />
     <Compile Include="Editor\AScriptCompletionItemManager.cs" />
+    <Compile Include="Editor\AScriptCompletionItems.cs" />
     <Compile Include="Editor\AScriptCompletionSource.cs" />
     <Compile Include="Editor\AScriptContentType.cs" />
     <Compile Include="Editor\AScriptDescriptionElement.cs" />

@@ -89,13 +89,16 @@ namespace AScriptToolkit.Editor
 		public Task<FilteredCompletionModel> UpdateCompletionListAsync(IAsyncCompletionSession session,
 			AsyncCompletionSessionDataSnapshot data, CancellationToken token)
 		{
-			ImmutableArray<CompletionItem> items = data != null
-				? data.InitialSortedList
-				: ImmutableArray<CompletionItem>.Empty;
 			ImmutableArray<CompletionFilterWithState> filters = data != null
 				? data.SelectedFilters
 				: ImmutableArray<CompletionFilterWithState>.Empty;
 
+			// 重新查询补全内容：
+			// 编辑器在继续输入时只过滤已经显示的列表，不会重新查询补全源，
+			// 列表的顺序会停留在上一个前缀上（例如输入 tem 时 Template 排在 System 后面），
+			// 补全列表也只能先关闭再重新打开（会闪烁）
+			int position = GetQueryPosition(data);
+			ImmutableArray<CompletionItem> items = GetCurrentItems(data, position);
 			if (items.Length == 0)
 			{
 				return Task.FromResult(new FilteredCompletionModel(
@@ -103,7 +106,7 @@ namespace AScriptToolkit.Editor
 					UpdateSelectionHint.Selected, false, null));
 			}
 
-			string prefix = GetTypedPrefix(data, items);
+			string prefix = GetTypedPrefix(data, items, position);
 			var builder = ImmutableArray.CreateBuilder<CompletionItemWithHighlight>();
 			// 补全源给出的默认选中项（在过滤后的列表中的序号）
 			int preselectedIndex = -1;
@@ -131,6 +134,105 @@ namespace AScriptToolkit.Editor
 				: UpdateSelectionHint.SoftSelected;
 			return Task.FromResult(new FilteredCompletionModel(builder.ToImmutable(), selectedIndex, filters,
 				hint, false, null));
+		}
+
+		/// <summary>
+		/// <para>按当前的内容重新查询补全项</para>
+		/// <para>取不到补全源时用已经显示出来的补全项</para>
+		/// </summary>
+		/// <param name="data">会话的数据</param>
+		/// <param name="position">查询的位置</param>
+		private ImmutableArray<CompletionItem> GetCurrentItems(AsyncCompletionSessionDataSnapshot data, int position)
+		{
+			try
+			{
+				ITextSnapshot snapshot = data != null ? data.Snapshot : null;
+				if (snapshot == null || position < 0) return ImmutableArray<CompletionItem>.Empty;
+				string text = snapshot.GetText();
+				if (string.IsNullOrEmpty(text)) return ImmutableArray<CompletionItem>.Empty;
+
+				var source = GetCompletionSource();
+				if (source == null)
+				{
+					return data != null ? data.InitialSortedList : ImmutableArray<CompletionItem>.Empty;
+				}
+
+				var document = AScriptDocumentParser.Parse(GetTextBuffer(), text);
+				if (document == null) return ImmutableArray<CompletionItem>.Empty;
+
+				// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
+				source.UpdateProjectInfo();
+
+				var result = TemplateCompletionEngine.GetCompletions(document, position);
+				if (!result.HasMatches) return ImmutableArray<CompletionItem>.Empty;
+				return AScriptCompletionItems.Build(document, result, snapshot, position, source);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("重新查询补全内容失败：" + ex.Message);
+				return ImmutableArray<CompletionItem>.Empty;
+			}
+		}
+
+		/// <summary>
+		/// <para>查询补全内容的位置</para>
+		/// <para>编辑器在文本变化的过程中还没有移动光标，光标位置是旧的，</para>
+		/// <para>要按刚输入的字符调整</para>
+		/// </summary>
+		/// <param name="data">会话的数据</param>
+		private int GetQueryPosition(AsyncCompletionSessionDataSnapshot data)
+		{
+			ITextSnapshot snapshot = data != null ? data.Snapshot : null;
+			if (snapshot == null) return -1;
+			string text = snapshot.GetText();
+			int caret = GetCaretPosition();
+			if (caret < 0) return -1;
+			if (caret > text.Length) caret = text.Length;
+
+			char triggerChar = '\0';
+			bool isDeletion = false;
+			ITextSnapshot before = null;
+			if (data != null && data.Trigger != null)
+			{
+				triggerChar = data.Trigger.Character;
+				CompletionTriggerReason reason = data.Trigger.Reason;
+				isDeletion = reason == CompletionTriggerReason.Backspace
+					|| reason == CompletionTriggerReason.Deletion;
+				before = data.Trigger.ViewSnapshotBeforeTrigger;
+			}
+
+			// 比较变化前后的文本，直接定位刚输入（或刚删除）的字符：
+			// 编辑器在文本变化的过程中还没有移动光标，光标的位置不可靠
+			string beforeText = before != null ? before.GetText() : null;
+			return TemplateCompletionEngine.GetEffectiveCaretByChange(beforeText, text, caret, triggerChar,
+				isDeletion);
+		}
+
+		/// <summary>
+		/// 当前的补全源（用于取得补全项的说明）
+		/// </summary>
+		private AScriptCompletionSource GetCompletionSource()
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null) return null;
+				return AScriptCompletionSource.Find(view);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("获取补全源失败：" + ex.Message);
+				return null;
+			}
+		}
+
+		/// <summary>
+		/// 当前视图的文本缓冲区
+		/// </summary>
+		private ITextBuffer GetTextBuffer()
+		{
+			ITextView view = this._textView;
+			return view != null ? view.TextBuffer : null;
 		}
 
 		/// <summary>
@@ -163,18 +265,17 @@ namespace AScriptToolkit.Editor
 		/// <para>取光标之前的标识符（与补全引擎排序时用的内容一致）</para>
 		/// </summary>
 		private string GetTypedPrefix(AsyncCompletionSessionDataSnapshot data,
-			ImmutableArray<CompletionItem> items)
+			ImmutableArray<CompletionItem> items, int position)
 		{
 			ITextSnapshot snapshot = data != null ? data.Snapshot : null;
 			if (snapshot == null) return string.Empty;
 			string text = snapshot.GetText();
-			int caret = GetCaretPosition();
-			if (caret >= 0)
+			if (position >= 0)
 			{
-				return TemplateCompletionEngine.GetIdentifierBefore(text, caret);
+				return TemplateCompletionEngine.GetIdentifierBefore(text, position);
 			}
 
-			// 取不到光标位置时按补全项所替换的范围中的文字
+			// 取不到位置时按补全项所替换的范围中的文字
 			foreach (CompletionItem item in items)
 			{
 				SnapshotSpan span = item.ApplicableToSpan;
