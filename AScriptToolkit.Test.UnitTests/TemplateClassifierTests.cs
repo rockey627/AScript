@@ -96,5 +96,29 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual("LocalVariable", KindOf(document, "x", 1));
 			Assert.AreEqual("LocalVariable", KindOf(document, "x", 2));
 		}
+
+		[TestMethod]
+		public void 框架中的类型名按类型着色()
+		{
+			string text = "@{ var t = DateTime.Now; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("Type", KindOf(document, "DateTime", 1));
+		}
+
+		[TestMethod]
+		public void 命名空间限定的类型名按类型着色()
+		{
+			string text = "@{ var t = System.Text.StringBuilder.Empty; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("Type", KindOf(document, "StringBuilder", 1));
+		}
+
+		[TestMethod]
+		public void 与类型同名的局部变量按局部变量着色()
+		{
+			string text = "@{ var DateTime = 1; var t = DateTime; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("LocalVariable", KindOf(document, "DateTime", 2));
+		}
 	}
 }

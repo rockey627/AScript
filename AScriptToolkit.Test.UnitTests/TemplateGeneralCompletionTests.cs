@@ -98,5 +98,34 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsTrue(HasItem(result, "System"), "补全列表中没有命名空间 System");
 			Assert.IsTrue(HasItem(result, "List"), "补全列表中没有类型 List");
 		}
+
+		[TestMethod]
+		public void 输入单个字符时仍然弹出补全列表()
+		{
+			// 正在输入的内容只有一个字符时不过滤（与编辑器的行为一致）：
+			// 即使没有补全项以这个字符开头，补全列表也要弹出（显示全部内容）
+			foreach (string word in new[] { "x", "y", "z" })
+			{
+				string text = "@{ " + word + " }";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.IndexOf(word) + 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.IsTrue(result.Items.Count > 0, "补全列表是空的：" + word);
+				Assert.IsTrue(result.HasMatches, "没有匹配输入内容的补全项：" + word);
+			}
+		}
+
+		[TestMethod]
+		public void 输入多个字符时没有匹配项则不弹出补全列表()
+		{
+			// 多个字符时按匹配情况判断：没有匹配的补全项时列表中什么也看不到
+			string text = "@{ xyzzy }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("xyzzy") + "xyzzy".Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsFalse(result.HasMatches, "没有匹配项时仍然认为有匹配");
+		}
 	}
 }

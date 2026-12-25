@@ -247,10 +247,6 @@ namespace AScriptToolkit.TemplateLanguage
 						// 方法参数、lambda 参数：按局部变量着色（与 C# 一致）
 						kind = TemplateClassificationKind.LocalVariable;
 					}
-					else if (AScriptSymbols.IsType(word))
-					{
-						kind = TemplateClassificationKind.Type;
-					}
 					else if (IsMethodCall(script, tokens, i, region.ContentStart))
 					{
 						kind = TemplateClassificationKind.Method;
@@ -259,6 +255,11 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						// 局部变量与 C# 一致，使用浅蓝色
 						kind = TemplateClassificationKind.LocalVariable;
+					}
+					else if (IsKnownTypeName(word))
+					{
+						// 框架中的类型（DateTime 等）与项目中的类型（Order 等）按类型着色
+						kind = TemplateClassificationKind.Type;
 					}
 				}
 				Add(result, token.Start, token.Length, kind);
@@ -282,6 +283,19 @@ namespace AScriptToolkit.TemplateLanguage
 				return true;
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// <para>标识符是否是类型名</para>
+		/// <para>框架中的类型（DateTime、StringBuilder 等）与项目中的类型（Order 等）都算类型，</para>
+		/// <para>局部变量优先按局部变量着色，因此这里只在没有局部变量同名时才使用</para>
+		/// </summary>
+		/// <param name="word">标识符</param>
+		private static bool IsKnownTypeName(string word)
+		{
+			if (string.IsNullOrEmpty(word)) return false;
+			if (AScriptSymbols.IsType(word)) return true;
+			return TemplateProjectInfo.IsKnownTypeName(word);
 		}
 
 		/// <summary>

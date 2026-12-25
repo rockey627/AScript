@@ -856,14 +856,21 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>是否有补全项与正在输入的内容匹配</para>
 		/// <para>没有匹配项时补全列表中什么也看不到，应当关闭补全列表</para>
+		/// <para>匹配规则与补全项管理者一致：</para>
+		/// <para>正在输入的内容只有一个字符时不过滤（此时列表中显示全部内容），</para>
+		/// <para>多个字符时按模糊匹配判断（逐个字符按顺序匹配，忽略大小写）</para>
 		/// </summary>
 		private static bool HasMatch(List<TemplateCompletionEntry> items, string prefix)
 		{
 			if (items == null || items.Count == 0) return false;
 			if (string.IsNullOrEmpty(prefix)) return true;
+			// 正在输入的内容只有一个字符时不过滤：补全列表仍然会弹出（显示全部内容）
+			if (prefix.Length <= 1) return true;
 			foreach (var item in items)
 			{
-				if (item.DisplayText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+				// 过滤时用补全项用于匹配的文本（与补全项管理者一致）
+				string text = string.IsNullOrEmpty(item.FilterText) ? item.DisplayText : item.FilterText;
+				if (IsMatch(text, prefix)) return true;
 			}
 			return false;
 		}
@@ -2004,6 +2011,8 @@ namespace AScriptToolkit.TemplateLanguage
 						items.Add(new TemplateCompletionEntry(property.Name, property.Name,
 							"属性 " + displayText, TemplateCompletionKind.Property));
 					}
+					// 匿名类型同样继承 object，object 的方法也要补全
+					AddObjectMembers(items);
 					return true;
 				}
 
@@ -2105,10 +2114,36 @@ namespace AScriptToolkit.TemplateLanguage
 				items.Add(new TemplateCompletionEntry(member.Name, member.Name, description, kind));
 			}
 
+			// 源代码中没有基类的成员，补上 object 的方法（与 C# 中的显示一致）
+			AddObjectMembers(items);
+
 			// 项目自身的类型也可能适用扩展方法：
 			// 程序集没有加载成功时没有 CLR 类型，只能按类型名匹配
 			items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethodsByTypeName(reference.TypeName,
 				reference.ElementTypeName, visibleNamespaces)));
+		}
+
+		/// <summary>
+		/// <para>加入 object 的实例成员（ToString、Equals、GetHashCode、GetType）</para>
+		/// <para>项目自身的类型（VS 中无法加载程序集）与匿名对象的成员来自源代码，</para>
+		/// <para>源代码里没有基类的成员，因此这里补上 object 的方法，与 C# 中的显示一致</para>
+		/// </summary>
+		/// <param name="items">补全项</param>
+		private static void AddObjectMembers(List<TemplateCompletionEntry> items)
+		{
+			if (items == null) return;
+			foreach (var entry in ToEntries(ScriptTypeResolver.GetInstanceMembers(typeof(object))))
+			{
+				bool exists = false;
+				foreach (var item in items)
+				{
+					if (!string.Equals(item.DisplayText, entry.DisplayText, StringComparison.Ordinal)) continue;
+					exists = true;
+					break;
+				}
+				if (exists) continue;
+				items.Add(entry);
+			}
 		}
 
 		private static List<TemplateCompletionEntry> ToEntries(Type type)

@@ -474,6 +474,25 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>是否是已知的类型名（框架中的类型、项目中的类型）</para>
+		/// <para>只按短名称比较（例如 DateTime、StringBuilder），</para>
+		/// <para>用于判断标识符是类型还是变量</para>
+		/// </summary>
+		/// <param name="name">类型名</param>
+		public static bool IsKnownTypeName(string name)
+		{
+			if (string.IsNullOrEmpty(name)) return false;
+			EnsureScanned();
+			lock (_sync)
+			{
+				ScopeData scope = ActiveScope;
+				if (scope != null && scope.TypeFullNameBySimpleName.ContainsKey(name)) return true;
+				if (_coreTypesBySimpleName.ContainsKey(name)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
 		/// <para>获取某个命名空间的直接子命名空间名</para>
 		/// <para>例如 "System" 对应 "System.Collections"、"System.Text"，返回 "Collections"、"Text"</para>
 		/// </summary>

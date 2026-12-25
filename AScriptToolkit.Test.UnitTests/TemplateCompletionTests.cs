@@ -341,7 +341,7 @@ namespace AScriptToolkit.Test.UnitTests
 	var o = new Order{Amount=1, OrderNo=""123""};
 	o. }";
 				var document = TemplateDocument.Parse(text);
-				int caret = text.IndexOf("a=>a.Am", StringComparison.Ordinal) + "a=>a.Am".Length;
+				int caret = text.IndexOf("o. }", StringComparison.Ordinal) + "o.".Length;
 
 				var result = TemplateCompletionEngine.GetCompletions(document, caret);
 				Assert.IsTrue(HasItem(result, "OrderNo"), "补全列表中没有 OrderNo");
