@@ -547,6 +547,17 @@ namespace AScriptToolkit.Test.UnitTests
 			}
 		}
 
+		[TestMethod]
+		public void Test21_x()
+		{
+				string text = "@{x}";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length-1;
+
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "Exception"), "补全列表中没有 OrderNo");
+		}
+
 		/// <summary>
 		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
 		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>
