@@ -95,7 +95,9 @@ namespace AScriptToolkit.Editor
 			// 委托类型的参数中通常写的是 lambda 表达式（x => ...）：
 			// lambda 参数的部分（箭头之前）不能把选中的补全项上屏，
 			// 否则会覆盖用户自己写的参数名（箭头之后按正常逻辑处理）
-			bool suppressCommit = IsInDelegateArgument(location, typedChar);
+			// 匿名对象的属性名同样是用户自己指定的（new { order }），也不能上屏
+			bool suppressCommit = IsInDelegateArgument(location, typedChar)
+				|| IsInAnonymousInitializerPropertyPosition(location);
 			// 补全列表的行为由补全引擎统一决定（便于编写单元测试）
 			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(typedChar, true, suppressCommit);
 			// 直接隐藏补全列表，选中的项不上屏
@@ -139,6 +141,31 @@ namespace AScriptToolkit.Editor
 			CancellationToken token)
 		{
 			return HandleTypedChar(session, location, typedChar, token) == CompletionContinuation.Commit;
+		}
+
+		/// <summary>
+		/// <para>指定位置是不是匿名对象初始化器中属性名的位置</para>
+		/// <para>new { | } 中的属性名由用户自己指定（可能是自定义的属性名），</para>
+		/// <para>因此不能把选中的补全项上屏</para>
+		/// </summary>
+		/// <param name="location">位置</param>
+		private bool IsInAnonymousInitializerPropertyPosition(SnapshotPoint location)
+		{
+			try
+			{
+				ITextSnapshot snapshot = location.Snapshot;
+				if (snapshot == null) return false;
+				string text = snapshot.GetText();
+				ITextBuffer buffer = this._textView != null ? this._textView.TextBuffer : null;
+				var document = AScriptDocumentParser.Parse(buffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInAnonymousInitializerPropertyPosition(document, location.Position);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于匿名对象初始化器中失败：" + ex.Message);
+				return false;
+			}
 		}
 
 		/// <summary>

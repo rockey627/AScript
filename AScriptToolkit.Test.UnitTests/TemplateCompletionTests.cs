@@ -293,6 +293,78 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test16_New1()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				// 四个引号：字符串中的内容是两个引号（空字符串）
+				string text = @"@{
+	var order = new Order{Amount=1, OrderNo=""""};
+	var t = new { ord }
+}";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.IndexOf("new { ord", StringComparison.Ordinal) + 8;
+
+				var first = TemplateCompletionEngine.GetCompletions(document, caret);
+				var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+				Assert.AreEqual("order", first.Items[0].DisplayText);
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test16_New2()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				// 四个引号：字符串中的内容是两个引号（空字符串）
+				string text = @"@{
+	var o = new Order{Amount=1, OrderNo=""""};
+	var t = new { o.Order }
+}";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.IndexOf("o.Order", StringComparison.Ordinal) + 5;
+
+				var first = TemplateCompletionEngine.GetCompletions(document, caret);
+				var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+				Assert.AreEqual("OrderNo", first.Items[0].DisplayText);
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
 		public void Test15_Order2()
 		{
 			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件

@@ -43,7 +43,9 @@ namespace AScriptToolkit.Editor
 			// 委托类型的参数中通常写的是 lambda 表达式，箭头之前不选中任何项：
 			// 否则输入 => 时会把补全项上屏，覆盖用户自己写的参数名
 			// （箭头之后按正常逻辑处理）
-			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgumentParameter(document, position);
+			// 匿名对象的属性名同样是用户自己指定的（new { order }），也不选中任何项
+			bool suppressSelection = TemplateCompletionEngine.IsInDelegateArgumentParameter(document, position)
+				|| TemplateCompletionEngine.IsInAnonymousInitializerPropertyPosition(document, position);
 			int preselectedIndex = TemplateCompletionEngine.GetPreselectedIndex(result, suppressSelection);
 
 			var builder = ImmutableArray.CreateBuilder<CompletionItem>();

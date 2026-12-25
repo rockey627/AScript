@@ -680,7 +680,9 @@ namespace AScriptToolkit.Editor
 			// 标识符字符 → 按新的前缀重新计算；
 			// 空格、点号、分号等结束补全的字符 → 上屏选中的项并隐藏列表
 			// 委托类型的参数中写的是 lambda 表达式时，箭头之前不能上屏选中的项
-			bool suppressCommit = IsInDelegateArgument(change.NewEnd - 1, newText[0]);
+			// 匿名对象的属性名同样是用户自己指定的（new { order }），也不能上屏
+			bool suppressCommit = IsInDelegateArgument(change.NewEnd - 1, newText[0])
+				|| IsInAnonymousInitializerPropertyPosition(change.NewEnd - 1);
 			CompletionCharAction action = TemplateCompletionEngine.GetCharAction(newText[0],
 				IsCompletionListOpen(), suppressCommit);
 
@@ -802,6 +804,34 @@ namespace AScriptToolkit.Editor
 			catch (Exception ex)
 			{
 				AScriptLog.Write("判断是否处于委托参数中失败：" + ex.Message);
+				return false;
+			}
+		}
+
+		/// <summary>
+		/// <para>指定位置是不是匿名对象初始化器中属性名的位置</para>
+		/// <para>new { | } 中的属性名由用户自己指定（可能是自定义的属性名），</para>
+		/// <para>因此不能把选中的补全项上屏</para>
+		/// </summary>
+		/// <param name="position">位置（刚输入的字符的位置）</param>
+		private bool IsInAnonymousInitializerPropertyPosition(int position)
+		{
+			try
+			{
+				ITextView view = this._textView;
+				if (view == null || view.TextBuffer == null) return false;
+				ITextSnapshot snapshot = view.TextBuffer.CurrentSnapshot;
+				if (snapshot == null) return false;
+				if (position < 0 || position > snapshot.Length) return false;
+
+				string text = snapshot.GetText();
+				var document = AScriptDocumentParser.Parse(view.TextBuffer, text);
+				if (document == null) return false;
+				return TemplateCompletionEngine.IsInAnonymousInitializerPropertyPosition(document, position);
+			}
+			catch (Exception ex)
+			{
+				AScriptLog.Write("判断是否处于匿名对象初始化器中失败：" + ex.Message);
 				return false;
 			}
 		}

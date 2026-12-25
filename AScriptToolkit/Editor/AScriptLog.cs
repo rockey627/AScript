@@ -21,6 +21,7 @@ namespace AScriptToolkit.Editor
 		{
 			get
 			{
+#if DEBUG
 				try
 				{
 					string value = Environment.GetEnvironmentVariable("ASCRIPTTOOLKIT_LOG");
@@ -30,6 +31,9 @@ namespace AScriptToolkit.Editor
 				{
 					return false;
 				}
+#else
+				return false;
+#endif
 			}
 		}
 

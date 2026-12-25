@@ -191,13 +191,24 @@ namespace AScriptToolkit.TemplateLanguage
 				// 值的位置是普通的表达式，按常规补全处理
 				if (!initializer.ValuePosition)
 				{
+					bool anonymous = initializer.Kind == TemplateObjectInitializer.InitializerKind.Anonymous;
 					// 集合、数组、字典的初始化器中写的是元素，不是属性，按常规补全处理
-					if (initializer.Kind == TemplateObjectInitializer.InitializerKind.Typed
-						&& (initializer.IsArray || IsCollectionType(initializer)))
+					if (!anonymous && (initializer.IsArray || IsCollectionType(initializer)))
 					{
 						return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
 					}
-					return GetInitializerItems(initializer, wordStart, wordEnd, prefix);
+					// 匿名对象：属性名由用户自己指定（new { order }），
+					// 因此仍然补全变量与类型，但不会默认选中任何一项；
+					// 带限定符时（new { o.Order }）是成员的访问，按常规补全处理
+					if (anonymous && !qualified)
+					{
+						return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+					}
+					// 指定类型的初始化器：补全该类型的属性
+					if (!anonymous)
+					{
+						return GetInitializerItems(initializer, wordStart, wordEnd, prefix);
+					}
 				}
 			}
 
@@ -310,6 +321,45 @@ namespace AScriptToolkit.TemplateLanguage
 			while (i >= 0 && char.IsWhiteSpace(text[i])) i--;
 			if (i < 0) return false;
 			return text[i] == '{' || text[i] == ',';
+		}
+
+		/// <summary>
+		/// <para>指定位置是不是匿名对象初始化器中属性名的位置</para>
+		/// <para>new { | } 中的属性名由用户自己指定（可能是自定义的属性名），</para>
+		/// <para>因此这个位置不默认选中任何补全项，也不会把补全项上屏；</para>
+		/// <para>带限定符时（new { o.Order }）是成员的访问，按正常逻辑处理</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		public static bool IsInAnonymousInitializerPropertyPosition(TemplateDocument document, int caret)
+		{
+			if (document == null) return false;
+			if (caret < 0 || caret > document.Text.Length) return false;
+
+			var region = document.FindRegion(caret);
+			if (!CanComplete(region)) return false;
+			if (TemplateScript.IsInComment(document, region, caret)) return false;
+			if (TemplateScript.IsInString(document, region, caret)) return false;
+
+			TemplateObjectInitializer.Context context;
+			if (!TemplateObjectInitializer.TryGetContext(document, region, caret, out context)) return false;
+			// 匿名对象：属性名由用户自己指定
+			if (context.Kind != TemplateObjectInitializer.InitializerKind.Anonymous) return false;
+			// 值的位置是普通的表达式
+			if (context.ValuePosition) return false;
+
+			// 限定符之后（new { o.Order }）是成员的访问，按正常逻辑处理
+			string text = document.Text;
+			int wordStart = FindWordStart(text, caret, region.ContentStart);
+			string expression;
+			string chain;
+			int dot;
+			if (TryFindQualifier(text, wordStart, caret, region.ContentStart, out expression, out chain, out dot))
+			{
+				return false;
+			}
+
+			return true;
 		}
 
 		/// <summary>
