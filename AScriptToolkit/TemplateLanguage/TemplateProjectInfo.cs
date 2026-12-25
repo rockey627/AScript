@@ -526,6 +526,51 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>框架基础库中某个命名空间的直接子命名空间名</para>
+		/// <para>与项目范围无关：没有项目信息时也能补全 System.Text 之类的命名空间</para>
+		/// </summary>
+		/// <param name="prefix">命名空间前缀</param>
+		public static IReadOnlyList<string> GetCoreChildNamespaceNames(string prefix)
+		{
+			if (string.IsNullOrEmpty(prefix)) return new string[0];
+			ScanCoreFramework();
+			lock (_sync)
+			{
+				string start = prefix + ".";
+				var seen = new HashSet<string>(StringComparer.Ordinal);
+				var result = new List<string>();
+				foreach (string ns in _coreNamespaces)
+				{
+					if (ns.Length <= start.Length) continue;
+					if (!ns.StartsWith(start, StringComparison.Ordinal)) continue;
+					string rest = ns.Substring(start.Length);
+					int dot = rest.IndexOf('.');
+					string segment = dot < 0 ? rest : rest.Substring(0, dot);
+					if (segment.Length == 0) continue;
+					if (seen.Add(segment)) result.Add(segment);
+				}
+				return result;
+			}
+		}
+
+		/// <summary>
+		/// <para>获取核心框架程序集（mscorlib 等）中某个命名空间的类型名</para>
+		/// <para>与项目范围无关：没有项目信息时也能补全框架中的类型（例如 System.Console）</para>
+		/// </summary>
+		/// <param name="ns">命名空间</param>
+		public static IReadOnlyList<string> GetCoreTypeNames(string ns)
+		{
+			if (string.IsNullOrEmpty(ns)) return new string[0];
+			ScanCoreFramework();
+			lock (_sync)
+		 {
+				List<string> list;
+				if (_coreTypesByNamespace.TryGetValue(ns, out list)) return list.ToArray();
+				return new string[0];
+			}
+		}
+
+		/// <summary>
 		/// <para>获取项目源文件中某个命名空间的类型名</para>
 		/// <para>程序集还在后台扫描时，用它也能找到项目自身的类型</para>
 		/// </summary>

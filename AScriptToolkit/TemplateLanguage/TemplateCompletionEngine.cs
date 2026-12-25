@@ -1592,7 +1592,9 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>光标所在的脚本行是否是语句（using、parameter、context）</para>
-		/// <para>语句关键字必须是该行的第一个单词；正在输入关键字的一部分时同样按语句处理</para>
+		/// <para>语句关键字必须是该行的第一个单词，而且必须已经写完整：</para>
+		/// <para>只写了一半时（例如 c、us）按普通的补全处理，</para>
+		/// <para>否则输入 c 只会得到 context 一个语句关键字，Console 之类的补全项都没有了</para>
 		/// <para>语句可以出现在脚本行、脚本块、表达式中，只要是脚本就可以写这些语句</para>
 		/// </summary>
 		/// <param name="document">模板文档</param>
@@ -1640,8 +1642,9 @@ namespace AScriptToolkit.TemplateLanguage
 				if (lineText.IndexOf(';', wordEnd) >= 0) return false;
 				return true;
 			}
-			// 正在输入语句关键字的前缀（例如 us、para）
-			return TemplateStatement.IsKeywordPrefix(word);
+			// 正在输入语句关键字的前缀（例如 us、para）：按普通的补全处理，
+			// 语句关键字本身也在通用的补全列表中
+			return false;
 		}
 
 		/// <summary>
@@ -1817,8 +1820,16 @@ namespace AScriptToolkit.TemplateLanguage
 		private static List<TemplateCompletionEntry> GetNamespaceChildItems(string chain)
 		{
 			var items = new List<TemplateCompletionEntry>();
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			// 项目中的子命名空间与框架基础库中的子命名空间
 			foreach (string child in TemplateProjectInfo.GetChildNamespaceNames(chain))
 			{
+				if (!seen.Add(child)) continue;
+				items.Add(new TemplateCompletionEntry(child, child, "命名空间 " + chain + "." + child, TemplateCompletionKind.Namespace));
+			}
+			foreach (string child in TemplateProjectInfo.GetCoreChildNamespaceNames(chain))
+			{
+				if (!seen.Add(child)) continue;
 				items.Add(new TemplateCompletionEntry(child, child, "命名空间 " + chain + "." + child, TemplateCompletionKind.Namespace));
 			}
 			return items;
@@ -1841,6 +1852,8 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>类型的补全项</para>
 		/// <para>与 C# 一致：只提示已 using 的命名空间、当前命名空间及其上级命名空间中的类型，</para>
 		/// <para>另外还有 int、string 等内置类型</para>
+		/// <para>类型来自两处：项目中的类型与框架基础库（mscorlib 等）中的类型，</para>
+		/// <para>没有项目信息时也能补全 System.Console 之类的框架类型</para>
 		/// </summary>
 		/// <param name="prefix">正在输入的内容</param>
 		/// <param name="namespaces">可见的命名空间</param>
@@ -1853,20 +1866,15 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				foreach (string ns in namespaces)
 				{
+					// 项目中的类型
 					foreach (string name in TemplateProjectInfo.GetTypesInNamespace(ns))
 					{
-						if (!seen.Add(name)) continue;
-						bool isMatch = !string.IsNullOrEmpty(prefix)
-							&& name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-						var entry = new TemplateCompletionEntry(name, name, GetTypeDescription(name), TemplateCompletionKind.Type);
-						if (isMatch)
-						{
-							if (matched.Count < MaxItems) matched.Add(entry);
-						}
-						else if (others.Count < MaxItems)
-						{
-							others.Add(entry);
-						}
+						AddTypeItem(matched, others, seen, name, prefix, ns);
+					}
+					// 框架基础库中的类型
+					foreach (string name in TemplateProjectInfo.GetCoreTypeNames(ns))
+					{
+						AddTypeItem(matched, others, seen, name, prefix, ns);
 					}
 				}
 			}
@@ -1880,12 +1888,34 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>加入一个类型的补全项</para>
+		/// <para>与正在输入的内容相同的排在前面，其它的排在后面（数量有上限）</para>
+		/// </summary>
+		private static void AddTypeItem(List<TemplateCompletionEntry> matched, List<TemplateCompletionEntry> others,
+			HashSet<string> seen, string name, string prefix, string ns)
+		{
+			if (!seen.Add(name)) return;
+			bool isMatch = !string.IsNullOrEmpty(prefix)
+				&& name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+			var entry = new TemplateCompletionEntry(name, name, GetTypeDescription(name, ns), TemplateCompletionKind.Type);
+			if (isMatch)
+			{
+				if (matched.Count < MaxItems) matched.Add(entry);
+			}
+			else if (others.Count < MaxItems)
+			{
+				others.Add(entry);
+			}
+		}
+
+		/// <summary>
 		/// 类型的说明（带命名空间）
 		/// </summary>
-		private static string GetTypeDescription(string name)
+		private static string GetTypeDescription(string name, string ns)
 		{
 			string full = TemplateProjectInfo.GetTypeFullName(name);
-			string description = string.IsNullOrEmpty(full) ? "当前项目的类型" : "类型 " + full;
+			if (string.IsNullOrEmpty(full) && !string.IsNullOrEmpty(ns)) full = ns + "." + name;
+			string description = string.IsNullOrEmpty(full) ? "类型" : "类型 " + full;
 			string summary = TemplateProjectInfo.GetSourceTypeSummary(name);
 			// 注释文本两边的空白要去掉
 			if (!string.IsNullOrEmpty(summary)) return description + "\n" + summary.Trim();

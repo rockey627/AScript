@@ -260,23 +260,6 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// 某个单词是否是语句关键字的前缀
-		/// </summary>
-		/// <param name="word">单词</param>
-		public static bool IsKeywordPrefix(string word)
-		{
-			if (string.IsNullOrEmpty(word)) return false;
-			foreach (string keyword in Keywords)
-			{
-				if (keyword.Length > word.Length && keyword.StartsWith(word, StringComparison.OrdinalIgnoreCase))
-				{
-					return true;
-				}
-			}
-			return false;
-		}
-
-		/// <summary>
 		/// <para>把脚本内容中的语句替换成空格</para>
 		/// <para>替换之后长度不变，位置仍然对得上；语句声明的变量不会被当作局部变量</para>
 		/// </summary>

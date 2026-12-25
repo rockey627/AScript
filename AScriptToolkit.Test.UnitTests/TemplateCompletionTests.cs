@@ -293,6 +293,44 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test15_Order2()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"@{ 
+	var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""}, 
+		new Order{ Amount = 5, OrderNo = ""}
+	};
+	list2.OrderBy(a=>a.Am
+}";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.IndexOf("a=>a.Am", StringComparison.Ordinal) + "a=>a.Am".Length;
+
+				var first = TemplateCompletionEngine.GetCompletions(document, caret);
+				var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+				Assert.AreEqual("Amount", first.Items[0].DisplayText);
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
 		public void Test16_New1()
 		{
 			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
@@ -365,41 +403,13 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test15_Order2()
+		public void Test17_Console()
 		{
-			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
-			string directory = CreateSampleProject();
-			try
-			{
-				string text = @"@{ 
-	var list2 = new List<Order> { 
-		new Order{Amount=1, OrderNo=""}, 
-		new Order{ Amount = 5, OrderNo = ""}
-	};
-	list2.OrderBy(a=>a.Am
-}";
-				var document = TemplateDocument.Parse(text);
-				int caret = text.IndexOf("a=>a.Am", StringComparison.Ordinal) + "a=>a.Am".Length;
-
-				var first = TemplateCompletionEngine.GetCompletions(document, caret);
-				var second = TemplateCompletionEngine.GetCompletions(document, caret);
-
-				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
-				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
-				Assert.AreEqual("Amount", first.Items[0].DisplayText);
-			}
-			finally
-			{
-				TemplateProjectInfo.ClearCurrentScope();
-				try
-				{
-					if (Directory.Exists(directory)) Directory.Delete(directory, true);
-				}
-				catch (Exception)
-				{
-					// 临时目录删除失败不影响测试结果
-				}
-			}
+			string text = "@{ C }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("C") + 1;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Console"), "补全列表中没有 Console");
 		}
 
 		/// <summary>
