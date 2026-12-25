@@ -89,6 +89,12 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				return null;
 			}
+			// 字符串字面量内部不提供悬停提示：字符串中的内容只是文本，不是代码
+			// （例如 'abc'.Length 中的 Length 并不是代码中的成员）
+			if (TemplateScript.IsInString(document, region, position))
+			{
+				return null;
+			}
 			string word;
 			int wordStart;
 			int wordLength;
@@ -539,11 +545,46 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取字面量的成员（字符串常量、数字常量）的说明</para>
+		/// <para>例如 "abc".Length 中的 Length：类型是 string，成员的说明是「int string.Length」</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="wordStart">成员名的起始位置（文档偏移）</param>
+		/// <param name="word">成员名</param>
+		private static string GetLiteralMemberDescription(TemplateDocument document, TemplateRegion region,
+			int wordStart, string word)
+		{
+			string text = document.Text;
+			int limit = region.ContentStart;
+			int i = wordStart - 1;
+			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+			if (i < limit || text[i] != '.') return null;
+
+			Type literalType = ScriptTypeResolver.GetLiteralQualifierType(text, i, limit);
+			if (literalType == null) return null;
+
+			foreach (var member in ScriptTypeResolver.GetInstanceMembers(literalType))
+			{
+				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
+				string kind = member.Kind == MemberInfoEntryKind.Method ? "(方法) " : "(属性) ";
+				string typeName = ScriptTypeResolver.GetWrittenTypeName(member.Type);
+				string ownerName = ScriptTypeResolver.GetWrittenTypeName(literalType);
+				return kind + typeName + " " + ownerName + "." + member.Name;
+			}
+			return null;
+		}
+
+		/// <summary>
 		/// <para>获取带限定符的成员（变量或类型的成员）的说明</para>
 		/// <para>例如 sb.Append 中的 Append、DateTime.Now 中的 Now</para>
 		/// </summary>
 		private static string GetMemberDescription(TemplateDocument document, TemplateRegion region, int wordStart, string word)
 		{
+			// 字面量的成员（"abc".Length、10.ToString()）
+			string literalDescription = GetLiteralMemberDescription(document, region, wordStart, word);
+			if (literalDescription != null) return literalDescription;
+
 			string expression = GetQualifierExpression(document.Text, wordStart, region.ContentStart);
 			if (string.IsNullOrEmpty(expression)) return null;
 

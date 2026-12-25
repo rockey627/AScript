@@ -325,5 +325,122 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual(hover.Description, "(局部变量) int result");
 		}
 
+		[TestMethod]
+		public void Test12_string()
+		{
+			string text = "@{ var length = \"abc\".Length; }";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.Length - 5;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual(hover.Description, "(属性) int string.Length");
+			}
+
+			{
+				int position = 10;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual(hover.Description, "(局部变量) int length");
+			}
+		}
+
+		[TestMethod]
+		public void Test12_string2()
+		{
+			string text = "@{ var length = 'abc'.Length; }";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.Length - 5;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual(hover.Description, "(属性) int string.Length");
+			}
+
+			{
+				int position = 10;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual(hover.Description, "(局部变量) int length");
+			}
+		}
+
+		[TestMethod]
+		public void Test12_string3()
+		{
+			{
+				string text = "@'\"abc\".Length'";
+				var document = TemplateDocument.Parse(text);
+
+				int position = text.Length - 3;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNull(hover, "不应该有悬停提示");
+			}
+
+			{
+				string text = "@\"\\\"abc\\\".Length\"";
+				var document = TemplateDocument.Parse(text);
+
+				int position = text.Length - 3;
+				var hover = TemplateHover.GetHover(document, position);
+
+				// 整个脚本行就是一个字符串字面量，光标在字符串内部，不提供提示
+				Assert.IsNull(hover, "不应该有悬停提示");
+			}
+
+			{
+				string text = "@'\\'abc\\'.Length'";
+				var document = TemplateDocument.Parse(text);
+
+				int position = text.Length - 3;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNull(hover, "不应该有悬停提示");
+			}
+
+			{
+				string text = "@'10.ToString()'";
+				var document = TemplateDocument.Parse(text);
+
+				int position = text.Length - 5;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNull(hover, "不应该有悬停提示");
+			}
+
+			{
+				string text = "@\"10.ToString()\"";
+				var document = TemplateDocument.Parse(text);
+
+				int position = text.Length - 5;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNull(hover, "不应该有悬停提示");
+			}
+		}
+
+		[TestMethod]
+		public void Test13_string()
+		{
+			string text = "@{var abc=10;'abc'}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.Length - 3;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNull(hover, "不应该有悬停提示");
+		}
+
 	}
 }

@@ -710,6 +710,149 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取字面量的类型</para>
+		/// <para>字符串（单引号与双引号一样表示字符串）、数值、布尔值；</para>
+		/// <para>不是字面量时返回 null</para>
+		/// </summary>
+		/// <param name="text">字面量的文本</param>
+		public static Type GetLiteralClrType(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return null;
+			string value = text.Trim();
+			if (value.Length == 0) return null;
+			if (value == "true" || value == "false") return typeof(bool);
+			if (value == "null") return null;
+			// 字符串：单引号与双引号一样表示字符串（AScript 中没有字符字面量）
+			if (value.Length >= 2 && (value[0] == '"' || value[0] == '\'') && value[value.Length - 1] == value[0])
+			{
+				return typeof(string);
+			}
+			return GetNumericLiteralClrType(value);
+		}
+
+		/// <summary>
+		/// <para>取成员访问中点号前面的字面量的类型</para>
+		/// <para>例如 "abc". 中的字符串、10. 中的数字；点号前面不是字面量时返回 null</para>
+		/// </summary>
+		/// <param name="text">脚本文本</param>
+		/// <param name="dot">点号的位置</param>
+		/// <param name="limit">文本的起点</param>
+		public static Type GetLiteralQualifierType(string text, int dot, int limit)
+		{
+			if (string.IsNullOrEmpty(text) || dot < 0) return null;
+			int i = dot - 1;
+			while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+			if (i < limit) return null;
+
+			// 字符串常量
+			if (text[i] == '"' || text[i] == '\'')
+			{
+				return FindStringLiteralStart(text, i, limit) < 0 ? null : typeof(string);
+			}
+
+			// 数字常量：向前取整个数字（可能带小数点与后缀，例如 10m、1.5f、10L）
+			int start = i;
+			while (start > limit && IsLiteralChar(text[start - 1])) start--;
+			string literal = text.Substring(start, i - start + 1);
+			// 数字不能以字母开头（例如 order10 是标识符，不是数字）
+			if (!char.IsDigit(literal[0])) return null;
+			return GetLiteralClrType(literal);
+		}
+
+		/// <summary>
+		/// 数字字面量中可能出现的字符（数字、字母、小数点）
+		/// </summary>
+		private static bool IsLiteralChar(char c)
+		{
+			return char.IsLetterOrDigit(c) || c == '.';
+		}
+
+		/// <summary>
+		/// <para>找出字符串常量的起始引号的位置</para>
+		/// <para>找不到时返回 -1</para>
+		/// </summary>
+		/// <param name="text">脚本文本</param>
+		/// <param name="quotePosition">结束引号的位置</param>
+		/// <param name="limit">文本的起点</param>
+		private static int FindStringLiteralStart(string text, int quotePosition, int limit)
+		{
+			char quote = text[quotePosition];
+			int i = quotePosition - 1;
+			while (i >= limit)
+			{
+				if (text[i] == '\\')
+				{
+					i -= 2;
+					continue;
+				}
+				if (text[i] == quote) return i;
+				i--;
+			}
+			return -1;
+		}
+
+		/// <summary>
+		/// <para>取数字字面量的类型</para>
+		/// <para>5 → int、5L → long、1.5 → double、1.5f → float、5m → decimal</para>
+		/// </summary>
+		private static Type GetNumericLiteralClrType(string value)
+		{
+			if (string.IsNullOrEmpty(value)) return null;
+			int length = value.Length;
+
+			// 后缀
+			Type suffixType = null;
+			string body = value;
+			char last = value[length - 1];
+			if (last == 'm' || last == 'M') { suffixType = typeof(decimal); body = value.Substring(0, length - 1); }
+			else if (last == 'f' || last == 'F') { suffixType = typeof(float); body = value.Substring(0, length - 1); }
+			else if (last == 'd' || last == 'D') { suffixType = typeof(double); body = value.Substring(0, length - 1); }
+			else if (last == 'l' || last == 'L') { suffixType = typeof(long); body = value.Substring(0, length - 1); }
+
+			// 十六进制：0x1F、0x1FL
+			if (body.Length > 2 && body[0] == '0' && (body[1] == 'x' || body[1] == 'X'))
+			{
+				for (int i = 2; i < body.Length; i++)
+				{
+					if (!Uri.IsHexDigit(body[i])) return null;
+				}
+				if (suffixType == typeof(long)) return typeof(long);
+				if (suffixType != null) return null;
+				return typeof(int);
+			}
+
+			int index = 0;
+			if (body[index] == '-' || body[index] == '+') index++;
+			int digits = 0;
+			bool hasPoint = false;
+			while (index < body.Length && char.IsDigit(body[index])) { index++; digits++; }
+			if (index < body.Length && body[index] == '.')
+			{
+				hasPoint = true;
+				index++;
+				while (index < body.Length && char.IsDigit(body[index])) { index++; digits++; }
+			}
+			if (digits == 0) return null;
+
+			// 指数：1e5、1.5E-3
+			bool hasExponent = false;
+			if (index < body.Length && (body[index] == 'e' || body[index] == 'E'))
+			{
+				hasExponent = true;
+				index++;
+				if (index < body.Length && (body[index] == '-' || body[index] == '+')) index++;
+				int exponentDigits = 0;
+				while (index < body.Length && char.IsDigit(body[index])) { index++; exponentDigits++; }
+				if (exponentDigits == 0) return null;
+			}
+			if (index != body.Length) return null;
+
+			if (suffixType != null) return suffixType;
+			if (hasPoint || hasExponent) return typeof(double);
+			return typeof(int);
+		}
+
+		/// <summary>
 		/// 获取集合类型的元素类型
 		/// </summary>
 		private static Type GetElementType(Type type)

@@ -174,6 +174,10 @@ namespace AScriptToolkit.TemplateLanguage
 					case DotContext.String:
 						// 字符串常量之后：补全 string 的实例属性与实例方法
 						return GetStringMemberItems(dot, wordStart, wordEnd, effectiveCaret, prefix, visibleNamespaces);
+					case DotContext.Number:
+						// 数字常量之后：补全数字类型的实例属性与实例方法
+						return GetNumberMemberItems(text, dot, region.ContentStart, wordStart, wordEnd,
+							effectiveCaret, prefix, visibleNamespaces);
 				}
 			}
 
@@ -562,13 +566,16 @@ namespace AScriptToolkit.TemplateLanguage
 			Identifier = 1,
 			/// <summary>点号前面是字符串常量</summary>
 			String = 2,
-			/// <summary>点号前面是不能取成员的内容（数字等）</summary>
-			Invalid = 3,
+			/// <summary>点号前面是数字常量</summary>
+			Number = 3,
+			/// <summary>点号前面是不能取成员的内容</summary>
+			Invalid = 4,
 		}
 
 		/// <summary>
 		/// <para>判断点号前面是什么</para>
-		/// <para>数字等不能取成员的内容不提供补全，字符串常量提供 string 的成员补全</para>
+		/// <para>数字等不能取成员的内容不提供补全，字符串常量提供 string 的成员补全，</para>
+		/// <para>数字常量后面跟着非数字字符时（例如 10.ToString()）提供数字类型的成员补全</para>
 		/// </summary>
 		private static DotContext GetDotContext(string text, int dot, int limit)
 		{
@@ -585,9 +592,9 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			char c = text[i];
-			if (c == '"')
+			if (c == '"' || c == '\'')
 			{
-				// 字符串常量
+				// 字符串常量（单引号与双引号一样表示字符串）
 				return IsStringLiteralEnd(text, i, limit) ? DotContext.String : DotContext.Invalid;
 			}
 			// 标识符（可能带数字结尾，如 order2）：向前扫描整个标识符，
@@ -598,6 +605,12 @@ namespace AScriptToolkit.TemplateLanguage
 				while (start > limit && IsIdentifierChar(text[start - 1])) start--;
 				// 标识符不能以数字开头，否则是数字常量
 				if (IsIdentifierStart(text[start])) return DotContext.Identifier;
+				// 数字常量：点号后面跟着标识符时补全它的成员（例如 10.ToString()）
+				string literal = text.Substring(start, i - start + 1);
+				if (IsFollowedByMemberName(text, dot) && ScriptTypeResolver.GetLiteralClrType(literal) != null)
+				{
+					return DotContext.Number;
+				}
 				return DotContext.Invalid;
 			}
 			// 方法调用或下标的结果：orders.ToList(). 、orders[0].
@@ -606,10 +619,22 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>点号后面是不是跟着成员名</para>
+		/// <para>数字后面跟着数字时仍然是数字（例如 10.5），不补全成员；</para>
+		/// <para>后面没有内容（10.）或者不是标识符的起始字符（10.;）也不补全成员</para>
+		/// </summary>
+		private static bool IsFollowedByMemberName(string text, int dot)
+		{
+			if (dot + 1 >= text.Length) return false;
+			return IsIdentifierStart(text[dot + 1]);
+		}
+
+		/// <summary>
 		/// 指定位置的引号是不是字符串常量的结束引号
 		/// </summary>
 		private static bool IsStringLiteralEnd(string text, int quotePosition, int limit)
 		{
+			char quote = text[quotePosition];
 			int i = quotePosition - 1;
 			while (i >= limit)
 			{
@@ -618,7 +643,7 @@ namespace AScriptToolkit.TemplateLanguage
 					i -= 2;
 					continue;
 				}
-				if (text[i] == '"') return true;
+				if (text[i] == quote) return true;
 				i--;
 			}
 			return false;
@@ -634,6 +659,25 @@ namespace AScriptToolkit.TemplateLanguage
 			var items = new List<TemplateCompletionEntry>();
 			items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(typeof(string))));
 			items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(typeof(string), visibleNamespaces)));
+
+			int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
+			return new TemplateCompletionResult(start, wordEnd - start, items, HasMatch(items, prefix));
+		}
+
+		/// <summary>
+		/// <para>数字常量之后的补全：数字类型的实例属性与实例方法</para>
+		/// <para>例如 10.ToString() 中的 ToString</para>
+		/// </summary>
+		private static TemplateCompletionResult GetNumberMemberItems(string text, int dot, int limit,
+			int wordStart, int wordEnd, int effectiveCaret, string prefix, List<string> visibleNamespaces)
+		{
+			var items = new List<TemplateCompletionEntry>();
+			Type type = ScriptTypeResolver.GetLiteralQualifierType(text, dot, limit);
+			if (type != null)
+			{
+				items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(type)));
+				items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(type, visibleNamespaces)));
+			}
 
 			int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
 			return new TemplateCompletionResult(start, wordEnd - start, items, HasMatch(items, prefix));

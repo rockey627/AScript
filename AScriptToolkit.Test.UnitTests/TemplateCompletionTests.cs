@@ -458,6 +458,62 @@ namespace AScriptToolkit.Test.UnitTests
 			}
 		}
 
+		[TestMethod]
+		public void Test20_number()
+		{
+			string text = "@10.";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(result.Items.Count == 0, "不应该有补全列表");
+		}
+
+		[TestMethod]
+		public void Test20_number2()
+		{
+			string text = "@10.T";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+		}
+
+		[TestMethod]
+		public void Test20_number3()
+		{
+			{
+				string text = "@10m.T";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+			}
+
+			{
+				string text = "@10f.T";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+			}
+
+			{
+				string text = "@10L.T";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+			}
+
+			{
+				string text = "@10d.T";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+			}
+		}
+
 		/// <summary>
 		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
 		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>

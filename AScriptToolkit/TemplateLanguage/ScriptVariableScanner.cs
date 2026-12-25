@@ -867,7 +867,8 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (Match match in _inferRegex.Matches(masked))
 			{
 				string name = match.Groups[1].Value;
-				string value = match.Groups[2].Value.Trim();
+				// 值取原文：屏蔽之后字符串的内容就没有了
+				string value = GetAssignedValue(scriptText, masked, match.Groups[2].Index);
 				if (value.Length == 0) continue;
 				// 变量的类型已经推断出来了
 				if (!string.IsNullOrEmpty(FindVariableType(variables, name))) continue;
@@ -877,6 +878,27 @@ namespace AScriptToolkit.TemplateLanguage
 				if (string.IsNullOrEmpty(type)) continue;
 				SetVariableType(variables, name, type);
 			}
+		}
+
+		/// <summary>
+		/// <para>取赋值语句中赋给变量的值</para>
+		/// <para>值取自原文：屏蔽字符串之后字面量的内容就没有了</para>
+		/// </summary>
+		/// <param name="text">脚本原文</param>
+		/// <param name="masked">屏蔽字符串与初始化器之后的文本</param>
+		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
+		private static string GetAssignedValue(string text, string masked, int valueStart)
+		{
+			if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(masked)) return null;
+			int i = valueStart - 1;
+			while (i >= 0 && char.IsWhiteSpace(masked[i])) i--;
+			if (i < 0 || masked[i] != '=') return null;
+
+			// 值到分号（或换行）为止
+			int start = i + 1;
+			int end = start;
+			while (end < text.Length && text[end] != ';' && text[end] != '\r' && text[end] != '\n') end++;
+			return text.Substring(start, end - start).Trim();
 		}
 
 		/// <summary>
@@ -920,6 +942,19 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				string baseName = text.Substring(0, dot).Trim();
 				string memberName = text.Substring(dot + 1).Trim();
+
+				// 字面量的成员："abc".Length → int、10.ToString() → string
+				Type literalType = ScriptTypeResolver.GetLiteralClrType(baseName);
+				if (literalType != null && IsSimpleIdentifier(memberName))
+				{
+					foreach (var member in ScriptTypeResolver.GetInstanceMembers(literalType))
+					{
+						if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
+						string typeName = ScriptTypeResolver.GetWrittenTypeName(member.Type);
+						if (!string.IsNullOrEmpty(typeName)) return typeName;
+					}
+				}
+
 				if (IsSimpleIdentifier(baseName) && IsSimpleIdentifier(memberName))
 				{
 					TemplateAnonymousType.Declaration declaration =
@@ -966,9 +1001,11 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(value)) return null;
 			if (value == "true" || value == "false") return "bool";
 			if (value == "null") return "object";
-			if (value.StartsWith("\"")) return "string";
+			// 字符串：整个值就是一个字符串字面量
+			// （"abc".Length 是成员访问，不是字符串）
+			if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"') return "string";
 			// 单引号与双引号一样表示字符串（AScript 中没有字符字面量）
-			if (value.StartsWith("'") && value.Length >= 3 && value.EndsWith("'")) return "string";
+			if (value.Length >= 2 && value[0] == '\'' && value[value.Length - 1] == '\'') return "string";
 			if (value.StartsWith("new "))
 			{
 				int start = 4;
