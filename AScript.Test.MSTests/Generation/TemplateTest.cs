@@ -79,7 +79,7 @@ namespace Test
 			}
 		}
 
-		public void Render(Test.User model, System.IO.TextWriter output)
+		public virtual void Render(Test.User model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;
@@ -180,7 +180,7 @@ namespace Test
 			}
 		}
 
-		public void Render(Test.User model, System.IO.TextWriter output)
+		public virtual void Render(Test.User model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;
@@ -262,7 +262,7 @@ namespace Test
 			}
 		}
 
-		public void Render(Test.User model, System.IO.TextWriter output)
+		public virtual void Render(Test.User model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;
@@ -373,7 +373,7 @@ namespace Test
 			}
 		}
 
-		public void Render(dynamic model, System.IO.TextWriter output)
+		public virtual void Render(dynamic model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;
@@ -422,7 +422,7 @@ namespace Test
 			}
 		}
 
-		public void Render(dynamic model, System.IO.TextWriter output)
+		public virtual void Render(dynamic model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;
@@ -489,7 +489,7 @@ namespace Test
 			}
 		}
 
-		public void Render(dynamic model, System.IO.TextWriter output)
+		public virtual void Render(dynamic model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;
@@ -552,7 +552,7 @@ namespace Test
 			}
 		}
 
-		public void Render(dynamic model, System.IO.TextWriter output)
+		public virtual void Render(dynamic model, System.IO.TextWriter output)
 		{
 			this.model = model;
 			this.output = output;

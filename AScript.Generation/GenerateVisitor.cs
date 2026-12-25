@@ -1741,7 +1741,7 @@ namespace AScript.Generation
 				_returnExpression = oldReturnExpression;
 			}
 		}
-
+		
 		private void WriteMethodStart()
 		{
 			if (_generator.IsTemplate)
@@ -1829,7 +1829,7 @@ namespace AScript.Generation
 
 			_method_writed = true;
 			_writer.Write(this.Indentation);
-			_writer.Write("public ");
+			_writer.Write("public virtual ");
 			if (_generator.IsMethodReturnVoid())
 			{
 				_writer.Write("void");

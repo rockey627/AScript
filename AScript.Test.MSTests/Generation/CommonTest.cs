@@ -31,7 +31,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -65,7 +65,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public void Eval()
+		public virtual void Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -106,7 +106,7 @@ namespace Test
 			return x + y;
 		}
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -145,7 +145,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -188,7 +188,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -235,7 +235,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -285,7 +285,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -340,7 +340,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -399,7 +399,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -460,7 +460,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -523,7 +523,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -576,7 +576,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -614,7 +614,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -651,7 +651,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -688,7 +688,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -725,7 +725,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -762,7 +762,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -799,7 +799,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -836,7 +836,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -891,7 +891,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -954,7 +954,7 @@ namespace Test
 
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval(string name)
+		public virtual int Eval(string name)
 		{
 			this.name = name;
 			if (this.Context != null)
@@ -1011,7 +1011,7 @@ namespace Test
 			return x * y;
 		}
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1059,7 +1059,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1098,7 +1098,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1144,7 +1144,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1193,7 +1193,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1247,7 +1247,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1296,7 +1296,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			int a = 10;
 			int b = 20;
@@ -1335,7 +1335,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list = new List<int>();
 			var q = from a in list
@@ -1377,7 +1377,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list1 = new List<int>();
 			var list2 = new List<int>();
@@ -1418,7 +1418,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list = new List<int>();
 			var q = from a in list
@@ -1458,7 +1458,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list1 = new List<int>();
 			var list2 = new List<int>();
@@ -1502,7 +1502,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list1 = new List<int>();
 			var list2 = new List<int>();
@@ -1547,7 +1547,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list1 = new List<int>();
 			var list2 = new List<int>();
@@ -1592,7 +1592,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list1 = new List<int>();
 			var list2 = new List<int>();
@@ -1632,7 +1632,7 @@ namespace Test
 	{
 		public IDictionary<string, object> Context { get; set; }
 
-		public int Eval()
+		public virtual int Eval()
 		{
 			var list = new List<int>();
 			var q = list.GroupBy(a => a).Select(g => new 
