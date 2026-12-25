@@ -368,7 +368,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (value == "true" || value == "false") return "bool";
 			if (value == "null") return null;
 			if (value.Length >= 2 && value[0] == '"' && value[value.Length - 1] == '"') return "string";
-			if (value.Length >= 2 && value[0] == '\'' && value[value.Length - 1] == '\'') return "char";
+			if (value.Length >= 2 && value[0] == '\'' && value[value.Length - 1] == '\'') return "string";
 
 			string number = value;
 			if (number.EndsWith("L", StringComparison.Ordinal) || number.EndsWith("l", StringComparison.Ordinal))

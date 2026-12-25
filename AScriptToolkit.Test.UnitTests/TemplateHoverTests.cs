@@ -254,7 +254,7 @@ namespace AScriptToolkit.Test.UnitTests
 			int position = text.Length - 3;
 			var hover = TemplateHover.GetHover(document, position);
 
-			Assert.IsNotNull(hover, "Console没有悬停提示");
+			Assert.IsNotNull(hover, "没有悬停提示");
 			Console.WriteLine(hover.Description);
 			StringAssert.Contains(hover.Description, "(类型) System.Console");
 		}
@@ -267,10 +267,62 @@ namespace AScriptToolkit.Test.UnitTests
 			int position = text.Length - 3;
 			var hover = TemplateHover.GetHover(document, position);
 
-			Assert.IsNotNull(hover, "Console没有悬停提示");
+			Assert.IsNotNull(hover, "没有悬停提示");
 			Console.WriteLine(hover.Description);
 			StringAssert.Contains(hover.Description, "(属性) int");
 			StringAssert.Contains(hover.Description, "Age");
+		}
+
+		[TestMethod]
+		public void Test11()
+		{
+			string text = "@{ var a = new { Age = 18 }; var age = a.Age; }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 12;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Console.WriteLine(hover.Description);
+			Assert.AreEqual(hover.Description, "(局部变量) int age");
+		}
+
+		[TestMethod]
+		public void Test11_1()
+		{
+			string text = "@{ var a = new { Name = 'Tom' }; var name = a.Name; }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 14;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Console.WriteLine(hover.Description);
+			Assert.AreEqual(hover.Description, "(局部变量) string name");
+		}
+
+		[TestMethod]
+		public void Test11_2()
+		{
+			string text = "@{ var a = DateTime.Now; var year = a.Year; }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 14;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Console.WriteLine(hover.Description);
+			Assert.AreEqual(hover.Description, "(局部变量) int year");
+		}
+
+		[TestMethod]
+		public void Test11_3()
+		{
+			string text = "@{ int mul(int b1, int b2) => b1*b2;; var result = mul(1,2); }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 16;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Console.WriteLine(hover.Description);
+			Assert.AreEqual(hover.Description, "(局部变量) int result");
 		}
 
 	}

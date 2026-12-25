@@ -195,6 +195,7 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				string script = document.GetScriptText(region);
 				InferTypes(script, result);
+				InferExpressionTypes(document, region, script, result);
 				InferForeachElementTypes(script, result);
 				InferLambdaParameterTypes(script, result, namespaces);
 			}
@@ -842,6 +843,122 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>根据表达式的类型推断变量的类型</para>
+		/// <para>例如 var age = a.Age;（a 是匿名对象）、var year = a.Year;（a 是 DateTime）、</para>
+		/// <para>var result = mul(1, 2);（mul 是脚本中定义的方法）</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="variables">可见的变量（会被就地更新）</param>
+		private static void InferExpressionTypes(TemplateDocument document, TemplateRegion region,
+			string scriptText, List<ScriptVariable> variables)
+		{
+			if (document == null || string.IsNullOrEmpty(scriptText) || variables == null || variables.Count == 0)
+			{
+				return;
+			}
+
+			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+			// 初始化器中的「属性名 = 值」不是变量声明
+			masked = TemplateObjectInitializer.MaskInitializers(masked);
+			List<ScriptMethod> methods = ScriptMethodScanner.ScanText(masked);
+
+			foreach (Match match in _inferRegex.Matches(masked))
+			{
+				string name = match.Groups[1].Value;
+				string value = match.Groups[2].Value.Trim();
+				if (value.Length == 0) continue;
+				// 变量的类型已经推断出来了
+				if (!string.IsNullOrEmpty(FindVariableType(variables, name))) continue;
+
+				string type = ResolveExpressionType(document, region, scriptText, methods, variables,
+					value, match.Groups[2].Index);
+				if (string.IsNullOrEmpty(type)) continue;
+				SetVariableType(variables, name, type);
+			}
+		}
+
+		/// <summary>
+		/// <para>取表达式的类型</para>
+		/// <para>支持：脚本中定义方法的调用、匿名对象的属性、已知类型的成员</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="methods">脚本中定义的方法</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="value">表达式的文本</param>
+		/// <param name="limit">表达式在脚本中的位置（之前的内容才可见）</param>
+		private static string ResolveExpressionType(TemplateDocument document, TemplateRegion region,
+			string scriptText, List<ScriptMethod> methods, List<ScriptVariable> variables,
+			string value, int limit)
+		{
+			string text = value.Trim();
+			if (text.Length == 0) return null;
+			// 匿名对象没有类型名，new 开头的表达式不在这里处理
+			if (text.StartsWith("new ") || text == "new") return null;
+
+			// 方法调用：脚本中定义的方法（int mul(int a, int b) => ...）
+			int paren = text.IndexOf('(');
+			if (paren > 0 && text.EndsWith(")"))
+			{
+				string methodName = text.Substring(0, paren).Trim();
+				if (IsSimpleIdentifier(methodName) && methods != null)
+				{
+					foreach (ScriptMethod method in methods)
+					{
+						if (!string.Equals(method.Name, methodName, StringComparison.Ordinal)) continue;
+						if (!string.IsNullOrEmpty(method.ReturnType)) return method.ReturnType;
+					}
+				}
+			}
+
+			// 成员访问：匿名对象的属性（a.Age）、已知类型的成员（a.Year）
+			int dot = text.LastIndexOf('.');
+			if (dot > 0)
+			{
+				string baseName = text.Substring(0, dot).Trim();
+				string memberName = text.Substring(dot + 1).Trim();
+				if (IsSimpleIdentifier(baseName) && IsSimpleIdentifier(memberName))
+				{
+					TemplateAnonymousType.Declaration declaration =
+						TemplateAnonymousType.Find(scriptText, limit, baseName);
+					if (declaration != null)
+					{
+						TemplateAnonymousType.Property property = declaration.Find(memberName);
+						if (property != null)
+						{
+							string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region,
+								variables, property);
+							if (!string.IsNullOrEmpty(typeName)) return typeName;
+						}
+					}
+				}
+			}
+
+			// 已知类型的成员：例如 a.Year（a 的类型是 DateTime）
+			ScriptTypeReference reference = ScriptExpressionResolver.Resolve(document, variables, text, null);
+			if (reference == null) return null;
+			if (reference.ClrType != null) return ScriptTypeResolver.GetWrittenTypeName(reference.ClrType);
+			return reference.TypeName;
+		}
+
+		/// <summary>
+		/// 是否是简单的标识符（例如 Age）
+		/// </summary>
+		private static bool IsSimpleIdentifier(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return false;
+			if (!char.IsLetter(text[0]) && text[0] != '_') return false;
+			foreach (char c in text)
+			{
+				if (!IsIdentifierChar(c)) return false;
+			}
+			return true;
+		}
+
+		/// <summary>
 		/// 根据字面量推断类型
 		/// </summary>
 		private static string InferType(string value)
@@ -850,7 +967,8 @@ namespace AScriptToolkit.TemplateLanguage
 			if (value == "true" || value == "false") return "bool";
 			if (value == "null") return "object";
 			if (value.StartsWith("\"")) return "string";
-			if (value.StartsWith("'") && value.Length >= 3 && value.EndsWith("'")) return "char";
+			// 单引号与双引号一样表示字符串（AScript 中没有字符字面量）
+			if (value.StartsWith("'") && value.Length >= 3 && value.EndsWith("'")) return "string";
 			if (value.StartsWith("new "))
 			{
 				int start = 4;

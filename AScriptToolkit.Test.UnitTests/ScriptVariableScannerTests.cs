@@ -173,6 +173,52 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual("double", FindVariable(variables, "a5").TypeName, "1.5 的类型不正确");
 		}
 
+		[TestMethod]
+		public void 单引号字面量的类型是字符串()
+		{
+			// 单引号与双引号一样表示字符串（AScript 中没有字符字面量）
+			string text = "@{ var a1 = 'Tom'; var a2 = \"Tom\"; }";
+			var document = TemplateDocument.Parse(text);
+			List<ScriptVariable> variables = ScanAllVariables(document, text.IndexOf("var a2", StringComparison.Ordinal));
+
+			Assert.AreEqual("string", FindVariable(variables, "a1").TypeName, "单引号字面量的类型不正确");
+			Assert.AreEqual("string", FindVariable(variables, "a2").TypeName, "双引号字面量的类型不正确");
+		}
+
+		[TestMethod]
+		public void var变量的类型能按匿名对象的属性推断()
+		{
+			// var age = a.Age; 中 a 是匿名对象，age 的类型是 Age 属性的类型
+			string text = "@{ var a = new { Age = 18 }; var age = a.Age; }";
+			var document = TemplateDocument.Parse(text);
+			List<ScriptVariable> variables = ScanAllVariables(document, text.IndexOf("var age", StringComparison.Ordinal));
+
+			Assert.AreEqual("int", FindVariable(variables, "age").TypeName, "age 的类型不正确");
+		}
+
+		[TestMethod]
+		public void var变量的类型能按已知类型的成员推断()
+		{
+			// var year = a.Year; 中 a 的类型是 DateTime，year 的类型是 int
+			string text = "@{ var a = DateTime.Now; var year = a.Year; }";
+			var document = TemplateDocument.Parse(text);
+			List<ScriptVariable> variables = ScanAllVariables(document, text.IndexOf("var year", StringComparison.Ordinal));
+
+			Assert.AreEqual("DateTime", FindVariable(variables, "a").TypeName, "a 的类型不正确");
+			Assert.AreEqual("int", FindVariable(variables, "year").TypeName, "year 的类型不正确");
+		}
+
+		[TestMethod]
+		public void var变量的类型能按脚本中方法的返回值推断()
+		{
+			// var result = mul(1, 2); 中 mul 是脚本中定义的方法，返回 int
+			string text = "@{ int mul(int b1, int b2) => b1*b2;; var result = mul(1,2); }";
+			var document = TemplateDocument.Parse(text);
+			List<ScriptVariable> variables = ScanAllVariables(document, text.IndexOf("var result", StringComparison.Ordinal));
+
+			Assert.AreEqual("int", FindVariable(variables, "result").TypeName, "result 的类型不正确");
+		}
+
 		/// <summary>
 		/// 查找指定名字的变量（找不到时返回 null）
 		/// </summary>

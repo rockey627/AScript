@@ -90,6 +90,17 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 匿名对象中单引号字面量的类型是字符串()
+		{
+			// 单引号与双引号一样表示字符串（AScript 中没有字符字面量）
+			string script = "var a = new { Name = 'Tom' };";
+			var declarations = TemplateAnonymousType.Scan(script, script.Length);
+
+			Assert.AreEqual(1, declarations.Count);
+			Assert.AreEqual("string", declarations[0].Find("Name").TypeName);
+		}
+
+		[TestMethod]
 		public void 方法调用中的匿名对象不是变量声明()
 		{
 			string script = "var a = Foo(new { Age = 18 });";
