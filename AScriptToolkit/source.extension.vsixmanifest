@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
     <Metadata>
-        <Identity Id="AScriptToolkit.3515dc49-7000-4bd2-8d1a-504194dbab96" Version="1.0.0.99" Language="zh-CN" Publisher="rockey627" />
+        <Identity Id="AScriptToolkit.3515dc49-7000-4bd2-8d1a-504194dbab96" Version="1.0.0.100" Language="zh-CN" Publisher="rockey627" />
         <DisplayName>AScriptToolkit</DisplayName>
         <Description xml:space="preserve">A3模板及智能提示</Description>
     </Metadata>

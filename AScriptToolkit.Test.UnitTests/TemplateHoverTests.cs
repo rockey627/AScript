@@ -246,5 +246,18 @@ namespace AScriptToolkit.Test.UnitTests
 			}
 		}
 
+		[TestMethod]
+		public void Test09_Console()
+		{
+			string text = "@Console";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 3;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Console没有悬停提示");
+			Console.WriteLine(hover.Description);
+			StringAssert.Contains(hover.Description, "(类型) System.Console");
+		}
+
 	}
 }
