@@ -1,8 +1,9 @@
 ﻿using AScript.Nodes;
+using AScript.Readers;
 using AScript.Syntaxs;
 using System;
 using System.Collections.Generic;
-using System.ComponentModel;
+using System.Text;
 
 namespace AScript.TokenHandlers
 {
@@ -50,6 +51,22 @@ namespace AScript.TokenHandlers
 			{
 				throw new Exceptions.ScriptAnalyzingException(typeNameToken.Value, $"invalid expression near '{typeNameToken.Value.Value}' at ({typeNameToken.Value.Line},{typeNameToken.Value.Column})");
 			}
+			string typeName = typeNameToken.Value.Value;
+			if (nextToken.Value.IsSymbol("."))
+			{
+				// 带命名空间
+				var typeNameBuilder = new StringBuilder(typeName);
+				while (true)
+				{
+					typeNameToken = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
+					typeNameBuilder.Append('.');
+					typeNameBuilder.Append(typeNameToken.Value.Value);
+					nextToken = analyzer.ValidateNextToken(e.TokenReader);
+					if (nextToken.Value.IsSymbol(".")) continue;
+					break;
+				}
+				typeName = typeNameBuilder.ToString();
+			}
 			List<string> genericTypes = null;
 			if (nextToken.Value.IsSymbol("<"))
 			{
@@ -57,13 +74,29 @@ namespace AScript.TokenHandlers
 				genericTypes = new List<string>();
 				while (true)
 				{
-					nextToken = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
-					genericTypes.Add(nextToken.Value.Value);
+					var genericTypeToken = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
 					nextToken = e.TokenReader.Read();
 					if (!nextToken.HasValue)
 					{
 						throw new Exceptions.ScriptAnalyzingException(typeNameToken.Value, $"invalid expression near '{typeNameToken.Value.Value}', expect '>'");
 					}
+					string genericTypeName = genericTypeToken.Value.Value;
+					if (nextToken.Value.IsSymbol("."))
+					{
+						// 带命名空间
+						var genericTypeNameBuilder = new StringBuilder(genericTypeName);
+						while (true)
+						{
+							genericTypeToken = analyzer.ValidateNextToken(e.TokenReader, ETokenType.Word);
+							genericTypeNameBuilder.Append('.');
+							genericTypeNameBuilder.Append(genericTypeToken.Value.Value);
+							nextToken = analyzer.ValidateNextToken(e.TokenReader);
+							if (nextToken.Value.IsSymbol(".")) continue;
+							break;
+						}
+						genericTypeName = genericTypeNameBuilder.ToString();
+					}
+					genericTypes.Add(genericTypeName);
 					if (nextToken.Value.IsSymbol(",")) continue;
 					if (nextToken.Value.IsSymbol(">")) break;
 				}
@@ -122,7 +155,7 @@ namespace AScript.TokenHandlers
 				throw new Exceptions.ScriptAnalyzingException(nextToken.Value, $"invalid expression '{nextToken.Value.Value}' at ({nextToken.Value.Line},{nextToken.Value.Column})");
 			}
 
-			e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, new NewNode { Name = typeNameToken.Value.Value, GenericTypes = genericTypes, Args = args, ArrayDimension = dimension, InitProperties = initProperties, Token = e.CurrentToken });
+			e.TreeBuilder.Add(e.BuildContext, e.ScriptContext, e.Options, e.Control, new NewNode { Name = typeName, GenericTypes = genericTypes, Args = args, ArrayDimension = dimension, InitProperties = initProperties, Token = e.CurrentToken });
 			e.IsHandled = true;
 		}
 

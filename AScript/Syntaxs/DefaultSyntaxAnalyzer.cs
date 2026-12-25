@@ -1121,14 +1121,28 @@ namespace AScript.Syntaxs
 			while (true)
 			{
 				var s = BuildOneStatement(buildContext, scriptContext, options, tokenReader, control, ignore);
-				if (!ignore)
-				{
-					list.Add(s);
-				}
 				nextToken = tokenReader.Read();
 				if (!nextToken.HasValue)
 				{
 					throw new Exceptions.ScriptAnalyzingException(new Token(tokenReader.CharReader.CurrentLine, tokenReader.CharReader.CurrentColumn), $"invalid expression, expect ')' at ({tokenReader.CharReader.CurrentLine},{tokenReader.CharReader.CurrentColumn})");
+				}
+				if (nextToken.Value.IsSymbol(";"))
+				{
+					var multiNode = ignore ? null : new MultiNode { Nodes = new List<ITreeNode>() };
+					if (s != null) multiNode?.Nodes.Add(s);
+					while (true)
+					{
+						s = BuildOneStatement(buildContext, scriptContext, options, tokenReader, control, ignore);
+						if (s != null) multiNode?.Nodes.Add(s);
+						nextToken = ValidateNextToken(tokenReader);
+						if (nextToken.Value.IsSymbol(";")) continue;
+						break;
+					}
+					s = multiNode;
+				}
+				if (!ignore)
+				{
+					list.Add(s);
 				}
 				if (nextToken.Value.IsSymbol(")")) break;
 				if (nextToken.Value.IsSymbol(",")) continue;
