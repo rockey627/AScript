@@ -52,8 +52,8 @@ namespace Test
 {
 	public partial class MyClass
 	{
-		private Test.User model;
-		private System.IO.TextWriter output;
+		public Test.User model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
 
 		public List<Order> orders { get; set; }
 
@@ -114,6 +114,107 @@ namespace Test
 		}
 
 		[TestMethod]
+		public void Test01_2_System_DateTime()
+		{
+			string s = @"@* 使用AScript.Template模板引擎 *@
+@using Test.Model;
+@parameter model Test.User;
+@context orders List<Order>;
+@{
+	// 自定义订单标记：商品数量大于2，并且金额大于100元
+	bool customFlag(Order order) {
+		return order.ProductCount > 2 && order.Amount > 100;
+	}
+
+	var now = System.DateTime.Now;
+
+	// 按创建时间降序
+	orders = orders.OrderByDescending(a => a.Created).ToList();
+
+	// 计算商品总数量和总金额
+	int productTotal = 0;
+	decimal amountTotal = 0;
+	foreach(var item in orders) {
+		productTotal += item.ProductCount;
+		amountTotal += item.Amount;
+	}
+}
+订单：${orders.Count} 商品：${productTotal} 总金额：${amountTotal}";
+			var generator = new Generator(s, true);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+using Test.Model;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public Test.User model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
+
+		public List<Order> orders { get; set; }
+
+		public IDictionary<string, object> Context { get; set; }
+
+		protected bool customFlag(Order order)
+		{
+			return order.ProductCount > 2 && order.Amount > 100;
+		}
+
+		public string Render(Test.User model)
+		{
+			var output = new System.IO.StringWriter();
+			Render(model, output);
+			return output.ToString();
+		}
+
+		public void Render(Test.User model, string outputPath)
+		{
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
+		}
+
+		public void Render(Test.User model, System.IO.TextWriter output)
+		{
+			this.model = model;
+			this.output = output;
+			if (this.Context != null)
+			{
+				if (this.Context.TryGetValue(""orders"", out var __orders__))
+				{
+					this.orders = (List<Order>)__orders__;
+				}
+			}
+
+			var now = System.DateTime.Now;
+			orders = orders.OrderByDescending(a => a.Created).ToList();
+			int productTotal = 0;
+			decimal amountTotal = 0;
+			foreach (var item in orders)
+			{
+				productTotal += item.ProductCount;
+				amountTotal += item.Amount;
+			}
+			output.Write(""订单："");
+			output.Write(orders.Count);
+			output.Write("" 商品："");
+			output.Write(productTotal);
+			output.Write("" 总金额："");
+			output.Write(amountTotal);
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
 		public void Test02()
 		{
 			string s = @"@using Test.Model;
@@ -136,8 +237,8 @@ namespace Test
 {
 	public partial class MyClass
 	{
-		private Test.User model;
-		private System.IO.TextWriter output;
+		public Test.User model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
 
 		public List<Order> orders { get; set; } = new List<Order>();
 		public string title { get; set; } = ""默认标题"";
@@ -234,6 +335,113 @@ namespace Test
 			Assert.IsTrue(parameters.TryGetValue("extension", out var extObj));
 			Assert.AreEqual(".html", GetExtension(extObj.Value));
 			Assert.AreEqual(File.ReadAllText("./Generation/test.html"), result);
+		}
+
+		[TestMethod]
+		public void Test05_new_Generation_Order()
+		{
+			string s = "@new Generation.Order();";
+			var generator = new Generator(s, true);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public dynamic model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
+
+		public IDictionary<string, object> Context { get; set; }
+
+		public string Render(dynamic model)
+		{
+			var output = new System.IO.StringWriter();
+			Render(model, output);
+			return output.ToString();
+		}
+
+		public void Render(dynamic model, string outputPath)
+		{
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
+		}
+
+		public void Render(dynamic model, System.IO.TextWriter output)
+		{
+			this.model = model;
+			this.output = output;
+
+			new Generation.Order();
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test06_new_System_DateTime()
+		{
+			string s = "@new System.DateTime(2026, 12, 23);";
+			var generator = new Generator(s, true);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public dynamic model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
+
+		public IDictionary<string, object> Context { get; set; }
+
+		public string Render(dynamic model)
+		{
+			var output = new System.IO.StringWriter();
+			Render(model, output);
+			return output.ToString();
+		}
+
+		public void Render(dynamic model, string outputPath)
+		{
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
+		}
+
+		public void Render(dynamic model, System.IO.TextWriter output)
+		{
+			this.model = model;
+			this.output = output;
+
+			new System.DateTime(2026, 12, 23);
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test07_Render_new_System_DateTime()
+		{
+			string s = "${var date = new System.DateTime(2026, 12, 23);date.ToString('yyyy-MM-dd')}";
+			var template = new Template(s);
+			template.Context.GetTypeFunc = name => Type.GetType(name);
+			Assert.AreEqual("2026-12-23", template.Render(null));
 		}
 
 		private static string GetExtension(object extObj)

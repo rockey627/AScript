@@ -948,7 +948,7 @@ namespace Test
 {
 	public partial class MyClass
 	{
-		private string name;
+		public string name { get; private set; }
 
 		public int age { get; set; }
 

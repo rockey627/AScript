@@ -214,8 +214,8 @@ namespace AScript.Generation
 				{
 					foreach (var item in _MethodParameters)
 					{
-						// private {type} {var};
-						WriteFieldDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value.Type));
+						// public {type} {var} { get; private set; }
+						WriteParameterDefine(writer, item.Key, GenerateTypes.GetTypeName(item.Value.Type));
 					}
 					writer.WriteLine();
 				}
@@ -262,16 +262,16 @@ namespace AScript.Generation
 		}
 
 		/// <summary>
-		/// 输出字段定义：private Type Variable;
+		/// 输出字段定义：public Type Variable { get; private set; }
 		/// </summary>
-		private static void WriteFieldDefine(TextWriter writer, string name, string type)
+		private static void WriteParameterDefine(TextWriter writer, string name, string type)
 		{
 			writer.Write("\t\t");
-			writer.Write("private ");
+			writer.Write("public ");
 			writer.Write(type);
 			writer.Write(" ");
 			writer.Write(name);
-			writer.WriteLine(";");
+			writer.WriteLine(" { get; private set; }");
 		}
 
 		/// <summary>
