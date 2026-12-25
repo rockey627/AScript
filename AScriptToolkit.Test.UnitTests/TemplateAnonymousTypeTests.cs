@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using AScriptToolkit.TemplateLanguage;
 using static AScriptToolkit.Test.UnitTests.TemplateTestHelper;
@@ -104,6 +105,108 @@ namespace AScriptToolkit.Test.UnitTests
 			// 只看到脚本的前一部分时，还没有这个匿名对象的声明
 			Assert.AreEqual(0, TemplateAnonymousType.Scan(script, 10).Count);
 			Assert.AreEqual(1, TemplateAnonymousType.Scan(script, script.Length).Count);
+		}
+
+		[TestMethod]
+		public void 成员访问形式的匿名属性名取最后一段()
+		{
+			// new { o.OrderNo }：属性名是 OrderNo（不是 o.OrderNo）
+			string script = "var t = new { o.OrderNo, Amount = 1 };";
+			var declarations = TemplateAnonymousType.Scan(script, script.Length);
+
+			Assert.AreEqual(1, declarations.Count);
+			Assert.AreEqual("t", declarations[0].VariableName);
+			Assert.AreEqual(2, declarations[0].Properties.Count);
+			Assert.AreEqual("OrderNo", declarations[0].Properties[0].Name);
+			Assert.AreEqual("Amount", declarations[0].Properties[1].Name);
+			Assert.AreEqual("int", declarations[0].Properties[1].TypeName);
+			Assert.IsNotNull(declarations[0].Find("OrderNo"));
+		}
+
+		[TestMethod]
+		public void 成员访问形式的匿名属性按表达式的类型推断()
+		{
+			// var s = "x"; var t = new { s.Length };
+			// Length 的类型是 int
+			string script = "var s = \"x\"; var t = new { s.Length };";
+			var document = TemplateDocument.Parse("@{" + script + "}");
+			var region = document.FindRegion(3);
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+
+			var declaration = TemplateAnonymousType.Find(script, script.Length, "t");
+			Assert.IsNotNull(declaration);
+
+			string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, variables,
+				declaration.Find("Length"));
+			Assert.AreEqual("int", typeName);
+		}
+
+		[TestMethod]
+		public void 项目自身的类型作为匿名属性时补全与提示都有类型()
+		{
+			// Order 是项目自身的类型：成员信息来自项目的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@{ var o = new Order{Amount=1}; var t = new { o.OrderNo }; t.Order }";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length - 2;
+
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "OrderNo"), "补全列表中没有 OrderNo");
+				StringAssert.Contains(GetDescription(result, "OrderNo"), "string OrderNo");
+
+				// 悬停属性给出类型
+				string hoverText = "@{ var o = new Order{Amount=1}; var t = new { o.OrderNo }; t.OrderNo }";
+				var hoverDocument = TemplateDocument.Parse(hoverText);
+				int position = hoverText.IndexOf("t.OrderNo", StringComparison.Ordinal) + "t.".Length + 1;
+				var hover = TemplateHover.GetHover(hoverDocument, position);
+				Assert.IsNotNull(hover, "匿名对象的属性没有悬停提示");
+				StringAssert.Contains(hover.Description, "string OrderNo");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
+		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>
+		/// </summary>
+		private static string CreateSampleProject()
+		{
+			string directory = Path.Combine(Path.GetTempPath(),
+				"AScriptToolkitAnonymousTest_" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(directory);
+
+			File.WriteAllText(Path.Combine(directory, "Sample.csproj"),
+				"<Project Sdk=\"Microsoft.NET.Sdk\">"
+				+ "<PropertyGroup>"
+				+ "<TargetFramework>net472</TargetFramework>"
+				+ "</PropertyGroup>"
+				+ "</Project>");
+
+			File.WriteAllText(Path.Combine(directory, "Order.cs"),
+				"namespace Sample" + Environment.NewLine
+				+ "{" + Environment.NewLine
+				+ "\tpublic class Order" + Environment.NewLine
+				+ "\t{" + Environment.NewLine
+				+ "\t\tpublic string OrderNo { get; set; }" + Environment.NewLine
+				+ "\t\tpublic decimal Amount { get; set; }" + Environment.NewLine
+				+ "\t}" + Environment.NewLine
+				+ "}" + Environment.NewLine);
+
+			TemplateProjectInfo.SetDocumentPath(Path.Combine(directory, "sample.a3"));
+			return directory;
 		}
 	}
 }

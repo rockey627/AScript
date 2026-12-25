@@ -209,7 +209,7 @@ namespace AScriptToolkit.TemplateLanguage
 				// 匿名对象：显示它的属性（var a = new { Age = 18 }）
 				TemplateAnonymousType.Declaration anonymous = GetAnonymousTypeDeclaration(document, region, word,
 					region.ContentEnd);
-				if (anonymous != null) return GetAnonymousTypeDescription(word, anonymous);
+				if (anonymous != null) return GetAnonymousTypeDescription(document, region, variables, word, anonymous);
 				return variable.DisplayText;
 			}
 
@@ -557,7 +557,11 @@ namespace AScriptToolkit.TemplateLanguage
 				if (anonymous != null)
 				{
 					TemplateAnonymousType.Property property = anonymous.Find(word);
-					if (property != null) return "(属性) " + property.DisplayText;
+					if (property != null)
+					{
+						string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, variables, property);
+						return "(属性) " + TemplateAnonymousType.GetPropertyDisplayText(property, typeName);
+					}
 				}
 
 				// 变量：实例成员
@@ -635,9 +639,13 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>匿名对象的说明（列出它的属性）</para>
 		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">脚本区域中的变量（用于推导属性的类型）</param>
 		/// <param name="name">变量的名字</param>
 		/// <param name="declaration">匿名类型的声明</param>
-		private static string GetAnonymousTypeDescription(string name, TemplateAnonymousType.Declaration declaration)
+		private static string GetAnonymousTypeDescription(TemplateDocument document, TemplateRegion region,
+			List<ScriptVariable> variables, string name, TemplateAnonymousType.Declaration declaration)
 		{
 			var builder = new StringBuilder();
 			builder.Append("(匿名类型) ").Append(name);
@@ -647,7 +655,9 @@ namespace AScriptToolkit.TemplateLanguage
 			for (int i = 0; i < declaration.Properties.Count; i++)
 			{
 				if (i > 0) builder.Append(", ");
-				builder.Append(declaration.Properties[i].DisplayText);
+				TemplateAnonymousType.Property property = declaration.Properties[i];
+				string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, variables, property);
+				builder.Append(TemplateAnonymousType.GetPropertyDisplayText(property, typeName));
 			}
 			builder.Append(" }");
 			return builder.ToString();

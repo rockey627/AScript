@@ -259,5 +259,19 @@ namespace AScriptToolkit.Test.UnitTests
 			StringAssert.Contains(hover.Description, "(类型) System.Console");
 		}
 
+		[TestMethod]
+		public void Test10_Anonymous()
+		{
+			string text = "@{ var a = new { Age = 18 }; a.Age }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.Length - 3;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Console没有悬停提示");
+			Console.WriteLine(hover.Description);
+			StringAssert.Contains(hover.Description, "(属性) int");
+			StringAssert.Contains(hover.Description, "Age");
+		}
+
 	}
 }

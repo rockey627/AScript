@@ -1952,10 +1952,13 @@ namespace AScriptToolkit.TemplateLanguage
 				TemplateAnonymousType.Declaration anonymous = GetAnonymousTypeDeclaration(document, region, expression, caret);
 				if (anonymous != null)
 				{
+					List<ScriptVariable> anonymousVariables = GetVariables(document, region, caret);
 					foreach (var property in anonymous.Properties)
 					{
+						string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, anonymousVariables, property);
+						string displayText = TemplateAnonymousType.GetPropertyDisplayText(property, typeName);
 						items.Add(new TemplateCompletionEntry(property.Name, property.Name,
-							"属性 " + property.DisplayText, TemplateCompletionKind.Property));
+							"属性 " + displayText, TemplateCompletionKind.Property));
 					}
 					return true;
 				}

@@ -178,7 +178,8 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>解析匿名对象中的属性（属性名 = 值）</para>
+		/// <para>解析匿名对象中的属性</para>
+		/// <para>两种写法：<c>属性名 = 值</c> 与 <c>o.OrderNo</c>（成员访问，属性名取最后一段）</para>
 		/// </summary>
 		private static List<Property> ParseProperties(string script, int from, int to)
 		{
@@ -186,20 +187,8 @@ namespace AScriptToolkit.TemplateLanguage
 			int i = from;
 			while (i < to)
 			{
-				while (i < to && (char.IsWhiteSpace(script[i]) || script[i] == ',')) i++;
-				int nameStart = i;
-				while (i < to && IsIdentifierChar(script[i])) i++;
-				string name = i > nameStart ? script.Substring(nameStart, i - nameStart) : null;
-
-				while (i < to && char.IsWhiteSpace(script[i])) i++;
-				// 没有赋值号时不是属性（例如集合的初始化器）
-				if (i >= to || script[i] != '=') break;
-				if (string.IsNullOrEmpty(name)) break;
-
-				i++;
-				while (i < to && char.IsWhiteSpace(script[i])) i++;
-
-				int valueStart = i;
+				// 一个属性的内容：到下一个逗号为止（括号内的逗号不算）
+				int itemStart = i;
 				int depth = 0;
 				while (i < to)
 				{
@@ -226,15 +215,147 @@ namespace AScriptToolkit.TemplateLanguage
 					i++;
 				}
 
-				string value = script.Substring(valueStart, i - valueStart).Trim();
-				properties.Add(new Property
+				string item = script.Substring(itemStart, i - itemStart).Trim();
+				if (i < to && script[i] == ',') i++;
+
+				Property property = ParseProperty(item);
+				if (property != null) properties.Add(property);
+			}
+			return properties;
+		}
+
+		/// <summary>
+		/// <para>解析一个属性的内容</para>
+		/// <para><c>Age = 18</c> → 属性名 Age，值 18；</para>
+		/// <para><c>o.OrderNo</c> → 属性名 OrderNo，值 o.OrderNo（成员访问）</para>
+		/// </summary>
+		private static Property ParseProperty(string item)
+		{
+			if (string.IsNullOrEmpty(item)) return null;
+
+			int equal = FindAssignment(item);
+			if (equal > 0)
+			{
+				string name = item.Substring(0, equal).Trim();
+				string value = item.Substring(equal + 1).Trim();
+				// 属性名必须是简单的标识符
+				if (!IsSimpleIdentifier(name)) return null;
+				return new Property
 				{
 					Name = name,
 					TypeName = InferTypeName(value),
 					ValueText = value,
-				});
+				};
 			}
-			return properties;
+
+			// 没有赋值号：成员访问（new { o.OrderNo }），属性名取最后一段
+			string propertyName = GetLastIdentifier(item);
+			if (string.IsNullOrEmpty(propertyName)) return null;
+			return new Property
+			{
+				Name = propertyName,
+				ValueText = item,
+			};
+		}
+
+		/// <summary>
+		/// <para>找出赋值号的位置</para>
+		/// <para>没有赋值号时返回 -1（==、!=、&lt;=、&gt;= 与 lambda 的 =&gt; 都不算）</para>
+		/// </summary>
+		private static int FindAssignment(string item)
+		{
+			int depth = 0;
+			for (int i = 0; i < item.Length; i++)
+			{
+				char c = item[i];
+				if (c == '(' || c == '[' || c == '{') { depth++; continue; }
+				if (c == ')' || c == ']' || c == '}') { depth--; continue; }
+				if (c != '=' || depth != 0) continue;
+				// ==、!=、<=、>=
+				if (i > 0 && (item[i - 1] == '=' || item[i - 1] == '!' || item[i - 1] == '<' || item[i - 1] == '>')) continue;
+				// lambda 的 =>
+				if (i + 1 < item.Length && item[i + 1] == '>') continue;
+				return i;
+			}
+			return -1;
+		}
+
+		/// <summary>
+		/// <para>取表达式最后一段的标识符</para>
+		/// <para>例如 o.OrderNo 得到 OrderNo；不是名称链时返回 null</para>
+		/// </summary>
+		private static string GetLastIdentifier(string expression)
+		{
+			if (string.IsNullOrEmpty(expression)) return null;
+			string text = expression.Trim();
+			// 去掉调用的参数：o.GetName() → o.GetName
+			int paren = text.IndexOf('(');
+			if (paren >= 0) text = text.Substring(0, paren).Trim();
+
+			// 名称链中只能有标识符与点号
+			int dot = text.LastIndexOf('.');
+			string last = dot >= 0 ? text.Substring(dot + 1).Trim() : text;
+			if (last.Length == 0) return null;
+			if (!IsIdentifierStart(last[0])) return null;
+			foreach (char c in last)
+			{
+				if (!IsIdentifierChar(c)) return null;
+			}
+			return last;
+		}
+
+		/// <summary>
+		/// 是否是简单的标识符（例如 Age）
+		/// </summary>
+		private static bool IsSimpleIdentifier(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return false;
+			if (!IsIdentifierStart(text[0])) return false;
+			foreach (char c in text)
+			{
+				if (!IsIdentifierChar(c)) return false;
+			}
+			return true;
+		}
+
+		/// <summary>
+		/// <para>取匿名对象属性的类型名</para>
+		/// <para>字面量按写法推断；表达式（例如 o.OrderNo）按表达式的类型推断</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="property">属性</param>
+		public static string GetPropertyTypeName(TemplateDocument document, TemplateRegion region,
+			IList<ScriptVariable> variables, Property property)
+		{
+			if (property == null) return null;
+			// 字面量的类型在解析时已经推断出来了
+			if (!string.IsNullOrEmpty(property.TypeName)) return property.TypeName;
+
+			string value = property.ValueText;
+			if (string.IsNullOrEmpty(value)) return null;
+			value = value.Trim();
+			// 只有名称链才是表达式
+			if (!IsIdentifierStart(value[0])) return null;
+
+			ScriptTypeReference reference = ScriptExpressionResolver.Resolve(document, variables, value, null);
+			if (reference == null) return null;
+			// 程序集中的类型用关键字别名（int、string），项目自身的类型用脚本中书写的类型名
+			if (reference.ClrType != null) return ScriptTypeResolver.GetWrittenTypeName(reference.ClrType);
+			return reference.TypeName;
+		}
+
+		/// <summary>
+		/// <para>属性的显示文本（例如 int Age）</para>
+		/// </summary>
+		/// <param name="property">属性</param>
+		/// <param name="typeName">属性的类型名（没有时为 null）</param>
+		public static string GetPropertyDisplayText(Property property, string typeName)
+		{
+			if (property == null) return null;
+			if (string.IsNullOrEmpty(typeName)) return property.Name;
+			return typeName + " " + property.Name;
 		}
 
 		/// <summary>

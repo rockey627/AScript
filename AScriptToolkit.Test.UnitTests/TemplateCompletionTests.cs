@@ -412,6 +412,52 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.IsTrue(HasItem(result, "Console"), "补全列表中没有 Console");
 		}
 
+		[TestMethod]
+		public void Test18_Anonymous()
+		{
+			string text = "@{ var a = new { Age = 18 }; a.Ag }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length - 2;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Age"), "补全列表中没有 Age");
+		}
+
+		[TestMethod]
+		public void Test19_Anonymous()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				// 四个引号：字符串中的内容是两个引号（空字符串）
+				string text = @"@{
+	var o = new Order{Amount=1, OrderNo=""""};
+	var t = new { o.OrderNo };
+	t.Order }";
+				var document = TemplateDocument.Parse(text);
+				int caret = text.Length - 2;
+
+				var first = TemplateCompletionEngine.GetCompletions(document, caret);
+				var second = TemplateCompletionEngine.GetCompletions(document, caret);
+
+				Assert.AreEqual(Join(first.Items), Join(second.Items), "同样的输入得到了不同的补全顺序");
+				Assert.IsTrue(first.Items.Count > 0, "补全列表是空的");
+				Assert.AreEqual("OrderNo", first.Items[0].DisplayText);
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
 		/// <summary>
 		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
 		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>
