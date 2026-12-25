@@ -819,19 +819,13 @@ namespace AScript.Generation
 			if (_transparentVars == null || _transparentVars.Count == 0) return false;
 			// 收集成员访问路径
 			var path = new List<string>();
-			ITreeNode current = node;
-			while (current is OperatorNode operatorNode
-				&& operatorNode.Name == "."
-				&& operatorNode.Right is VariableNode rightVar)
-			{
-				path.Insert(0, rightVar.Name);
-				current = operatorNode.Left;
-			}
-			if (!(current is VariableNode rootVar)) return false;
-			if (!_transparentVars.TryGetValue(rootVar.Name, out var contents)) return false;
+			if (!CollectMemberPath(node, path)) return false;
+			if (path.Count == 0) return false;
+			// 根节点为透明标识符时才需要还原
+			if (!_transparentVars.ContainsKey(path[0])) return false;
 			// 逐层还原
-			string scope = rootVar.Name;
-			int index = 0;
+			string scope = path[0];
+			int index = 1;
 			while (true)
 			{
 				if (index >= path.Count) return false;
@@ -853,6 +847,26 @@ namespace AScript.Generation
 			varName = SanitizeIdentifier(varName);
 			members = path.GetRange(index, path.Count - index);
 			return true;
+		}
+
+		/// <summary>
+		/// 收集成员访问的路径（按读取顺序），成员访问有左结合与右结合两种结构
+		/// </summary>
+		/// <param name="node">成员访问节点</param>
+		/// <param name="path">成员路径</param>
+		/// <returns>收集成功返回true</returns>
+		private static bool CollectMemberPath(ITreeNode node, List<string> path)
+		{
+			VariableNode variableNode = node as VariableNode;
+			if (variableNode != null)
+			{
+				path.Add(variableNode.Name);
+				return true;
+			}
+			OperatorNode operatorNode = node as OperatorNode;
+			if (operatorNode == null || operatorNode.Name != ".") return false;
+			if (!CollectMemberPath(operatorNode.Left, path)) return false;
+			return CollectMemberPath(operatorNode.Right, path);
 		}
 
 		/// <summary>

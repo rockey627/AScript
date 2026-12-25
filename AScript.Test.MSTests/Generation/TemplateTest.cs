@@ -444,6 +444,133 @@ namespace Test
 			Assert.AreEqual("2026-12-23", template.Render(null));
 		}
 
+		[TestMethod]
+		public void Test08_left_join()
+		{
+			string s = @"@{
+var list1 = new List<Order>();
+var q = from a in list1
+	from c in list1
+	join b in list1 on c.OrderNo equals b.OrderNo into bb
+	from b in bb.DefaultIfEmpty()
+	where a.OrderNo == '' && a.OrderNo == c.OrderNo
+	select new { a.OrderNo, b.ProductCount };
+}
+";
+			var generator = new Generator(s, true);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public dynamic model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
+
+		public IDictionary<string, object> Context { get; set; }
+
+		public string Render(dynamic model)
+		{
+			var output = new System.IO.StringWriter();
+			Render(model, output);
+			return output.ToString();
+		}
+
+		public void Render(dynamic model, string outputPath)
+		{
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
+		}
+
+		public void Render(dynamic model, System.IO.TextWriter output)
+		{
+			this.model = model;
+			this.output = output;
+
+			var list1 = new List<Order>();
+			var q = from a in list1
+				from c in list1
+				join b in list1 on c.OrderNo equals b.OrderNo into bb
+				from b in bb.DefaultIfEmpty()
+				where a.OrderNo == """" && a.OrderNo == c.OrderNo
+				select new { a.OrderNo, b.ProductCount };
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
+		[TestMethod]
+		public void Test09_left_join()
+		{
+			string s = @"@{
+var list1 = new List<Order>();
+var q = from a in list1
+	from c in list1
+	left join b in list1 on c.OrderNo equals b.OrderNo
+	where a.OrderNo == '' && a.OrderNo == c.OrderNo
+	select new { a.OrderNo, b.ProductCount };
+}
+";
+			var generator = new Generator(s, true);
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public dynamic model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
+
+		public IDictionary<string, object> Context { get; set; }
+
+		public string Render(dynamic model)
+		{
+			var output = new System.IO.StringWriter();
+			Render(model, output);
+			return output.ToString();
+		}
+
+		public void Render(dynamic model, string outputPath)
+		{
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
+		}
+
+		public void Render(dynamic model, System.IO.TextWriter output)
+		{
+			this.model = model;
+			this.output = output;
+
+			var list1 = new List<Order>();
+			var q = from a in list1
+				from c in list1
+				join b in list1 on c.OrderNo equals b.OrderNo into ___b
+				from b in ___b.DefaultIfEmpty()
+				where a.OrderNo == """" && a.OrderNo == c.OrderNo
+				select new { a.OrderNo, b.ProductCount };
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
 		private static string GetExtension(object extObj)
 		{
 			if (extObj is string s)
