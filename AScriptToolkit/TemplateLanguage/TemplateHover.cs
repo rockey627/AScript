@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace AScriptToolkit.TemplateLanguage
 {
@@ -205,6 +206,10 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var variable in variables)
 			{
 				if (!string.Equals(variable.Name, word, StringComparison.Ordinal)) continue;
+				// 匿名对象：显示它的属性（var a = new { Age = 18 }）
+				TemplateAnonymousType.Declaration anonymous = GetAnonymousTypeDeclaration(document, region, word,
+					region.ContentEnd);
+				if (anonymous != null) return GetAnonymousTypeDescription(word, anonymous);
 				return variable.DisplayText;
 			}
 
@@ -547,6 +552,14 @@ namespace AScriptToolkit.TemplateLanguage
 			// 简单的限定符：变量或类型
 			if (expression.IndexOf('(') < 0 && expression.IndexOf('.') < 0)
 			{
+				// 匿名对象变量（var a = new { Age = 18 } 中的 a）：成员是匿名对象的属性
+				TemplateAnonymousType.Declaration anonymous = GetAnonymousTypeDeclaration(document, region, expression, wordStart);
+				if (anonymous != null)
+				{
+					TemplateAnonymousType.Property property = anonymous.Find(word);
+					if (property != null) return "(属性) " + property.DisplayText;
+				}
+
 				// 变量：实例成员
 				foreach (var variable in variables)
 				{
@@ -617,6 +630,48 @@ namespace AScriptToolkit.TemplateLanguage
 				return FindSourceMemberDescription(reference.TypeName, word);
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>匿名对象的说明（列出它的属性）</para>
+		/// </summary>
+		/// <param name="name">变量的名字</param>
+		/// <param name="declaration">匿名类型的声明</param>
+		private static string GetAnonymousTypeDescription(string name, TemplateAnonymousType.Declaration declaration)
+		{
+			var builder = new StringBuilder();
+			builder.Append("(匿名类型) ").Append(name);
+			if (declaration.Properties == null || declaration.Properties.Count == 0) return builder.ToString();
+
+			builder.Append(" { ");
+			for (int i = 0; i < declaration.Properties.Count; i++)
+			{
+				if (i > 0) builder.Append(", ");
+				builder.Append(declaration.Properties[i].DisplayText);
+			}
+			builder.Append(" }");
+			return builder.ToString();
+		}
+
+		/// <summary>
+		/// <para>获取变量的匿名类型声明</para>
+		/// <para>变量是匿名对象时（var a = new { Age = 18 }）返回它的声明，</para>
+		/// <para>不是匿名对象时返回 null</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="name">变量的名称</param>
+		/// <param name="position">成员名的位置（文档偏移）</param>
+		private static TemplateAnonymousType.Declaration GetAnonymousTypeDeclaration(TemplateDocument document,
+			TemplateRegion region, string name, int position)
+		{
+			if (document == null || region == null) return null;
+			if (string.IsNullOrEmpty(name)) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+			int limit = position - region.ContentStart;
+			if (limit < 0) return null;
+			return TemplateAnonymousType.Find(script, limit, name);
 		}
 
 		/// <summary>

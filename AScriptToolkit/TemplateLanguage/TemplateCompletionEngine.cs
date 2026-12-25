@@ -1948,6 +1948,18 @@ namespace AScriptToolkit.TemplateLanguage
 			// 简单限定符：变量或类型
 			if (expression.IndexOf('.') < 0 && expression.IndexOf('(') < 0)
 			{
+				// 匿名对象变量（var a = new { Age = 18 } 中的 a）：补全匿名对象的属性
+				TemplateAnonymousType.Declaration anonymous = GetAnonymousTypeDeclaration(document, region, expression, caret);
+				if (anonymous != null)
+				{
+					foreach (var property in anonymous.Properties)
+					{
+						items.Add(new TemplateCompletionEntry(property.Name, property.Name,
+							"属性 " + property.DisplayText, TemplateCompletionKind.Property));
+					}
+					return true;
+				}
+
 				// 局部变量（含 lambda 参数、foreach 循环变量）：补全实例成员与扩展方法
 				foreach (var variable in GetVariables(document, region, caret))
 				{
@@ -2147,6 +2159,27 @@ namespace AScriptToolkit.TemplateLanguage
 					rangeVariable.Source);
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取变量的匿名类型声明</para>
+		/// <para>变量是匿名对象时（var a = new { Age = 18 }）返回它的声明，</para>
+		/// <para>不是匿名对象时返回 null</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="name">变量的名称</param>
+		/// <param name="caret">补全的位置（文档偏移）</param>
+		private static TemplateAnonymousType.Declaration GetAnonymousTypeDeclaration(TemplateDocument document,
+			TemplateRegion region, string name, int caret)
+		{
+			if (document == null || region == null) return null;
+			if (string.IsNullOrEmpty(name)) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+			int limit = caret - region.ContentStart;
+			if (limit < 0) return null;
+			return TemplateAnonymousType.Find(script, limit, name);
 		}
 
 		/// <summary>

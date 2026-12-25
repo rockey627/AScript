@@ -77,6 +77,7 @@
     <Compile Include="TemplateLanguage\ScriptVariableScanner.cs" />
     <Compile Include="TemplateLanguage\SourceDocReader.cs" />
     <Compile Include="TemplateLanguage\SourceMemberScanner.cs" />
+    <Compile Include="TemplateLanguage\TemplateAnonymousType.cs" />
     <Compile Include="TemplateLanguage\TemplateClassifier.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletion.cs" />
     <Compile Include="TemplateLanguage\TemplateCompletionEngine.cs" />
