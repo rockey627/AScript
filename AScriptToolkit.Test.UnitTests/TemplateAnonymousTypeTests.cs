@@ -23,6 +23,8 @@ namespace AScriptToolkit.Test.UnitTests
 
 			Assert.IsTrue(HasItem(result, "Age"), "补全列表中没有 Age");
 			Assert.IsTrue(HasItem(result, "Name"), "补全列表中没有 Name");
+			Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+			Assert.IsTrue(HasItem(result, "GetHashCode"), "补全列表中没有 GetHashCode");
 		}
 
 		[TestMethod]
