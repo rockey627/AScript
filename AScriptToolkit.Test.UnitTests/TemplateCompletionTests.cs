@@ -558,6 +558,20 @@ namespace AScriptToolkit.Test.UnitTests
 				Assert.IsTrue(HasItem(result, "Exception"), "补全列表中没有 OrderNo");
 		}
 
+		[TestMethod]
+		public void 补全列表中包含匿名类型时拼接匿名类型的定义()
+		{
+			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆
+			string text = "@{ var list = new List<int>(); var query = from a in list select new { Age = a, Name = 'x' }; query. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("query.", StringComparison.Ordinal) + "query.".Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(HasItem(result, "ToList"), "补全列表中没有 ToList");
+			string description = GetDescription(result, "ToList");
+			StringAssert.Contains(description, "'a 是 new { int Age, string Name }");
+		}
+
 		/// <summary>
 		/// <para>准备一个临时的项目：其中有一个 Order 类</para>
 		/// <para>项目中的类型在 VS 中来自项目本身，这里用源文件模拟</para>

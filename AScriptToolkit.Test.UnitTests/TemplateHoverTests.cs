@@ -559,5 +559,37 @@ var query = from a in list
 			Assert.AreEqual("(局部变量) IEnumerable<int> query", hover.Description);
 		}
 
+		[TestMethod]
+		public void Test17_linq_ToList()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var p = new { Age2 = 5, Name = """" };
+var age = p.Age2;
+var list = new List<int>();
+var query = from a in list select new { Age = a, Name="""" };
+var result = query.ToList(); }";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.Length - 7;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "ToList没有悬停提示");
+				StringAssert.Contains(hover.Description, "(扩展方法) List<'a> IEnumerable<'a>.ToList()");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+
+			{
+				int position = text.IndexOf("result") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				StringAssert.Contains(hover.Description, "(局部变量) List<'a> result");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+		}
+
 	}
 }

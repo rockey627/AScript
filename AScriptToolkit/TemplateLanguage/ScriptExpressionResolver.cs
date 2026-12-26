@@ -109,7 +109,7 @@ namespace AScriptToolkit.TemplateLanguage
 						return new ScriptTypeReference
 						{
 							ClrType = wholeType,
-							TypeName = wholeType.Name,
+							TypeName = ScriptTypeResolver.GetWrittenTypeName(wholeType),
 							IsStatic = true,
 						};
 					}
@@ -180,7 +180,7 @@ namespace AScriptToolkit.TemplateLanguage
 					return new ScriptTypeReference
 					{
 						ClrType = member.Type,
-						TypeName = member.Type == null ? null : member.Type.Name,
+						TypeName = ScriptTypeResolver.GetWrittenTypeName(member.Type),
 						ElementTypeName = owner.ElementTypeName,
 					};
 				}
@@ -193,7 +193,8 @@ namespace AScriptToolkit.TemplateLanguage
 					return new ScriptTypeReference
 					{
 						ClrType = member.Type,
-						TypeName = member.Type == null ? null : member.Type.Name,
+						// 元素是匿名类型时保留书写的名字（例如 List<'a>）
+						TypeName = member.TypeName ?? ScriptTypeResolver.GetWrittenTypeName(member.Type),
 						ElementTypeName = owner.ElementTypeName,
 					};
 				}

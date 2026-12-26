@@ -221,9 +221,16 @@ namespace AScriptToolkit.TemplateLanguage
 					region.ContentEnd);
 				if (anonymous != null) return GetAnonymousTypeDescription(document, region, variables, variable, anonymous);
 				// 类型的补充说明（例如 LINQ 查询的元素是匿名类型时的说明）
-				if (!string.IsNullOrEmpty(variable.TypeDescription))
+				string typeDescription = variable.TypeDescription;
+				if (string.IsNullOrEmpty(typeDescription))
 				{
-					return variable.DisplayText + "\n" + variable.TypeDescription;
+					// 类型中包含匿名类型时（例如 List<'a>），给出匿名类型的定义
+					typeDescription = GetAnonymousElementDescription(
+						ScriptTypeResolver.GetElementTypeName(variable.TypeName), variables);
+				}
+				if (!string.IsNullOrEmpty(typeDescription))
+				{
+					return variable.DisplayText + "\n" + typeDescription;
 				}
 				return variable.DisplayText;
 			}
@@ -669,8 +676,15 @@ namespace AScriptToolkit.TemplateLanguage
 						if (!string.IsNullOrEmpty(description)) return description;
 
 						// 扩展方法（例如 ToList、OrderByDescending）
-						description = FindExtensionMethodDescription(document, type, word, ScriptTypeResolver.GetElementTypeName(variable.TypeName));
-						if (!string.IsNullOrEmpty(description)) return description;
+						string elementTypeName = ScriptTypeResolver.GetElementTypeName(variable.TypeName);
+						description = FindExtensionMethodDescription(document, type, word, elementTypeName);
+						if (!string.IsNullOrEmpty(description))
+						{
+							// 元素是匿名类型时，拼接匿名类型的定义
+							string elementDescription = GetAnonymousElementDescription(elementTypeName, variables);
+							if (!string.IsNullOrEmpty(elementDescription)) return description + "\n" + elementDescription;
+							return description;
+						}
 					}
 
 					// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
@@ -720,7 +734,13 @@ namespace AScriptToolkit.TemplateLanguage
 				string chainDescription = FindMemberDescription(ScriptTypeResolver.GetInstanceMembers(reference.ClrType), word);
 				if (!string.IsNullOrEmpty(chainDescription)) return chainDescription;
 				chainDescription = FindExtensionMethodDescription(document, reference.ClrType, word, reference.ElementTypeName);
-				if (!string.IsNullOrEmpty(chainDescription)) return chainDescription;
+				if (!string.IsNullOrEmpty(chainDescription))
+				{
+					// 元素是匿名类型时，拼接匿名类型的定义
+					string elementDescription = GetAnonymousElementDescription(reference.ElementTypeName, variables);
+					if (!string.IsNullOrEmpty(elementDescription)) return chainDescription + "\n" + elementDescription;
+					return chainDescription;
+				}
 			}
 			if (!string.IsNullOrEmpty(reference.TypeName))
 			{
@@ -745,6 +765,17 @@ namespace AScriptToolkit.TemplateLanguage
 			string typeDescription = TemplateAnonymousType.GetTypeDescription(declaration.Properties,
 				p => TemplateAnonymousType.GetPropertyTypeName(document, region, variables, p));
 			return label + " " + TemplateAnonymousType.TypeName + " " + variable.Name + "\n" + typeDescription;
+		}
+
+		/// <summary>
+		/// <para>取元素类型的补充说明</para>
+		/// <para>元素是匿名类型时（例如 'a），给出匿名类型的定义</para>
+		/// </summary>
+		/// <param name="elementTypeName">元素类型名（例如 'a）</param>
+		/// <param name="variables">可见的变量</param>
+		private static string GetAnonymousElementDescription(string elementTypeName, List<ScriptVariable> variables)
+		{
+			return TemplateAnonymousType.GetElementDescription(elementTypeName, variables);
 		}
 
 		/// <summary>

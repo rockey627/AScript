@@ -482,8 +482,11 @@ namespace AScriptToolkit.TemplateLanguage
 					// 泛型方法要闭合之后，返回类型才是具体的类型
 					// 例如 OrderByDescending 的返回类型 IOrderedEnumerable<TSource> 才能确定是 IOrderedEnumerable<Order>
 					MethodInfo closed = CloseGenericMethod(method, targetType);
-					yield return new MemberInfoEntry(closed.Name, closed.ReturnType, MemberInfoEntryKind.ExtensionMethod,
+					var entry = new MemberInfoEntry(closed.Name, closed.ReturnType, MemberInfoEntryKind.ExtensionMethod,
 						DescribeExtensionMethod(method, targetType, elementTypeName), TemplateProjectInfo.GetMemberSummary(closed.DeclaringType, closed));
+					// 元素是匿名类型时，返回类型要保留书写的名字（例如 List<'a>）
+					entry.TypeName = GetExtensionMethodTypeName(method, targetType, elementTypeName);
+					yield return entry;
 				}
 			}
 		}
@@ -539,7 +542,10 @@ namespace AScriptToolkit.TemplateLanguage
 					if (!IsApplicableByName(parameterType, target, collection)) continue;
 
 					yield return new MemberInfoEntry(method.Name, method.ReturnType, MemberInfoEntryKind.ExtensionMethod,
-						DescribeExtensionMethod(method, null, elementTypeName), TemplateProjectInfo.GetMemberSummary(method.DeclaringType, method));
+						DescribeExtensionMethod(method, null, elementTypeName), TemplateProjectInfo.GetMemberSummary(method.DeclaringType, method))
+					{
+						TypeName = GetExtensionMethodTypeName(method, null, elementTypeName),
+					};
 				}
 			}
 		}
@@ -990,18 +996,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string DescribeExtensionMethod(MethodInfo method, Type targetType, string elementTypeName)
 		{
-			var map = new Dictionary<string, string>();
-			Type[] openArguments = method.GetGenericArguments();
-			if (openArguments.Length > 0)
-			{
-				string element = elementTypeName;
-				if (string.IsNullOrEmpty(element))
-				{
-					Type elementType = GetElementType(targetType);
-					if (elementType != null) element = GetShortTypeName(elementType);
-				}
-				if (!string.IsNullOrEmpty(element)) map[openArguments[0].Name] = element;
-			}
+			Dictionary<string, string> map = BuildGenericMap(method, targetType, elementTypeName);
 
 			ParameterInfo[] parameters = method.GetParameters();
 			// 扩展方法的「方法类型」是第一个参数的类型，
@@ -1010,6 +1005,37 @@ namespace AScriptToolkit.TemplateLanguage
 			var pars = parameters.Skip(1).Select(p => FormatType(p.ParameterType, map) + " " + p.Name);
 			string returnType = FormatType(method.ReturnType, map);
 			return returnType + " " + methodType + "." + method.Name + "(" + string.Join(", ", pars) + ")";
+		}
+
+		/// <summary>
+		/// <para>建立泛型参数的替换表</para>
+		/// <para>第一个泛型参数是元素类型，用脚本中书写的元素类型名替换</para>
+		/// <para>（例如 'a、Order），这样写出来的签名与脚本中一致</para>
+		/// </summary>
+		private static Dictionary<string, string> BuildGenericMap(MethodInfo method, Type targetType, string elementTypeName)
+		{
+			var map = new Dictionary<string, string>();
+			Type[] openArguments = method.GetGenericArguments();
+			if (openArguments.Length == 0) return map;
+
+			string element = elementTypeName;
+			if (string.IsNullOrEmpty(element))
+			{
+				Type elementType = GetElementType(targetType);
+				if (elementType != null) element = GetShortTypeName(elementType);
+			}
+			if (!string.IsNullOrEmpty(element)) map[openArguments[0].Name] = element;
+			return map;
+		}
+
+		/// <summary>
+		/// <para>取扩展方法的返回类型在脚本中书写的名字</para>
+		/// <para>泛型参数用元素类型名替换，因此元素是匿名类型时是 List&lt;'a&gt;</para>
+		/// </summary>
+		private static string GetExtensionMethodTypeName(MethodInfo method, Type targetType, string elementTypeName)
+		{
+			if (method == null) return null;
+			return FormatType(method.ReturnType, BuildGenericMap(method, targetType, elementTypeName));
 		}
 
 		/// <summary>
@@ -1115,6 +1141,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>注释（来自 XML 文档），没有注释时为 null</summary>
 		public string Summary { get; private set; }
+
+		/// <summary>
+		/// <para>成员的类型在脚本中书写的名字</para>
+		/// <para>例如扩展方法的返回类型 List&lt;'a&gt;：元素是匿名类型时保留书写的名字</para>
+		/// </summary>
+		public string TypeName { get; set; }
 
 		public MemberInfoEntry(string name, Type type, MemberInfoEntryKind kind, string description, string summary)
 		{

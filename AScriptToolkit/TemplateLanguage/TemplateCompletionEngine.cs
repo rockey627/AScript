@@ -2017,10 +2017,13 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 
 				// 局部变量（含 lambda 参数、foreach 循环变量）：补全实例成员与扩展方法
-				foreach (var variable in GetVariables(document, region, caret))
+				List<ScriptVariable> visibleVariables = GetVariables(document, region, caret);
+				foreach (var variable in visibleVariables)
 				{
 					if (!string.Equals(variable.Name, expression, StringComparison.Ordinal)) continue;
-					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(variable.TypeName), visibleNamespaces);
+					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(variable.TypeName), visibleNamespaces,
+						TemplateAnonymousType.GetElementDescription(
+							ScriptTypeResolver.GetElementTypeName(variable.TypeName), visibleVariables));
 					return true;
 				}
 
@@ -2028,7 +2031,9 @@ namespace AScriptToolkit.TemplateLanguage
 				string rangeTypeName = GetLinqRangeVariableTypeName(document, region, expression, caret);
 				if (!string.IsNullOrEmpty(rangeTypeName))
 				{
-					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(rangeTypeName), visibleNamespaces);
+					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(rangeTypeName), visibleNamespaces,
+						TemplateAnonymousType.GetElementDescription(
+							ScriptTypeResolver.GetElementTypeName(rangeTypeName), visibleVariables));
 					return true;
 				}
 
@@ -2064,7 +2069,8 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				else
 				{
-					AddInstanceMembers(items, reference, visibleNamespaces);
+					AddInstanceMembers(items, reference, visibleNamespaces,
+						TemplateAnonymousType.GetElementDescription(reference.ElementTypeName, variables));
 				}
 				return true;
 			}
@@ -2088,8 +2094,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="items">补全项</param>
 		/// <param name="reference">类型</param>
 		/// <param name="visibleNamespaces">可见的命名空间（用于查找扩展方法）</param>
+		/// <param name="elementDescription">元素类型的补充说明（元素是匿名类型时的定义）</param>
 		private static void AddInstanceMembers(List<TemplateCompletionEntry> items, ScriptTypeReference reference,
-			List<string> visibleNamespaces)
+			List<string> visibleNamespaces, string elementDescription)
 		{
 			if (items == null || reference == null) return;
 
@@ -2098,6 +2105,8 @@ namespace AScriptToolkit.TemplateLanguage
 				items.AddRange(ToEntries(ScriptTypeResolver.GetInstanceMembers(reference.ClrType)));
 				items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethods(reference.ClrType, visibleNamespaces,
 					reference.ElementTypeName)));
+				// 说明中出现匿名类型时，拼接匿名类型的定义
+				AppendAnonymousTypeDescription(items, elementDescription);
 				return;
 			}
 
@@ -2121,6 +2130,28 @@ namespace AScriptToolkit.TemplateLanguage
 			// 程序集没有加载成功时没有 CLR 类型，只能按类型名匹配
 			items.AddRange(ToEntries(ScriptTypeResolver.GetExtensionMethodsByTypeName(reference.TypeName,
 				reference.ElementTypeName, visibleNamespaces)));
+
+			// 说明中出现匿名类型时，拼接匿名类型的定义
+			AppendAnonymousTypeDescription(items, elementDescription);
+		}
+
+		/// <summary>
+		/// <para>给包含匿名类型的补全项拼接匿名类型的定义</para>
+		/// <para>说明中出现 'a 时，给出匿名类型的定义</para>
+		/// </summary>
+		/// <param name="items">补全项</param>
+		/// <param name="description">匿名类型的定义</param>
+		private static void AppendAnonymousTypeDescription(List<TemplateCompletionEntry> items, string description)
+		{
+			if (items == null || string.IsNullOrEmpty(description)) return;
+			for (int i = 0; i < items.Count; i++)
+			{
+				TemplateCompletionEntry item = items[i];
+				if (string.IsNullOrEmpty(item.Description)) continue;
+				if (item.Description.IndexOf(TemplateAnonymousType.TypeName, StringComparison.Ordinal) < 0) continue;
+				items[i] = new TemplateCompletionEntry(item.DisplayText, item.InsertText,
+					item.Description + "\n" + description, item.Kind, item.FilterText);
+			}
 		}
 
 		/// <summary>

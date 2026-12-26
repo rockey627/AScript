@@ -1098,8 +1098,10 @@ namespace AScriptToolkit.TemplateLanguage
 			// 已知类型的成员：例如 a.Year（a 的类型是 DateTime）
 			ScriptTypeReference reference = ScriptExpressionResolver.Resolve(document, variables, text, null);
 			if (reference == null) return null;
+			// 类型名以脚本中书写的为准（例如 List<'a>：元素是匿名类型）
+			if (!string.IsNullOrEmpty(reference.TypeName)) return reference.TypeName;
 			if (reference.ClrType != null) return ScriptTypeResolver.GetWrittenTypeName(reference.ClrType);
-			return reference.TypeName;
+			return null;
 		}
 
 		/// <summary>

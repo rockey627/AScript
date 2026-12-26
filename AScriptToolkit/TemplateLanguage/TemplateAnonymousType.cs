@@ -128,6 +128,29 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取元素类型的补充说明</para>
+		/// <para>元素是匿名类型时（例如 'a），给出匿名类型的定义</para>
+		/// <para>补充说明来自可见的变量：LINQ 查询的元素是匿名类型时，</para>
+		/// <para>查询变量的补充说明就是匿名类型的定义</para>
+		/// </summary>
+		/// <param name="elementTypeName">元素类型名（例如 'a）</param>
+		/// <param name="variables">可见的变量</param>
+		public static string GetElementDescription(string elementTypeName, IList<ScriptVariable> variables)
+		{
+			if (string.IsNullOrEmpty(elementTypeName) || variables == null) return null;
+			if (!string.Equals(elementTypeName, TypeName, StringComparison.Ordinal)) return null;
+
+			foreach (ScriptVariable variable in variables)
+			{
+				if (string.IsNullOrEmpty(variable.TypeDescription)) continue;
+				string element = ScriptTypeResolver.GetElementTypeName(variable.TypeName);
+				if (!string.Equals(element, elementTypeName, StringComparison.Ordinal)) continue;
+				return variable.TypeDescription;
+			}
+			return null;
+		}
+
+		/// <summary>
 		/// <para>扫描脚本中的匿名对象变量</para>
 		/// <para>只扫描脚本的前 limit 个字符：变量必须先声明才能使用</para>
 		/// </summary>
