@@ -32,6 +32,11 @@ namespace AScriptToolkit.TemplateLanguage
 		public bool IsStatement { get; private set; }
 		/// <summary>变量类别</summary>
 		public ScriptVariableCategory Category { get; private set; }
+		/// <summary>
+		/// <para>类型的补充说明</para>
+		/// <para>例如 LINQ 查询的元素是匿名类型时的说明（'a 是 new { int Age }）</para>
+		/// </summary>
+		public string TypeDescription { get; set; }
 
 		public ScriptVariable(string name, string typeName, string description, bool isStatement,
 			ScriptVariableCategory category = ScriptVariableCategory.Local)
@@ -438,6 +443,25 @@ namespace AScriptToolkit.TemplateLanguage
 				if (variable.TypeName != null) return;
 				variables[i] = new ScriptVariable(variable.Name, typeName, variable.Description,
 					variable.IsStatement, variable.Category);
+				return;
+			}
+		}
+
+		/// <summary>
+		/// <para>设置变量类型的补充说明</para>
+		/// <para>例如 LINQ 查询的元素是匿名类型时的说明</para>
+		/// </summary>
+		/// <param name="variables">可见的变量（会被就地更新）</param>
+		/// <param name="name">变量的名字</param>
+		/// <param name="description">补充说明</param>
+		private static void SetVariableDescription(List<ScriptVariable> variables, string name, string description)
+		{
+			if (string.IsNullOrEmpty(description)) return;
+			for (int i = 0; i < variables.Count; i++)
+			{
+				ScriptVariable variable = variables[i];
+				if (!string.Equals(variable.Name, name, StringComparison.Ordinal)) continue;
+				variable.TypeDescription = description;
 				return;
 			}
 		}
@@ -873,6 +897,20 @@ namespace AScriptToolkit.TemplateLanguage
 				// 变量的类型已经推断出来了
 				if (!string.IsNullOrEmpty(FindVariableType(variables, name))) continue;
 
+				// LINQ 查询表达式：结果类型是 IEnumerable<元素类型>
+				if (LinqQueryType.IsQuery(value))
+				{
+					// 查询表达式可以跨行书写：值取到语句结束为止
+					string query = GetStatementValue(scriptText, masked, match.Groups[2].Index);
+					LinqQueryTypeInfo info = LinqQueryType.Analyze(document, region, variables, query);
+					if (!string.IsNullOrEmpty(info.TypeName))
+					{
+						SetVariableType(variables, name, info.TypeName);
+						SetVariableDescription(variables, name, info.ElementDescription);
+					}
+					continue;
+				}
+
 				string type = ResolveExpressionType(document, region, scriptText, methods, variables,
 					value, match.Groups[2].Index);
 				if (string.IsNullOrEmpty(type)) continue;
@@ -889,16 +927,101 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
 		private static string GetAssignedValue(string text, string masked, int valueStart)
 		{
-			if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(masked)) return null;
-			int i = valueStart - 1;
-			while (i >= 0 && char.IsWhiteSpace(masked[i])) i--;
-			if (i < 0 || masked[i] != '=') return null;
+			int start = GetValueStart(text, masked, valueStart);
+			if (start < 0) return null;
 
 			// 值到分号（或换行）为止
-			int start = i + 1;
 			int end = start;
 			while (end < text.Length && text[end] != ';' && text[end] != '\r' && text[end] != '\n') end++;
 			return text.Substring(start, end - start).Trim();
+		}
+
+		/// <summary>
+		/// <para>取赋值语句中赋给变量的值（取到语句结束为止）</para>
+		/// <para>查询表达式可以跨行书写，因此值要取到分号为止</para>
+		/// </summary>
+		/// <param name="text">脚本原文</param>
+		/// <param name="masked">屏蔽字符串与初始化器之后的文本</param>
+		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
+		private static string GetStatementValue(string text, string masked, int valueStart)
+		{
+			int start = GetValueStart(text, masked, valueStart);
+			if (start < 0) return null;
+			int end = FindStatementEnd(text, start);
+			return text.Substring(start, end - start).Trim();
+		}
+
+		/// <summary>
+		/// <para>取赋值号之后的位置</para>
+		/// <para>没有赋值号时返回 -1</para>
+		/// </summary>
+		/// <param name="text">脚本原文</param>
+		/// <param name="masked">屏蔽字符串与初始化器之后的文本</param>
+		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
+		private static int GetValueStart(string text, string masked, int valueStart)
+		{
+			if (string.IsNullOrEmpty(text) || string.IsNullOrEmpty(masked)) return -1;
+			int i = valueStart - 1;
+			while (i >= 0 && char.IsWhiteSpace(masked[i])) i--;
+			if (i < 0 || masked[i] != '=') return -1;
+			return i + 1;
+		}
+
+		/// <summary>
+		/// <para>取语句结束的位置（分号的位置；没有分号时是文本末尾）</para>
+		/// <para>字符串与注释中的分号不算，小括号与大括号中的分号也不算</para>
+		/// </summary>
+		/// <param name="text">脚本原文</param>
+		/// <param name="start">语句内容的起始位置</param>
+		private static int FindStatementEnd(string text, int start)
+		{
+			int depth = 0;
+			for (int i = start; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '"' || c == '\'')
+				{
+					i = SkipStringLiteral(text, i) - 1;
+					continue;
+				}
+				if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+				{
+					while (i < text.Length && text[i] != '\r' && text[i] != '\n') i++;
+					continue;
+				}
+				if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+				{
+					i += 2;
+					while (i + 1 < text.Length && !(text[i] == '*' && text[i + 1] == '/')) i++;
+					i = Math.Min(text.Length - 1, i + 1);
+					continue;
+				}
+				if (c == '(' || c == '[' || c == '{') { depth++; continue; }
+				if (c == ')' || c == ']' || c == '}')
+				{
+					if (depth > 0) depth--;
+					continue;
+				}
+				if (c == ';' && depth == 0) return i;
+			}
+			return text.Length;
+		}
+
+		/// <summary>
+		/// <para>跳过字符串字面量，返回结束后的位置</para>
+		/// </summary>
+		private static int SkipStringLiteral(string text, int start)
+		{
+			char quote = text[start];
+			int i = start + 1;
+			while (i < text.Length)
+			{
+				char c = text[i];
+				if (c == '\\') { i += 2; continue; }
+				if (c == quote) return i + 1;
+				i++;
+			}
+			return text.Length;
 		}
 
 		/// <summary>

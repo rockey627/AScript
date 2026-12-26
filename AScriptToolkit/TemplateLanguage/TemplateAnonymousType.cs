@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 
 namespace AScriptToolkit.TemplateLanguage
 {
@@ -11,6 +12,12 @@ namespace AScriptToolkit.TemplateLanguage
 	/// </summary>
 	public static class TemplateAnonymousType
 	{
+		/// <summary>
+		/// <para>匿名类型的名字</para>
+		/// <para>与 C# 一样，匿名类型的名字是固定的（不随变量名变化），写作 'a</para>
+		/// </summary>
+		public const string TypeName = "'a";
+
 		/// <summary>
 		/// 匿名对象的一个属性
 		/// </summary>
@@ -61,6 +68,56 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				return null;
 			}
+		}
+
+		/// <summary>
+		/// <para>解析匿名对象表达式（new { ... }）</para>
+		/// <para>不需要变量名（例如 select new { Age = a } 中的匿名类型）</para>
+		/// </summary>
+		/// <param name="script">脚本文本</param>
+		/// <param name="newStart">new 的位置</param>
+		/// <returns>不是匿名对象时返回 null</returns>
+		public static Declaration ParseExpression(string script, int newStart)
+		{
+			if (script == null || newStart < 0 || newStart >= script.Length) return null;
+			int i = newStart;
+			while (i < script.Length && char.IsWhiteSpace(script[i])) i++;
+			if (i + 2 >= script.Length) return null;
+			if (script[i] != 'n' || script[i + 1] != 'e' || script[i + 2] != 'w') return null;
+			int braceStart = SkipWhitespace(script, i + 3, script.Length);
+			if (braceStart >= script.Length || script[braceStart] != '{') return null;
+			int braceEnd = FindClosingBrace(script, braceStart, script.Length);
+			if (braceEnd < 0) return null;
+			return new Declaration
+			{
+				VariableName = null,
+				Properties = ParseProperties(script, braceStart + 1, braceEnd),
+			};
+		}
+
+		/// <summary>
+		/// <para>匿名类型的说明</para>
+		/// <para>格式：'a 是 new { int Age, string Name }</para>
+		/// </summary>
+		/// <param name="properties">匿名类型的属性</param>
+		/// <param name="typeNameResolver">取属性类型的方法（推断不出时返回 null）</param>
+		public static string GetTypeDescription(IList<Property> properties, Func<Property, string> typeNameResolver)
+		{
+			var builder = new StringBuilder();
+			builder.Append(TypeName).Append(" 是 new {");
+			if (properties != null && properties.Count > 0)
+			{
+				builder.Append(" ");
+				for (int i = 0; i < properties.Count; i++)
+				{
+					if (i > 0) builder.Append(", ");
+					Property property = properties[i];
+					string typeName = typeNameResolver == null ? null : typeNameResolver(property);
+					builder.Append(GetPropertyDisplayText(property, typeName));
+				}
+			}
+			builder.Append(" }");
+			return builder.ToString();
 		}
 
 		/// <summary>

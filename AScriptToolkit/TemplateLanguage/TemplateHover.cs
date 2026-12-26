@@ -215,7 +215,12 @@ namespace AScriptToolkit.TemplateLanguage
 				// 匿名对象：显示它的属性（var a = new { Age = 18 }）
 				TemplateAnonymousType.Declaration anonymous = GetAnonymousTypeDeclaration(document, region, word,
 					region.ContentEnd);
-				if (anonymous != null) return GetAnonymousTypeDescription(document, region, variables, word, anonymous);
+				if (anonymous != null) return GetAnonymousTypeDescription(document, region, variables, variable, anonymous);
+				// 类型的补充说明（例如 LINQ 查询的元素是匿名类型时的说明）
+				if (!string.IsNullOrEmpty(variable.TypeDescription))
+				{
+					return variable.DisplayText + "\n" + variable.TypeDescription;
+				}
 				return variable.DisplayText;
 			}
 
@@ -601,7 +606,12 @@ namespace AScriptToolkit.TemplateLanguage
 					if (property != null)
 					{
 						string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, variables, property);
-						return "(属性) " + TemplateAnonymousType.GetPropertyDisplayText(property, typeName);
+						string display = string.IsNullOrEmpty(typeName)
+							? TemplateAnonymousType.TypeName + "." + word
+							: typeName + " " + TemplateAnonymousType.TypeName + "." + word;
+							string typeDescription = TemplateAnonymousType.GetTypeDescription(anonymous.Properties,
+								p => TemplateAnonymousType.GetPropertyTypeName(document, region, variables, p));
+							return "(属性) " + display + "\n" + typeDescription;
 					}
 				}
 
@@ -678,30 +688,21 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>匿名对象的说明（列出它的属性）</para>
+		/// <para>匿名对象的说明（按普通变量显示，类型是匿名类型）</para>
+		/// <para>例如：(局部变量) 'a p</para>
 		/// </summary>
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
 		/// <param name="variables">脚本区域中的变量（用于推导属性的类型）</param>
-		/// <param name="name">变量的名字</param>
+		/// <param name="variable">变量</param>
 		/// <param name="declaration">匿名类型的声明</param>
 		private static string GetAnonymousTypeDescription(TemplateDocument document, TemplateRegion region,
-			List<ScriptVariable> variables, string name, TemplateAnonymousType.Declaration declaration)
+			List<ScriptVariable> variables, ScriptVariable variable, TemplateAnonymousType.Declaration declaration)
 		{
-			var builder = new StringBuilder();
-			builder.Append("(匿名类型) ").Append(name);
-			if (declaration.Properties == null || declaration.Properties.Count == 0) return builder.ToString();
-
-			builder.Append(" { ");
-			for (int i = 0; i < declaration.Properties.Count; i++)
-			{
-				if (i > 0) builder.Append(", ");
-				TemplateAnonymousType.Property property = declaration.Properties[i];
-				string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, variables, property);
-				builder.Append(TemplateAnonymousType.GetPropertyDisplayText(property, typeName));
-			}
-			builder.Append(" }");
-			return builder.ToString();
+			string label = ScriptVariable.GetCategoryLabel(variable.Category);
+			string typeDescription = TemplateAnonymousType.GetTypeDescription(declaration.Properties,
+				p => TemplateAnonymousType.GetPropertyTypeName(document, region, variables, p));
+			return label + " " + TemplateAnonymousType.TypeName + " " + variable.Name + "\n" + typeDescription;
 		}
 
 		/// <summary>

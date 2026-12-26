@@ -86,6 +86,7 @@
     <Compile Include="TemplateLanguage\TemplateFolding.cs" />
     <Compile Include="TemplateLanguage\TemplateHover.cs" />
     <Compile Include="TemplateLanguage\TemplateLinqQuery.cs" />
+    <Compile Include="TemplateLanguage\TemplateLinqType.cs" />
     <Compile Include="TemplateLanguage\TemplateObjectInitializer.cs" />
     <Compile Include="TemplateLanguage\TemplateProjectInfo.cs" />
     <Compile Include="TemplateLanguage\TemplateRegion.cs" />

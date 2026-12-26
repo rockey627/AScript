@@ -1,7 +1,10 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.IO;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Linq;
 using AScriptToolkit.TemplateLanguage;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace AScriptToolkit.Test.UnitTests
 {
@@ -440,6 +443,120 @@ namespace AScriptToolkit.Test.UnitTests
 			var hover = TemplateHover.GetHover(document, position);
 
 			Assert.IsNull(hover, "不应该有悬停提示");
+		}
+
+		[TestMethod]
+		public void Test14_linq()
+		{
+			string text = @"
+@{
+var list = new List<int>();
+var query = from a in list select a;
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+			
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Assert.AreEqual("(局部变量) IEnumerable<int> query", hover.Description);
+		}
+
+		[TestMethod]
+		public void Test14_linq2()
+		{
+			string text = @"
+@{
+var list = new List<int>();
+var query = from a in list 
+	select a;
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Assert.AreEqual("(局部变量) IEnumerable<int> query", hover.Description);
+		}
+
+		[TestMethod]
+		public void Test15_linq()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var p = new { Age2 = 5, Name = """" };
+var age = p.Age2;
+var list = new List<int>();
+var query = from a in list select new { Age = a, Name="""" };
+}";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> query");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+		}
+
+		[TestMethod]
+		public void Test15_linq2()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var p = new { Age2 = 5, Name = """" };
+var age = p.Age2;
+var list = new List<int>();
+var query = from a in list 
+	select new { Age = a, Name="""" };
+}";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> query");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+		}
+
+		[TestMethod]
+		public void Test16_linq()
+		{
+			// 有 where 子句时，元素类型仍然是 select 之后的类型
+			string text = @"
+@{
+var list = new List<int>();
+var query = from a in list where a > 0 select a;
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Assert.AreEqual("(局部变量) IEnumerable<int> query", hover.Description);
+		}
+
+		[TestMethod]
+		public void Test16_linq2()
+		{
+			// 有 where 子句时，元素类型仍然是 select 之后的类型
+			string text = @"
+@{
+var list = new List<int>();
+var query = from a in list 
+	where a > 0 
+	select a;
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Assert.AreEqual("(局部变量) IEnumerable<int> query", hover.Description);
 		}
 
 	}

@@ -60,20 +60,21 @@ namespace AScriptToolkit.Test.UnitTests
 			var hover = TemplateHover.GetHover(document, position);
 
 			Assert.IsNotNull(hover, "匿名对象的属性没有悬停提示");
-			StringAssert.Contains(hover.Description, "(属性) int Age");
+			StringAssert.Contains(hover.Description, "(属性) int 'a.Age");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age }");
 		}
 
 		[TestMethod]
 		public void 匿名对象的变量有悬停提示()
 		{
-			string text = "@{ var a = new { Age = 18 }; a.Age }";
+			string text = "@{ var p = new { Age = 18 }; p.Age }";
 			var document = TemplateDocument.Parse(text);
-			int position = text.IndexOf("a =");
+			int position = text.IndexOf("p =");
 			var hover = TemplateHover.GetHover(document, position);
 
 			Assert.IsNotNull(hover, "匿名对象的变量没有悬停提示");
-			StringAssert.Contains(hover.Description, "(匿名类型) a");
-			StringAssert.Contains(hover.Description, "int Age");
+			StringAssert.Contains(hover.Description, "(局部变量) 'a p");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age }");
 		}
 
 		[TestMethod]
@@ -175,7 +176,8 @@ namespace AScriptToolkit.Test.UnitTests
 				int position = hoverText.IndexOf("t.OrderNo", StringComparison.Ordinal) + "t.".Length + 1;
 				var hover = TemplateHover.GetHover(hoverDocument, position);
 				Assert.IsNotNull(hover, "匿名对象的属性没有悬停提示");
-				StringAssert.Contains(hover.Description, "string OrderNo");
+				StringAssert.Contains(hover.Description, "string 'a.OrderNo");
+				StringAssert.Contains(hover.Description, "'a 是 new { string OrderNo }");
 			}
 			finally
 			{
