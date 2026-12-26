@@ -62,6 +62,33 @@ namespace AScriptToolkit.TemplateLanguage
 			while (i < limit)
 			{
 				char c = description[i];
+
+				// 匿名类型的名字（'a）：按类型着色
+				if (c == '\'')
+				{
+					int nameEnd = i + 1;
+					while (nameEnd < limit && IsIdentifierPart(description[nameEnd])) nameEnd++;
+					string name = description.Substring(i, nameEnd - i);
+					if (string.Equals(name, TemplateAnonymousType.TypeName, StringComparison.Ordinal))
+					{
+						Flush(parts, text);
+						parts.Add(new TemplateDescriptionPart
+						{
+							Text = name,
+							Kind = TemplateDescriptionPartKind.Type
+						});
+						i = nameEnd;
+						// 后面的成员名（例如 'a.Age 的 Age）不是类型
+						int memberEnd = SkipMemberChain(description, i, limit);
+						text.Append(description, i, memberEnd - i);
+						i = memberEnd;
+						continue;
+					}
+					text.Append(c);
+					i++;
+					continue;
+				}
+
 				if (!IsIdentifierStart(c))
 				{
 					text.Append(c);
@@ -135,11 +162,187 @@ namespace AScriptToolkit.TemplateLanguage
 				i = ends[typeCount - 1];
 			}
 
-			// 后面是文档注释，原样保留（其中的文字不当作类型）
-			if (limit < description.Length) text.Append(description, limit, description.Length - limit);
+			// 后面是文档注释，原样保留（其中的文字不当作类型）；
+			// 匿名类型的说明（'a 是 new { int Age }）中的类型名与关键字要着色
+			if (limit < description.Length)
+			{
+				text.Append(description[limit]);
+				Flush(parts, text);
+
+				int lineEnd = description.IndexOf('\n', limit + 1);
+				if (lineEnd < 0) lineEnd = description.Length;
+				string line = description.Substring(limit + 1, lineEnd - limit - 1);
+				if (IsAnonymousTypeDescription(line))
+				{
+					AddAnonymousTypeDescription(parts, line, kinds);
+				}
+				else
+				{
+					text.Append(line);
+					Flush(parts, text);
+				}
+				if (lineEnd < description.Length) text.Append(description, lineEnd, description.Length - lineEnd);
+			}
 
 			Flush(parts, text);
 			return parts;
+		}
+
+		/// <summary>
+		/// <para>跳过成员名（例如 'a.Age 中的 .Age）</para>
+		/// <para>成员名不是类型，不着色</para>
+		/// </summary>
+		/// <param name="text">说明文字</param>
+		/// <param name="start">开始的位置</param>
+		/// <param name="limit">结束的位置</param>
+		private static int SkipMemberChain(string text, int start, int limit)
+		{
+			int i = start;
+			while (i < limit && text[i] == '.')
+			{
+				int nameStart = i + 1;
+				int end = nameStart;
+				while (end < limit && IsIdentifierPart(text[end])) end++;
+				if (end == nameStart) break;
+				i = end;
+			}
+			return i;
+		}
+
+		/// <summary>
+		/// <para>是否是匿名类型的说明</para>
+		/// <para>格式：'a 是 new { int Age }</para>
+		/// </summary>
+		/// <param name="line">一行说明文字</param>
+		private static bool IsAnonymousTypeDescription(string line)
+		{
+			if (string.IsNullOrEmpty(line)) return false;
+			string text = line.TrimStart();
+			if (!text.StartsWith(TemplateAnonymousType.TypeName, StringComparison.Ordinal)) return false;
+			return text.IndexOf("new {", StringComparison.Ordinal) >= 0;
+		}
+
+		/// <summary>
+		/// <para>匿名类型的说明（'a 是 new { int Age }）</para>
+		/// <para>类型名按类型着色，new 按关键字着色</para>
+		/// </summary>
+		/// <param name="parts">结果</param>
+		/// <param name="line">说明文字</param>
+		/// <param name="cache">类型名种类的缓存</param>
+		private static void AddAnonymousTypeDescription(List<TemplateDescriptionPart> parts, string line,
+			Dictionary<string, TemplateDescriptionPartKind> cache)
+		{
+			var text = new StringBuilder();
+			int limit = line.Length;
+			int i = 0;
+			while (i < limit)
+			{
+				char c = line[i];
+				if (c == '\'')
+				{
+					int end = i + 1;
+					while (end < limit && IsIdentifierPart(line[end])) end++;
+					string name = line.Substring(i, end - i);
+					if (string.Equals(name, TemplateAnonymousType.TypeName, StringComparison.Ordinal))
+					{
+						Flush(parts, text);
+						parts.Add(new TemplateDescriptionPart
+						{
+							Text = name,
+							Kind = TemplateDescriptionPartKind.Type
+						});
+						i = end;
+						continue;
+					}
+					text.Append(c);
+					i++;
+					continue;
+				}
+
+				// 大括号中是属性的列表：类型名与属性名
+				if (c == '{')
+				{
+					int close = line.IndexOf('}', i);
+					if (close < 0)
+					{
+						text.Append(line, i, limit - i);
+						break;
+					}
+					text.Append(c);
+					Flush(parts, text);
+					AddAnonymousProperties(parts, line.Substring(i + 1, close - i - 1), cache);
+					text.Append('}');
+					i = close + 1;
+					continue;
+				}
+
+				if (!IsIdentifierStart(c))
+				{
+					text.Append(c);
+					i++;
+					continue;
+				}
+
+				int start = i;
+				while (i < limit && IsIdentifierPart(line[i])) i++;
+				string word = line.Substring(start, i - start);
+				if (string.Equals(word, "new", StringComparison.Ordinal))
+				{
+					// new 是关键字
+					Flush(parts, text);
+					parts.Add(new TemplateDescriptionPart
+					{
+						Text = word,
+						Kind = TemplateDescriptionPartKind.Keyword
+					});
+					continue;
+				}
+				text.Append(word);
+			}
+			Flush(parts, text);
+		}
+
+		/// <summary>
+		/// <para>匿名类型中的属性列表（int Age, string Name）</para>
+		/// <para>每一项的第一个标识符是类型，其余是属性名</para>
+		/// </summary>
+		/// <param name="parts">结果</param>
+		/// <param name="content">大括号中的内容</param>
+		/// <param name="cache">类型名种类的缓存</param>
+		private static void AddAnonymousProperties(List<TemplateDescriptionPart> parts, string content,
+			Dictionary<string, TemplateDescriptionPartKind> cache)
+		{
+			var text = new StringBuilder();
+			string[] items = content.Split(',');
+			for (int index = 0; index < items.Length; index++)
+			{
+				string item = items[index];
+				if (index > 0) text.Append(',');
+
+				// 前面的空白保留（'a 是 new { int Age } 中大括号后的空格）
+				int i = 0;
+				while (i < item.Length && char.IsWhiteSpace(item[i])) i++;
+				text.Append(item, 0, i);
+				if (i >= item.Length || !IsIdentifierStart(item[i]))
+				{
+					text.Append(item, i, item.Length - i);
+					continue;
+				}
+				int start = i;
+				while (i < item.Length && IsIdentifierPart(item[i])) i++;
+				string typeName = item.Substring(start, i - start);
+				TemplateDescriptionPartKind kind = GetTypeKind(typeName, cache);
+				if (kind == TemplateDescriptionPartKind.Plain)
+				{
+					// 不是已知的类型：按普通文字处理
+					text.Append(item, start, item.Length - start);
+					continue;
+				}
+				Flush(parts, text);
+				parts.Add(new TemplateDescriptionPart { Text = typeName, Kind = kind });
+				text.Append(item, i, item.Length - i);
+			}
+			Flush(parts, text);
 		}
 
 		/// <summary>
@@ -168,6 +371,11 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				kind = TemplateDescriptionPartKind.Keyword;
 			}
+			else if (IsKeywordTypeName(name))
+			{
+				// void、object 在编辑器中按关键字着色
+				kind = TemplateDescriptionPartKind.Keyword;
+			}
 			else if (IsTypeName(name))
 			{
 				kind = TemplateDescriptionPartKind.Type;
@@ -188,6 +396,16 @@ namespace AScriptToolkit.TemplateLanguage
 			// 类型名一般以大写字母开头，小写的多半是变量名或参数名，不必再查
 			if (!char.IsUpper(name[0]) && name.IndexOf('.') < 0) return false;
 			return TemplateProjectInfo.IsTypeName(name);
+		}
+
+		/// <summary>
+		/// <para>判断一个名称是不是用关键字写的类型</para>
+		/// <para>void、object 在脚本中是关键字，但在说明中表示类型</para>
+		/// </summary>
+		private static bool IsKeywordTypeName(string name)
+		{
+			return string.Equals(name, "void", StringComparison.Ordinal)
+				|| string.Equals(name, "object", StringComparison.Ordinal);
 		}
 
 		private static bool IsIdentifierStart(char c)
