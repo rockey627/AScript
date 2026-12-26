@@ -65,6 +65,44 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 匿名对象的属性有悬停提示2()
+		{
+			string text = "@{ var a = new { Age = 18 }; }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("Age") + 1;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "匿名对象的属性没有悬停提示");
+			StringAssert.Contains(hover.Description, "(属性) int 'a.Age");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age }");
+		}
+
+		[TestMethod]
+		public void 匿名对象的属性有悬停提示3()
+		{
+			string text = "@{ var name='hello'; var a = new { Age = 18, name }; }";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.IndexOf("Age") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "匿名对象的属性没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Age");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string name }");
+			}
+
+			{
+				int position = text.IndexOf(", name") + 4;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "name没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) string 'a.name");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string name }");
+			}
+		}
+
+		[TestMethod]
 		public void 匿名对象的变量有悬停提示()
 		{
 			string text = "@{ var p = new { Age = 18 }; p.Age }";

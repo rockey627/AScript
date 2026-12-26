@@ -33,6 +33,13 @@ namespace AScriptToolkit.TemplateLanguage
 			public string ValueText { get; set; }
 
 			/// <summary>
+			/// <para>属性名在脚本内容中的位置</para>
+			/// <para>两种写法都有位置：「属性名 = 值」是属性名的位置，</para>
+			/// <para>成员访问的写法（new { o.OrderNo }）是表达式最后一段的位置</para>
+			/// </summary>
+			public int NameStart { get; set; } = -1;
+
+			/// <summary>
 			/// 显示文本（例如 int Age）
 			/// </summary>
 			public string DisplayText
@@ -129,6 +136,45 @@ namespace AScriptToolkit.TemplateLanguage
 		public static List<Declaration> Scan(string script, int limit)
 		{
 			var result = new List<Declaration>();
+			foreach (Declaration declaration in ScanAll(script, limit))
+			{
+				// 只有变量声明中的匿名对象才算（方法调用中的 new { ... } 不是变量声明）
+				if (string.IsNullOrEmpty(declaration.VariableName)) continue;
+				result.Add(declaration);
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>查找脚本中某个位置上的匿名对象声明</para>
+		/// <para>位置是属性名在脚本内容中的偏移（成员访问的写法是表达式最后一段的位置）</para>
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <param name="position">位置（脚本内容中的偏移）</param>
+		/// <returns>该位置不是匿名对象的属性时返回 null</returns>
+		public static Declaration FindDeclarationAt(string script, int position)
+		{
+			if (string.IsNullOrEmpty(script)) return null;
+			foreach (Declaration declaration in ScanAll(script, script.Length))
+			{
+				if (declaration.Properties == null) continue;
+				foreach (Property property in declaration.Properties)
+				{
+					if (property.NameStart == position) return declaration;
+				}
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>扫描脚本中的所有匿名对象</para>
+		/// <para>与 <see cref="Scan"/> 的区别：这里包含没有赋值给变量的匿名对象</para>
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <param name="limit">扫描的范围（脚本中的位置）</param>
+		private static List<Declaration> ScanAll(string script, int limit)
+		{
+			var result = new List<Declaration>();
 			if (string.IsNullOrEmpty(script)) return result;
 			if (limit < 0) limit = 0;
 			if (limit > script.Length) limit = script.Length;
@@ -170,8 +216,7 @@ namespace AScriptToolkit.TemplateLanguage
 				int close = FindClosingBrace(script, j, limit);
 				if (close < 0) continue;
 
-				Declaration declaration = CreateDeclaration(script, wordStart, j, close);
-				if (declaration != null) result.Add(declaration);
+				result.Add(CreateDeclaration(script, wordStart, j, close));
 				i = close + 1;
 			}
 			return result;
@@ -196,16 +241,14 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>建立一个匿名对象的声明</para>
-		/// <para>变量名从 new 往前找（<c>var a = new { ... }</c> 中的 a）</para>
+		/// <para>变量名从 new 往前找（<c>var a = new { ... }</c> 中的 a），</para>
+		/// <para>没有赋值给变量时（例如方法调用中的 new { ... }）变量名为 null</para>
 		/// </summary>
 		private static Declaration CreateDeclaration(string script, int newStart, int braceStart, int braceEnd)
 		{
-			string variableName = FindVariableName(script, newStart);
-			if (string.IsNullOrEmpty(variableName)) return null;
-
 			return new Declaration
 			{
-				VariableName = variableName,
+				VariableName = FindVariableName(script, newStart),
 				Properties = ParseProperties(script, braceStart + 1, braceEnd),
 			};
 		}
@@ -272,10 +315,10 @@ namespace AScriptToolkit.TemplateLanguage
 					i++;
 				}
 
-				string item = script.Substring(itemStart, i - itemStart).Trim();
+				string item = script.Substring(itemStart, i - itemStart);
 				if (i < to && script[i] == ',') i++;
 
-				Property property = ParseProperty(item);
+				Property property = ParseProperty(item, itemStart);
 				if (property != null) properties.Add(property);
 			}
 			return properties;
@@ -286,7 +329,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para><c>Age = 18</c> → 属性名 Age，值 18；</para>
 		/// <para><c>o.OrderNo</c> → 属性名 OrderNo，值 o.OrderNo（成员访问）</para>
 		/// </summary>
-		private static Property ParseProperty(string item)
+		/// <param name="item">属性的原始文本</param>
+		/// <param name="itemStart">属性在脚本内容中的起始位置</param>
+		private static Property ParseProperty(string item, int itemStart)
 		{
 			if (string.IsNullOrEmpty(item)) return null;
 
@@ -297,21 +342,27 @@ namespace AScriptToolkit.TemplateLanguage
 				string value = item.Substring(equal + 1).Trim();
 				// 属性名必须是简单的标识符
 				if (!IsSimpleIdentifier(name)) return null;
+				// 属性名在脚本中的位置（悬停提示时用）
+				int nameStart = itemStart + item.IndexOf(name, StringComparison.Ordinal);
 				return new Property
 				{
 					Name = name,
 					TypeName = InferTypeName(value),
 					ValueText = value,
+					NameStart = nameStart,
 				};
 			}
 
 			// 没有赋值号：成员访问（new { o.OrderNo }），属性名取最后一段
 			string propertyName = GetLastIdentifier(item);
 			if (string.IsNullOrEmpty(propertyName)) return null;
+			// 属性名在脚本中的位置（成员访问的写法中，属性名是表达式的最后一段）
+			int memberNameStart = itemStart + item.LastIndexOf(propertyName, StringComparison.Ordinal);
 			return new Property
 			{
 				Name = propertyName,
 				ValueText = item,
+				NameStart = memberNameStart,
 			};
 		}
 

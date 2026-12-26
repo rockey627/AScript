@@ -185,6 +185,10 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetSymbolDescription(TemplateDocument document, TemplateRegion region, int position,
 			int wordStart, string word)
 		{
+			// 匿名对象中的属性定义（new { Age = 18 } 中的 Age）
+			string anonymousProperty = GetAnonymousPropertyDefinitionDescription(document, region, wordStart, word);
+			if (anonymousProperty != null) return anonymousProperty;
+
 			// 对象初始化器中的属性名按属性给出（new Order { OrderNo = "A" } 中的 OrderNo）
 			string propertyDescription = GetInitializerPropertyDescription(document, region, wordStart, word);
 			if (propertyDescription != null) return propertyDescription;
@@ -578,6 +582,44 @@ namespace AScriptToolkit.TemplateLanguage
 				return kind + typeName + " " + ownerName + "." + member.Name;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取匿名对象中属性定义（new { Age = 18 } 中的 Age）的说明</para>
+		/// <para>成员访问的写法（new { o.OrderNo }）同样给出该匿名类型的属性信息</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="wordStart">单词在文档中的位置</param>
+		/// <param name="word">单词</param>
+		private static string GetAnonymousPropertyDefinitionDescription(TemplateDocument document, TemplateRegion region,
+			int wordStart, string word)
+		{
+			if (document == null || region == null || !region.IsScript) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+			int offset = wordStart - region.ContentStart;
+			if (offset < 0 || offset >= script.Length) return null;
+
+			TemplateAnonymousType.Declaration declaration = TemplateAnonymousType.FindDeclarationAt(script, offset);
+			if (declaration == null) return null;
+			TemplateAnonymousType.Property property = null;
+			foreach (var item in declaration.Properties)
+			{
+				if (item.NameStart != offset) continue;
+				property = item;
+				break;
+			}
+			if (property == null) return null;
+
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+			string typeName = TemplateAnonymousType.GetPropertyTypeName(document, region, variables, property);
+			string display = string.IsNullOrEmpty(typeName)
+				? TemplateAnonymousType.TypeName + "." + property.Name
+				: typeName + " " + TemplateAnonymousType.TypeName + "." + property.Name;
+			string typeDescription = TemplateAnonymousType.GetTypeDescription(declaration.Properties,
+				p => TemplateAnonymousType.GetPropertyTypeName(document, region, variables, p));
+			return "(属性) " + display + "\n" + typeDescription;
 		}
 
 		/// <summary>
