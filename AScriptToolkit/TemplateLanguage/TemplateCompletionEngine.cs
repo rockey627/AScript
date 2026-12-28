@@ -201,14 +201,19 @@ namespace AScriptToolkit.TemplateLanguage
 					// 集合、数组、字典的初始化器中写的是元素，不是属性，按常规补全处理
 					if (!anonymous && (initializer.IsArray || IsCollectionType(initializer)))
 					{
-						return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+						TemplateCompletionResult collectionItems = GetGeneralItems(document, region, caret,
+							wordStart, wordEnd, prefix, visibleNamespaces, true);
+						return AddQueryRangeVariables(collectionItems, queryScope, prefix, document, region, caret);
 					}
 					// 匿名对象：属性名由用户自己指定（new { order }），
 					// 因此仍然补全变量与类型，但不会默认选中任何一项；
 					// 带限定符时（new { o.Order }）是成员的访问，按常规补全处理
 					if (anonymous && !qualified)
 					{
-						return GetGeneralItems(document, region, caret, wordStart, wordEnd, prefix, visibleNamespaces, true);
+						TemplateCompletionResult anonymousItems = GetGeneralItems(document, region, caret,
+							wordStart, wordEnd, prefix, visibleNamespaces, true);
+						// 匿名对象中可以使用查询表达式的范围变量（例如 new { item }）
+						return AddQueryRangeVariables(anonymousItems, queryScope, prefix, document, region, caret);
 					}
 					// 指定类型的初始化器：补全该类型的属性
 					if (!anonymous)
