@@ -69,11 +69,22 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			get
 			{
-				string label = GetCategoryLabel(this.Category);
-				return this.TypeName == null
-					? label + " " + this.Name
-					: label + " " + this.TypeName + " " + this.Name;
+				return GetDisplayText(this.TypeName);
 			}
+		}
+
+		/// <summary>
+		/// <para>显示文本（类型名可以替换）</para>
+		/// <para>类型名中的匿名类型要按提示的上下文重新编号，因此显示时可以替换类型名</para>
+		/// </summary>
+		/// <param name="typeName">类型名（为 null 时使用变量自己的类型名）</param>
+		public string GetDisplayText(string typeName)
+		{
+			string label = GetCategoryLabel(this.Category);
+			string name = typeName ?? this.TypeName;
+			return name == null
+				? label + " " + this.Name
+				: label + " " + name + " " + this.Name;
 		}
 	}
 
@@ -892,7 +903,7 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				string name = match.Groups[1].Value;
 				// 值取原文：屏蔽之后字符串的内容就没有了
-				string value = GetAssignedValue(scriptText, masked, match.Groups[2].Index);
+				string value = GetAssignedValue(scriptText, masked, match.Groups[2].Index, out int valueOffset);
 				if (value.Length == 0) continue;
 				// 变量的类型已经推断出来了
 				if (!string.IsNullOrEmpty(FindVariableType(variables, name))) continue;
@@ -911,11 +922,85 @@ namespace AScriptToolkit.TemplateLanguage
 					continue;
 				}
 
+				// 方法调用：泛型方法的类型参数按实参推断
+				// （例如 list.Select(a => new { Age = a }) 的结果是 IEnumerable<'a>）
+				ScriptCallType call = InferCallType(document, region, scriptText, variables, value, valueOffset);
+				if (call != null)
+				{
+					if (!string.IsNullOrEmpty(call.TypeName))
+					{
+						SetVariableType(variables, name, call.TypeName);
+						SetVariableDescription(variables, name, call.ElementDescription);
+					}
+					continue;
+				}
+
 				string type = ResolveExpressionType(document, region, scriptText, methods, variables,
 					value, match.Groups[2].Index);
 				if (string.IsNullOrEmpty(type)) continue;
 				SetVariableType(variables, name, type);
 			}
+		}
+
+		/// <summary>
+		/// <para>推断方法调用的结果类型</para>
+		/// <para>只处理「变量.方法(参数)」这种写法，</para>
+		/// <para>泛型方法的类型参数按实参推断（例如 Select 的 TResult 是 lambda 的返回值）</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="value">表达式的文本</param>
+		/// <param name="valueOffset">表达式在脚本内容中的起始位置</param>
+		private static ScriptCallType InferCallType(TemplateDocument document, TemplateRegion region,
+			string scriptText, List<ScriptVariable> variables, string value, int valueOffset)
+		{
+			if (string.IsNullOrEmpty(value)) return null;
+
+			// 调用：接收者.方法(参数)
+			int paren = value.IndexOf('(');
+			if (paren <= 0 || !value.EndsWith(")")) return null;
+			string call = value.Substring(0, paren).Trim();
+			int dot = call.LastIndexOf('.');
+			if (dot <= 0) return null;
+			string receiver = call.Substring(0, dot).Trim();
+			string methodName = call.Substring(dot + 1).Trim();
+			if (!IsSimpleIdentifier(receiver) || !IsSimpleIdentifier(methodName)) return null;
+
+			string sourceTypeName = FindVariableType(variables, receiver);
+			if (string.IsNullOrEmpty(sourceTypeName)) return null;
+			Type sourceType = ScriptTypeResolver.Resolve(sourceTypeName);
+			if (sourceType == null) return null;
+
+			var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+			System.Reflection.MethodInfo method = FindExtensionMethod(sourceType, methodName, namespaces);
+			if (method == null) return null;
+
+			string argumentsText = value.Substring(paren + 1, value.Length - paren - 2);
+			int argumentsStart = valueOffset + paren + 1;
+			return ScriptCallInference.Infer(document, region, variables, scriptText, sourceTypeName,
+				method, argumentsText, argumentsStart);
+		}
+
+		/// <summary>
+		/// <para>查找指定名字的扩展方法</para>
+		/// <para>返回方法的定义：泛型参数还没有闭合，推断类型参数时需要它</para>
+		/// </summary>
+		/// <param name="sourceType">接收者的类型</param>
+		/// <param name="methodName">方法名</param>
+		/// <param name="namespaces">可见的命名空间</param>
+		private static System.Reflection.MethodInfo FindExtensionMethod(Type sourceType, string methodName,
+			List<string> namespaces)
+		{
+			if (namespaces == null || namespaces.Count == 0) return null;
+			foreach (System.Reflection.MethodInfo method in
+				ScriptTypeResolver.GetApplicableExtensionMethodDefinitions(sourceType, namespaces))
+			{
+				if (!string.Equals(method.Name, methodName, StringComparison.Ordinal)) continue;
+				return method;
+			}
+			return null;
 		}
 
 		/// <summary>
@@ -927,13 +1012,31 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
 		private static string GetAssignedValue(string text, string masked, int valueStart)
 		{
+			return GetAssignedValue(text, masked, valueStart, out int valueOffset);
+		}
+
+		/// <summary>
+		/// <para>取赋值语句中赋给变量的值</para>
+		/// <para>值取自原文：屏蔽字符串之后字面量的内容就没有了</para>
+		/// </summary>
+		/// <param name="text">脚本原文</param>
+		/// <param name="masked">屏蔽字符串与初始化器之后的文本</param>
+		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
+		/// <param name="valueOffset">值在原文中的起始位置</param>
+		private static string GetAssignedValue(string text, string masked, int valueStart, out int valueOffset)
+		{
+			valueOffset = -1;
 			int start = GetValueStart(text, masked, valueStart);
 			if (start < 0) return null;
 
 			// 值到分号（或换行）为止
 			int end = start;
 			while (end < text.Length && text[end] != ';' && text[end] != '\r' && text[end] != '\n') end++;
-			return text.Substring(start, end - start).Trim();
+			string value = text.Substring(start, end - start);
+			int lead = 0;
+			while (lead < value.Length && char.IsWhiteSpace(value[lead])) lead++;
+			valueOffset = start + lead;
+			return value.Trim();
 		}
 
 		/// <summary>

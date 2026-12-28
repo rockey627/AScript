@@ -515,6 +515,29 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>获取适用于指定类型的扩展方法（方法的定义，泛型参数还没有闭合）</para>
+		/// <para>推断泛型方法的类型参数时需要方法的定义：</para>
+		/// <para>闭合之后类型参数已经固定（例如 Select 的 TResult 变成了元素类型）</para>
+		/// </summary>
+		/// <param name="targetType">扩展的目标类型</param>
+		/// <param name="namespaces">命名空间</param>
+		public static IEnumerable<MethodInfo> GetApplicableExtensionMethodDefinitions(Type targetType,
+			IEnumerable<string> namespaces)
+		{
+			if (targetType == null || namespaces == null) yield break;
+			foreach (string ns in namespaces)
+			{
+				foreach (MethodInfo method in GetExtensionMethods(ns))
+				{
+					ParameterInfo[] parameters = method.GetParameters();
+					if (parameters.Length == 0) continue;
+					if (!IsApplicable(parameters[0].ParameterType, targetType)) continue;
+					yield return method;
+				}
+			}
+		}
+
+		/// <summary>
 		/// <para>按类型名查找适用于该类型的扩展方法</para>
 		/// <para>项目自身的类型在 VS 中可能无法加载为程序集（加载失败时没有 CLR 类型），</para>
 		/// <para>这时按扩展方法第一个参数的类型来匹配，同样能给出扩展方法：</para>
@@ -996,7 +1019,19 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		private static string DescribeExtensionMethod(MethodInfo method, Type targetType, string elementTypeName)
 		{
-			Dictionary<string, string> map = BuildGenericMap(method, targetType, elementTypeName);
+			return DescribeExtensionMethod(method, BuildGenericMap(method, targetType, elementTypeName));
+		}
+
+		/// <summary>
+		/// <para>描述扩展方法的签名</para>
+		/// <para>写成「返回类型 第一个参数的类型.方法名(其余参数)」，</para>
+		/// <para>泛型参数按替换表中的类型显示</para>
+		/// </summary>
+		/// <param name="method">扩展方法</param>
+		/// <param name="map">泛型参数的替换表</param>
+		public static string DescribeExtensionMethod(MethodInfo method, Dictionary<string, string> map)
+		{
+			if (method == null) return null;
 
 			ParameterInfo[] parameters = method.GetParameters();
 			// 扩展方法的「方法类型」是第一个参数的类型，
@@ -1042,7 +1077,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>格式化类型，泛型参数可以用 map 中的实际类型替换</para>
 		/// <para>无法替换的泛型参数保留原名，例如 Func&lt;Order, TKey&gt;</para>
 		/// </summary>
-		private static string FormatType(Type type, Dictionary<string, string> map)
+		public static string FormatType(Type type, Dictionary<string, string> map)
 		{
 			if (type == null) return "?";
 			if (type.IsGenericParameter)

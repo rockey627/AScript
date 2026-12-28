@@ -59,6 +59,12 @@ namespace AScriptToolkit.TemplateLanguage
 			/// <summary>变量的名字</summary>
 			public string VariableName { get; set; }
 
+			/// <summary>
+			/// <para>new 的位置（脚本内容中的偏移）</para>
+			/// <para>用来区分脚本中的多个匿名对象</para>
+			/// </summary>
+			public int NewStart { get; set; } = -1;
+
 			/// <summary>匿名对象的属性</summary>
 			public List<Property> Properties { get; set; }
 
@@ -98,6 +104,7 @@ namespace AScriptToolkit.TemplateLanguage
 			return new Declaration
 			{
 				VariableName = null,
+				NewStart = newStart,
 				Properties = ParseProperties(script, braceStart + 1, braceEnd),
 			};
 		}
@@ -110,8 +117,21 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="typeNameResolver">取属性类型的方法（推断不出时返回 null）</param>
 		public static string GetTypeDescription(IList<Property> properties, Func<Property, string> typeNameResolver)
 		{
+			return GetTypeDescription(TypeName, properties, typeNameResolver);
+		}
+
+		/// <summary>
+		/// <para>匿名类型的说明（名字可以指定）</para>
+		/// <para>格式：'a 是 new { int Age, string Name }</para>
+		/// </summary>
+		/// <param name="typeName">匿名类型的名字（例如 'a、'b）</param>
+		/// <param name="properties">匿名类型的属性</param>
+		/// <param name="typeNameResolver">取属性类型的方法（推断不出时返回 null）</param>
+		public static string GetTypeDescription(string typeName, IList<Property> properties,
+			Func<Property, string> typeNameResolver)
+		{
 			var builder = new StringBuilder();
-			builder.Append(TypeName).Append(" 是 new {");
+			builder.Append(string.IsNullOrEmpty(typeName) ? TypeName : typeName).Append(" 是 new {");
 			if (properties != null && properties.Count > 0)
 			{
 				builder.Append(" ");
@@ -119,8 +139,8 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					if (i > 0) builder.Append(", ");
 					Property property = properties[i];
-					string typeName = typeNameResolver == null ? null : typeNameResolver(property);
-					builder.Append(GetPropertyDisplayText(property, typeName));
+					string typeName2 = typeNameResolver == null ? null : typeNameResolver(property);
+					builder.Append(GetPropertyDisplayText(property, typeName2));
 				}
 			}
 			builder.Append(" }");
@@ -138,7 +158,8 @@ namespace AScriptToolkit.TemplateLanguage
 		public static string GetElementDescription(string elementTypeName, IList<ScriptVariable> variables)
 		{
 			if (string.IsNullOrEmpty(elementTypeName) || variables == null) return null;
-			if (!string.Equals(elementTypeName, TypeName, StringComparison.Ordinal)) return null;
+			// 匿名类型的名字按脚本中的出现顺序编号（'a、'b…），不只可能是 'a
+			if (!ScriptAnonymousTypes.IsAnonymousName(elementTypeName)) return null;
 
 			foreach (ScriptVariable variable in variables)
 			{
@@ -195,7 +216,7 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		/// <param name="script">脚本内容</param>
 		/// <param name="limit">扫描的范围（脚本中的位置）</param>
-		private static List<Declaration> ScanAll(string script, int limit)
+		public static List<Declaration> ScanAll(string script, int limit)
 		{
 			var result = new List<Declaration>();
 			if (string.IsNullOrEmpty(script)) return result;
@@ -272,6 +293,7 @@ namespace AScriptToolkit.TemplateLanguage
 			return new Declaration
 			{
 				VariableName = FindVariableName(script, newStart),
+				NewStart = newStart,
 				Properties = ParseProperties(script, braceStart + 1, braceEnd),
 			};
 		}

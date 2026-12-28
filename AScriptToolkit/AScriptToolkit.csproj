@@ -68,6 +68,7 @@
     <Compile Include="TemplateLanguage\NamespaceTypeResolver.cs" />
     <Compile Include="TemplateLanguage\ScriptBraceMatcher.cs" />
     <Compile Include="TemplateLanguage\ScriptCallContext.cs" />
+    <Compile Include="TemplateLanguage\ScriptCallInference.cs" />
     <Compile Include="TemplateLanguage\ScriptExpressionResolver.cs" />
     <Compile Include="TemplateLanguage\ScriptLexer.cs" />
     <Compile Include="TemplateLanguage\ScriptMethodScanner.cs" />

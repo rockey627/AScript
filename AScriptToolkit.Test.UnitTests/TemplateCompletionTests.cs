@@ -559,6 +559,17 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test22_number()
+		{
+			string text = "@{1}";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length - 1;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(result.Items.Count == 0, "数字后面不应该有补全列表");
+		}
+
+		[TestMethod]
 		public void 补全列表中包含匿名类型时拼接匿名类型的定义()
 		{
 			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆

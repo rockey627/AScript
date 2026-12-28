@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Text;
 
 namespace AScriptToolkit.TemplateLanguage
@@ -228,11 +229,20 @@ namespace AScriptToolkit.TemplateLanguage
 					typeDescription = GetAnonymousElementDescription(
 						ScriptTypeResolver.GetElementTypeName(variable.TypeName), variables);
 				}
+				// 匿名类型的名字在提示中按出现的顺序重新编号（'a、'b…）
+				var renamer = new ScriptAnonymousRenamer();
+				string typeName = variable.TypeName;
+				if (!string.IsNullOrEmpty(typeName))
+				{
+					renamer.RegisterAll(typeName);
+					typeName = renamer.Rename(typeName);
+				}
+				string display = variable.GetDisplayText(typeName);
 				if (!string.IsNullOrEmpty(typeDescription))
 				{
-					return variable.DisplayText + "\n" + typeDescription;
+					return display + "\n" + renamer.Rename(typeDescription);
 				}
-				return variable.DisplayText;
+				return display;
 			}
 
 			// 脚本中定义的方法
@@ -676,6 +686,11 @@ namespace AScriptToolkit.TemplateLanguage
 						if (!string.IsNullOrEmpty(description)) return description;
 
 						// 扩展方法（例如 ToList、OrderByDescending）
+						// 泛型方法的类型参数按实参推断（例如 Select 的 TResult 是 lambda 的返回值）
+						string inferred = GetInferredExtensionMethodDescription(document, region, variables,
+							variable, word, wordStart);
+						if (!string.IsNullOrEmpty(inferred)) return inferred;
+
 						string elementTypeName = ScriptTypeResolver.GetElementTypeName(variable.TypeName);
 						description = FindExtensionMethodDescription(document, type, word, elementTypeName);
 						if (!string.IsNullOrEmpty(description))
@@ -934,6 +949,133 @@ namespace AScriptToolkit.TemplateLanguage
 				return "(扩展方法) " + member.Description;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>获取扩展方法的说明（泛型方法的类型参数按实参推断）</para>
+		/// <para>例如 list.Select(a =&gt; new { Age = a }) 的返回类型是 IEnumerable&lt;'a&gt;，</para>
+		/// <para>而不是保留泛型参数的名称</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">脚本区域中的变量</param>
+		/// <param name="variable">接收者的变量</param>
+		/// <param name="word">扩展方法的名字</param>
+		/// <param name="wordStart">方法名在文档中的位置</param>
+		private static string GetInferredExtensionMethodDescription(TemplateDocument document, TemplateRegion region,
+			List<ScriptVariable> variables, ScriptVariable variable, string word, int wordStart)
+		{
+			if (document == null || region == null || variable == null) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+
+			// 调用的参数：方法名之后括号中的内容
+			string arguments;
+			int argumentsStart;
+			if (!TryGetCallArguments(document.Text, wordStart + word.Length, out arguments, out argumentsStart))
+			{
+				return null;
+			}
+
+			string sourceTypeName = variable.TypeName;
+			if (string.IsNullOrEmpty(sourceTypeName)) return null;
+			Type sourceType = ScriptTypeResolver.Resolve(sourceTypeName);
+			if (sourceType == null) return null;
+
+			var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
+			MethodInfo method = null;
+			foreach (MethodInfo candidate in ScriptTypeResolver.GetApplicableExtensionMethodDefinitions(sourceType, namespaces))
+			{
+				if (!string.Equals(candidate.Name, word, StringComparison.Ordinal)) continue;
+				method = candidate;
+				break;
+			}
+			if (method == null) return null;
+
+			ScriptCallType call = ScriptCallInference.Infer(document, region, variables, script, sourceTypeName,
+				method, arguments, argumentsStart - region.ContentStart);
+			if (call == null) return null;
+
+			// 匿名类型的名字在提示中按出现的顺序重新编号（'a、'b…）
+			var renamer = new ScriptAnonymousRenamer();
+			renamer.Register(call.SourceElementTypeName);
+			renamer.Register(call.ElementTypeName);
+
+			string description = "(扩展方法) "
+				+ ScriptTypeResolver.DescribeExtensionMethod(method, call.GenericMap);
+			description = renamer.Rename(description);
+
+			var lines = new List<string>();
+			if (!string.IsNullOrEmpty(call.SourceDescription)) lines.Add(renamer.Rename(call.SourceDescription));
+			if (!string.IsNullOrEmpty(call.ElementDescription)) lines.Add(renamer.Rename(call.ElementDescription));
+			if (lines.Count > 0) description += "\n" + string.Join("\n", lines);
+			return description;
+		}
+
+		/// <summary>
+		/// <para>取方法调用的参数</para>
+		/// <para>参数是方法名之后括号中的内容，位置是文档中的偏移</para>
+		/// </summary>
+		/// <param name="text">文档的文本</param>
+		/// <param name="wordEnd">方法名结束的位置</param>
+		/// <param name="arguments">调用的参数</param>
+		/// <param name="argumentsStart">参数在文档中的起始位置</param>
+		private static bool TryGetCallArguments(string text, int wordEnd, out string arguments, out int argumentsStart)
+		{
+			arguments = null;
+			argumentsStart = -1;
+			if (text == null) return false;
+
+			int i = wordEnd;
+			while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+			if (i >= text.Length || text[i] != '(') return false;
+			int close = FindClosingParenthesis(text, i);
+			if (close < 0) return false;
+
+			arguments = text.Substring(i + 1, close - i - 1);
+			argumentsStart = i + 1;
+			return true;
+		}
+
+		/// <summary>
+		/// 查找与左小括号配对的右小括号，找不到时返回 -1
+		/// </summary>
+		private static int FindClosingParenthesis(string text, int start)
+		{
+			int depth = 0;
+			for (int i = start; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '"' || c == '\'')
+				{
+					i = SkipStringLiteral(text, i) - 1;
+					continue;
+				}
+				if (c == '(') depth++;
+				else if (c == ')')
+				{
+					depth--;
+					if (depth == 0) return i;
+				}
+			}
+			return -1;
+		}
+
+		/// <summary>
+		/// 跳过字符串字面量，返回结束后的位置
+		/// </summary>
+		private static int SkipStringLiteral(string text, int start)
+		{
+			char quote = text[start];
+			int i = start + 1;
+			while (i < text.Length)
+			{
+				char c = text[i];
+				if (c == '\\') { i += 2; continue; }
+				if (c == quote) return i + 1;
+				i++;
+			}
+			return text.Length;
 		}
 
 		/// <summary>

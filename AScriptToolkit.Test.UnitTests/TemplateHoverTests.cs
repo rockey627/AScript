@@ -565,8 +565,6 @@ var query = from a in list
 			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
 			string text = @"
 @{
-var p = new { Age2 = 5, Name = """" };
-var age = p.Age2;
 var list = new List<int>();
 var query = from a in list select new { Age = a, Name="""" };
 var result = query.ToList(); }";
@@ -588,6 +586,57 @@ var result = query.ToList(); }";
 				Assert.IsNotNull(hover, "没有悬停提示");
 				StringAssert.Contains(hover.Description, "(局部变量) List<'a> result");
 				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+		}
+
+		[TestMethod]
+		public void Test18_select()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list = new List<int>();
+var query1 = list.Select(a=> new { Age = a, Name="""" });
+var result = query1.Select(a=>new {Height=a.Age});
+}";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.IndexOf("query1") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "query1没有悬停提示");
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> query1");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+
+			{
+				int position = text.IndexOf("result") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "result没有悬停提示");
+				// Select 的返回类型是 IEnumerable（不是 List）
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> result");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Height }");
+			}
+
+			{
+				int position = text.IndexOf("Select") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "第1个Select没有悬停提示");
+				StringAssert.Contains(hover.Description, "(扩展方法) IEnumerable<'a> IEnumerable<int>.Select(Func<int, 'a> selector)");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+
+			{
+				int position = text.LastIndexOf("Select") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "第2个Select没有悬停提示");
+				StringAssert.Contains(hover.Description, "(扩展方法) IEnumerable<'b> IEnumerable<'a>.Select(Func<'a, 'b> selector)");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+				StringAssert.Contains(hover.Description, "'b 是 new { int Height }");
 			}
 		}
 

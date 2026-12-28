@@ -145,6 +145,8 @@ namespace AScriptToolkit.TemplateLanguage
 
 			int wordStart = FindWordStart(text, effectiveCaret, region.ContentStart);
 			prefix = text.Substring(wordStart, effectiveCaret - wordStart);
+			// 正在输入数字时不弹出补全列表（数字后面没有可以补全的成员）
+			if (IsNumericPrefix(prefix)) return TemplateCompletionResult.Empty;
 			// 光标之后的标识符字符也会被补全项替换
 			int wordEnd = FindWordEnd(text, effectiveCaret);
 
@@ -2326,6 +2328,17 @@ namespace AScriptToolkit.TemplateLanguage
 				i--;
 			}
 			return i;
+		}
+
+		/// <summary>
+		/// <para>正在输入的内容是不是数字</para>
+		/// <para>数字（例如 1、10m）后面没有可以补全的成员，因此不弹出补全列表</para>
+		/// </summary>
+		/// <param name="prefix">正在输入的内容</param>
+		private static bool IsNumericPrefix(string prefix)
+		{
+			if (string.IsNullOrEmpty(prefix)) return false;
+			return char.IsDigit(prefix[0]);
 		}
 
 		/// <summary>
