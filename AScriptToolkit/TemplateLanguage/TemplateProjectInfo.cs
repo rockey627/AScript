@@ -1945,6 +1945,10 @@ namespace AScriptToolkit.TemplateLanguage
 				string ns = type.Namespace ?? string.Empty;
 				if (ns.Length > 0 && namespaceSet.Add(ns)) namespaces.Add(ns);
 
+				// 嵌套类型（例如 System.Net.Mime.MediaTypeNames+Text）的短名称不能单独使用，
+				// 不能登记成类型，否则 Text 之类的名字会被误判成类型
+				if (type.IsNested) continue;
+
 				string name = type.Name;
 				int index = name.IndexOf('`');
 				if (index > 0) name = name.Substring(0, index);
@@ -1955,21 +1959,8 @@ namespace AScriptToolkit.TemplateLanguage
 
 				string full = ns.Length > 0 ? ns + "." + name : name;
 				if (!typesByFullName.ContainsKey(full)) typesByFullName[full] = type;
-				// 嵌套类型（例如 System.Net.Mime.MediaTypeNames+Text）不能只按短名称使用，
-				// 否则 Text 之类的名字会被误认为是类型
-				if (IsNestedType(type)) continue;
 				if (!typesBySimpleName.ContainsKey(name)) typesBySimpleName[name] = type;
 			}
-		}
-
-		/// <summary>
-		/// 类型是否是嵌套类型
-		/// </summary>
-		/// <param name="type">类型</param>
-		private static bool IsNestedType(Type type)
-		{
-			if (type == null) return false;
-			return type.IsNested;
 		}
 
 		/// <summary>

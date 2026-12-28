@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using AScriptToolkit.TemplateLanguage;
 using static AScriptToolkit.Test.UnitTests.TemplateTestHelper;
@@ -185,6 +186,42 @@ Sys }";
 			var document = TemplateDocument.Parse(text);
 			Assert.AreEqual("Type", KindOf(document, "DateTime", 1));
 			Assert.AreEqual("Field", KindOf(document, "Now", 1));
+		}
+
+		[TestMethod]
+		public void 项目范围中的嵌套类型短名称不按类型着色()
+		{
+			// 有项目范围时，框架中的类型会合并进「短名称 → 类型」表，
+			// 嵌套类型的短名称（System.Net.Mime.MediaTypeNames+Text）不能当作类型
+			string directory = Path.Combine(Path.GetTempPath(),
+				"AScriptToolkitClassifierTest_" + Guid.NewGuid().ToString("N"));
+			Directory.CreateDirectory(directory);
+			File.WriteAllText(Path.Combine(directory, "Sample.csproj"),
+				"<Project Sdk=\"Microsoft.NET.Sdk\">"
+				+ "<PropertyGroup>"
+				+ "<TargetFramework>net472</TargetFramework>"
+				+ "</PropertyGroup>"
+				+ "</Project>");
+			try
+			{
+				TemplateProjectInfo.SetDocumentPath(Path.Combine(directory, "sample.a3"));
+
+				string text = "@{ var t = Text; }";
+				var document = TemplateDocument.Parse(text);
+				Assert.AreNotEqual("Type", KindOf(document, "Text", 1));
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录清理失败不影响测试结果
+				}
+			}
 		}
 
 		[TestMethod]
