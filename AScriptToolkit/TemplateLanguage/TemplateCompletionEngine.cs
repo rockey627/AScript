@@ -2033,6 +2033,11 @@ namespace AScriptToolkit.TemplateLanguage
 				string rangeTypeName = GetLinqRangeVariableTypeName(document, region, expression, caret);
 				if (!string.IsNullOrEmpty(rangeTypeName))
 				{
+					// 范围变量的类型是匿名类型时：补全匿名类型的属性
+					if (AddAnonymousTypeProperties(items, document, region, visibleVariables, rangeTypeName, caret))
+					{
+						return true;
+					}
 					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(rangeTypeName), visibleNamespaces,
 						TemplateAnonymousType.GetElementDescription(
 							ScriptTypeResolver.GetElementTypeName(rangeTypeName), visibleVariables));
@@ -2277,7 +2282,113 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>获取变量的匿名类型声明</para>
+		/// <para>补全匿名类型的属性</para>
+		/// <para>类型是匿名类型时（例如 LINQ 查询中范围变量的类型是 'a），给出匿名类型的属性</para>
+		/// </summary>
+		/// <param name="items">补全项</param>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
+		/// <param name="caret">补全的位置（文档偏移）</param>
+		/// <returns>类型不是匿名类型或找不到属性时返回 false</returns>
+		private static bool AddAnonymousTypeProperties(List<TemplateCompletionEntry> items, TemplateDocument document,
+			TemplateRegion region, IList<ScriptVariable> variables, string typeName, int caret)
+		{
+			if (items == null) return false;
+			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return false;
+
+			List<KeyValuePair<string, string>> properties =
+				FindAnonymousTypeProperties(document, region, variables, typeName, caret);
+			if (properties == null || properties.Count == 0) return false;
+
+			foreach (var property in properties)
+			{
+				string display = string.IsNullOrEmpty(property.Value)
+					? property.Key
+					: property.Value + " " + property.Key;
+				items.Add(new TemplateCompletionEntry(property.Key, property.Key,
+					"属性 " + display, TemplateCompletionKind.Property));
+			}
+			// 匿名类型同样继承 object，object 的方法也要补全
+			AddObjectMembers(items);
+			return true;
+		}
+
+		/// <summary>
+		/// <para>查找匿名类型的属性</para>
+		/// <para>优先用变量说明中的定义（例如 'a 是 new { int Age, string Name }），</para>
+		/// <para>说明中没有时从脚本中的匿名对象声明中取</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
+		/// <param name="caret">补全的位置（文档偏移）</param>
+		private static List<KeyValuePair<string, string>> FindAnonymousTypeProperties(TemplateDocument document,
+			TemplateRegion region, IList<ScriptVariable> variables, string typeName, int caret)
+		{
+			if (variables != null)
+			{
+				foreach (ScriptVariable variable in variables)
+				{
+					if (string.IsNullOrEmpty(variable.TypeDescription)) continue;
+					List<KeyValuePair<string, string>> described =
+						ParseAnonymousDescriptionProperties(variable.TypeDescription, typeName);
+					if (described != null) return described;
+				}
+			}
+
+			// 说明中没有：从脚本中的匿名对象声明中取
+			if (document == null || region == null) return null;
+			string script = document.GetScriptText(region);
+			if (string.IsNullOrEmpty(script)) return null;
+			int limit = caret - region.ContentStart;
+			if (limit < 0) return null;
+
+			ScriptAnonymousTypeInfo info = ScriptAnonymousTypes.FindByName(
+				ScriptAnonymousTypes.Scan(script, limit), typeName);
+			if (info == null || info.Properties == null || info.Properties.Count == 0) return null;
+
+			var result = new List<KeyValuePair<string, string>>();
+			foreach (TemplateAnonymousType.Property property in info.Properties)
+			{
+				string propertyType = TemplateAnonymousType.GetPropertyTypeName(document, region, variables, property);
+				result.Add(new KeyValuePair<string, string>(property.Name, propertyType));
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>从匿名类型的说明中解析各个属性的类型</para>
+		/// <para>说明的格式是「'a 是 new { int Age, string Name }」</para>
+		/// </summary>
+		/// <param name="description">变量的说明</param>
+		/// <param name="typeName">匿名类型的名字</param>
+		private static List<KeyValuePair<string, string>> ParseAnonymousDescriptionProperties(string description,
+			string typeName)
+		{
+			if (string.IsNullOrEmpty(description)) return null;
+			string prefix = typeName + " 是 new {";
+			if (!description.StartsWith(prefix, StringComparison.Ordinal)) return null;
+			int end = description.LastIndexOf('}');
+			if (end < 0) return null;
+
+			string body = description.Substring(prefix.Length, end - prefix.Length);
+			var result = new List<KeyValuePair<string, string>>();
+			foreach (string part in body.Split(','))
+			{
+				string item = part.Trim();
+				if (item.Length == 0) continue;
+				int space = item.LastIndexOf(' ');
+				if (space <= 0) continue;
+				result.Add(new KeyValuePair<string, string>(item.Substring(space + 1).Trim(),
+					item.Substring(0, space).Trim()));
+			}
+			return result;
+		}
+
+
 		/// <para>变量是匿名对象时（var a = new { Age = 18 }）返回它的声明，</para>
 		/// <para>不是匿名对象时返回 null</para>
 		/// </summary>

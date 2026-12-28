@@ -63,13 +63,13 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				char c = description[i];
 
-				// 匿名类型的名字（'a）：按类型着色
+				// 匿名类型的名字（'a、'b…）：按类型着色
 				if (c == '\'')
 				{
 					int nameEnd = i + 1;
 					while (nameEnd < limit && IsIdentifierPart(description[nameEnd])) nameEnd++;
 					string name = description.Substring(i, nameEnd - i);
-					if (string.Equals(name, TemplateAnonymousType.TypeName, StringComparison.Ordinal))
+					if (ScriptAnonymousTypes.IsAnonymousName(name))
 					{
 						Flush(parts, text);
 						parts.Add(new TemplateDescriptionPart
@@ -218,7 +218,10 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			if (string.IsNullOrEmpty(line)) return false;
 			string text = line.TrimStart();
-			if (!text.StartsWith(TemplateAnonymousType.TypeName, StringComparison.Ordinal)) return false;
+			// 开头的匿名类型名（'a、'b…）
+			int nameEnd = 1;
+			while (nameEnd < text.Length && IsIdentifierPart(text[nameEnd])) nameEnd++;
+			if (!ScriptAnonymousTypes.IsAnonymousName(text.Substring(0, nameEnd))) return false;
 			return text.IndexOf("new {", StringComparison.Ordinal) >= 0;
 		}
 
@@ -243,7 +246,7 @@ namespace AScriptToolkit.TemplateLanguage
 					int end = i + 1;
 					while (end < limit && IsIdentifierPart(line[end])) end++;
 					string name = line.Substring(i, end - i);
-					if (string.Equals(name, TemplateAnonymousType.TypeName, StringComparison.Ordinal))
+					if (ScriptAnonymousTypes.IsAnonymousName(name))
 					{
 						Flush(parts, text);
 						parts.Add(new TemplateDescriptionPart

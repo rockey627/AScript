@@ -570,6 +570,35 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test23_linq_anonymouse()
+		{
+			string text = @"@{
+var list = new List<int>();
+var q = from a in list select new { Age = a, Name = """" };
+var result = from a in q select a. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length - 2;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Age"), "没有Age补全项");
+			Assert.IsTrue(HasItem(result, "ToString"), "没有ToString补全项");
+		}
+
+		[TestMethod]
+		public void Test24_linq_select_anonymouse()
+		{
+			string text = @"@{
+var list = new List<int>();
+var q = from a in list select new { Age = a, Name = """" };
+var result = from item in q select new { it }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length - 2;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "item"), "没有item补全项");
+		}
+
+		[TestMethod]
 		public void 补全列表中包含匿名类型时拼接匿名类型的定义()
 		{
 			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆

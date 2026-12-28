@@ -129,9 +129,91 @@ var result = query1.Select(a=>new {Height=a.Age});
 			string text = "@10m.T";
 			var document = TemplateDocument.Parse(text);
 			int caret = text.Length;
-
 			var result = TemplateCompletionEngine.GetCompletions(document, caret);
 			Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+		}
+
+		/// <summary>
+		/// <para>匿名类型的说明按类型着色</para>
+		/// <para>不只是 'a，'b 等匿名类型的名字同样着色</para>
+		/// </summary>
+		[TestMethod]
+		public void 匿名类型的说明按类型着色()
+		{
+			{
+				var parts = TemplateDescription.Split("'b 是 new { int Height }");
+				Assert.IsTrue(HasTypePart(parts, "'b"), "'b 没有按类型着色");
+				Assert.IsTrue(HasKeywordPart(parts, "int"), "int 没有按关键字着色");
+			}
+
+			{
+				// 悬停提示中的说明（第二行）
+				string description = "(扩展方法) IEnumerable<'b> IEnumerable<'a>.Select(Func<'a, 'b> selector)"
+					+ "\n'b 是 new { int Height }";
+				var parts = TemplateDescription.Split(description);
+				Assert.IsTrue(HasTypePart(parts, "'b"), "'b 没有按类型着色");
+				Assert.IsTrue(HasKeywordPart(parts, "int"), "int 没有按关键字着色");
+			}
+		}
+
+		/// <summary>
+		/// <para>LINQ 查询中范围变量的类型是匿名类型时，补全匿名类型的属性</para>
+		/// </summary>
+		[TestMethod]
+		public void linq范围变量的匿名类型属性补全()
+		{
+			string text = "@{ var list = new List<int>();"
+				+ " var q = from a in list select new { Age = a, Name = 'x' };"
+				+ " var result = from a in q select a. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("select a.", StringComparison.Ordinal) + "select a.".Length;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Age"), "补全列表中没有 Age");
+			Assert.IsTrue(HasItem(result, "Name"), "补全列表中没有 Name");
+			Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+		}
+
+		/// <summary>
+		/// <para>LINQ 查询的结果是匿名类型时，补全匿名类型的属性</para>
+		/// </summary>
+		[TestMethod]
+		public void linq查询结果的匿名类型属性补全()
+		{
+			string text = "@{ var list = new List<int>();"
+				+ " var q = from a in list select new { Age = a, Name = 'x' }; q. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("q.", StringComparison.Ordinal) + "q.".Length;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsFalse(HasItem(result, "Age"), "补全列表中不应该有 Age");
+			Assert.IsTrue(HasItem(result, "ToList"), "补全列表中没有 ToList");
+		}
+
+		/// <summary>
+		/// 拆分的说明中是否有指定文字的类型段
+		/// </summary>
+		private static bool HasTypePart(System.Collections.Generic.List<TemplateDescriptionPart> parts, string text)
+		{
+			foreach (var part in parts)
+			{
+				if (part.Kind != TemplateDescriptionPartKind.Type) continue;
+				if (string.Equals(part.Text, text, StringComparison.Ordinal)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 拆分的说明中是否有指定文字的关键字段
+		/// </summary>
+		private static bool HasKeywordPart(System.Collections.Generic.List<TemplateDescriptionPart> parts, string text)
+		{
+			foreach (var part in parts)
+			{
+				if (part.Kind != TemplateDescriptionPartKind.Keyword) continue;
+				if (string.Equals(part.Text, text, StringComparison.Ordinal)) return true;
+			}
+			return false;
 		}
 
 		/// <summary>
