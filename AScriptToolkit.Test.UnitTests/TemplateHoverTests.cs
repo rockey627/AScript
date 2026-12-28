@@ -684,6 +684,28 @@ var result = from item in query1 select new { Height = item.Age };
 		}
 
 		[TestMethod]
+		public void Test19_linq3()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list = new List<int>();
+var query1 = list.Select(a=> new { Age = a, Name="""" });
+var result = query1.Where(item=>item.Age>0);
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("item.Age") + 6;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "item.Age没有悬停提示");
+			Console.WriteLine(hover.Description);
+			// Select 的返回类型是 IEnumerable（不是 List）
+			StringAssert.Contains(hover.Description, "(属性) int 'a.Age");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+		}
+
+		[TestMethod]
 		public void 泛型方法按实参推断普通类型()
 		{
 			// Select 的类型参数按实参推断（lambda 的返回值是 int）

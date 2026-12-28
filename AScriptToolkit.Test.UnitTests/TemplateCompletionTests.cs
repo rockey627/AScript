@@ -599,6 +599,25 @@ var result = from item in q select new { it }";
 		}
 
 		[TestMethod]
+		public void Test25()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list = new List<int>();
+var query1 = list.Select(a=> new { Age = a, Name="""" });
+var result = query1.Where(item=>item);}";
+			var document = TemplateDocument.Parse(text);
+
+			int caret = text.Length - 3;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.AreEqual("item", result.Items[0].DisplayText, "第1项不是item补全项");
+			StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a item");
+			StringAssert.Contains(result.Items[0].Description, "'a 是 new { int Age, string Name }");
+		}
+
+		[TestMethod]
 		public void 补全列表中包含匿名类型时拼接匿名类型的定义()
 		{
 			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆
