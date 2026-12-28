@@ -53,6 +53,27 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 匿名类型的说明中的其它匿名类型按类型着色()
+		{
+			// 不只是 'a，'b 等匿名类型的名字同样着色
+			string description = "(扩展方法) IEnumerable<'b> IEnumerable<'a>.Select(Func<'a, 'b> selector)"
+				+ "\n'a 是 new { int Age }"
+				+ "\n'b 是 new { int Height, string name }";
+			var parts = TemplateDescription.Split(description);
+
+			Assert.IsTrue(HasPart(parts, "'a", TemplateDescriptionPartKind.Type), "'a 没有按类型着色");
+			Assert.IsTrue(HasPart(parts, "new", TemplateDescriptionPartKind.Keyword), "new 没有按关键字着色");
+			Assert.IsTrue(HasPart(parts, "int", TemplateDescriptionPartKind.Keyword), "int 没有按关键字着色");
+
+			Assert.IsTrue(HasPart(parts, "'b", TemplateDescriptionPartKind.Type), "'b 没有按类型着色");
+			Assert.IsTrue(HasPart(parts, "new", TemplateDescriptionPartKind.Keyword), "new 没有按关键字着色");
+			Assert.IsTrue(HasPart(parts, "int", TemplateDescriptionPartKind.Keyword), "int 没有按关键字着色");
+			Assert.IsTrue(HasPart(parts, "string", TemplateDescriptionPartKind.Keyword), "string 没有按关键字着色");
+			// 属性名不是类型
+			Assert.IsFalse(HasPart(parts, "Height", TemplateDescriptionPartKind.Type), "Height 被当成了类型");
+		}
+
+		[TestMethod]
 		public void 拆分后的文字与原文一致()
 		{
 			string[] descriptions = new string[]

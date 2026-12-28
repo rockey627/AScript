@@ -457,7 +457,7 @@ var query = from a in list select a;
 
 			int position = text.IndexOf("query") + 2;
 			var hover = TemplateHover.GetHover(document, position);
-			
+
 			Assert.IsNotNull(hover, "没有悬停提示");
 			Assert.AreEqual("(局部变量) IEnumerable<int> query", hover.Description);
 		}
@@ -638,6 +638,62 @@ var result = query1.Select(a=>new {Height=a.Age});
 				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
 				StringAssert.Contains(hover.Description, "'b 是 new { int Height }");
 			}
+		}
+
+		[TestMethod]
+		public void Test19_linq1()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list = new List<int>();
+var query1 = list.Select(a=> new { Age = a, Name="""" });
+var result = query1.Select(item=>new {Height=item.Age});
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("item") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "item没有悬停提示");
+			// Select 的返回类型是 IEnumerable（不是 List）
+			StringAssert.Contains(hover.Description, "(局部变量) 'a item");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+		}
+
+		[TestMethod]
+		public void Test19_linq2()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list = new List<int>();
+var query1 = list.Select(a=> new { Age = a, Name="""" });
+var result = from item in query1 select new { Height = item.Age };
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("item") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "item没有悬停提示");
+			// Select 的返回类型是 IEnumerable（不是 List）
+			StringAssert.Contains(hover.Description, "(局部变量) 'a item");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+		}
+
+		[TestMethod]
+		public void 泛型方法按实参推断普通类型()
+		{
+			// Select 的类型参数按实参推断（lambda 的返回值是 int）
+			string text = "@{ var list = new List<int>(); var result = list.Select(a=> a); }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("result") + 2;
+
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "result没有悬停提示");
+			StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<int> result");
 		}
 
 	}
