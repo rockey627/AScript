@@ -497,8 +497,18 @@ namespace AScriptToolkit.TemplateLanguage
 		public static string GetDisplayText(TemplateDocument document, TemplateRegion region,
 			IList<ScriptVariable> variables, string name, string source)
 		{
-			string typeName = Infer(document, region, variables, source);
-			return typeName == null ? "(范围变量) " + name : "(范围变量) " + typeName + " " + name;
+			return GetDisplayText(name, Infer(document, region, variables, source));
+		}
+
+		/// <summary>
+		/// <para>范围变量的显示文本（类型名可以替换）</para>
+		/// <para>类型名中的匿名类型要按提示的上下文重新编号，因此显示时可以替换类型名</para>
+		/// </summary>
+		/// <param name="name">范围变量的名字</param>
+		/// <param name="typeName">类型名（为空时只给出变量名）</param>
+		public static string GetDisplayText(string name, string typeName)
+		{
+			return string.IsNullOrEmpty(typeName) ? "(范围变量) " + name : "(范围变量) " + typeName + " " + name;
 		}
 	}
 }

@@ -210,8 +210,18 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (var rangeVariable in scope.RangeVariables)
 			{
 				if (!string.Equals(rangeVariable.Name, word, StringComparison.Ordinal)) continue;
-				return LinqRangeVariableType.GetDisplayText(document, region, variables,
-					rangeVariable.Name, rangeVariable.Source);
+				string typeName = LinqRangeVariableType.Infer(document, region, variables, rangeVariable.Source);
+				// 匿名类型的名字在提示中按出现的顺序重新编号（'a、'b…）
+				var renamer = new ScriptAnonymousRenamer();
+				if (!string.IsNullOrEmpty(typeName)) renamer.RegisterAll(typeName);
+				string display = LinqRangeVariableType.GetDisplayText(rangeVariable.Name, renamer.Rename(typeName));
+				// 匿名类型的范围变量：给出匿名类型的定义
+				string description = GetAnonymousTypeDescription(typeName, variables);
+				if (!string.IsNullOrEmpty(description))
+				{
+					return display + "\n" + renamer.Rename(description);
+				}
+				return display;
 			}
 
 			foreach (var variable in variables)
@@ -328,7 +338,17 @@ namespace AScriptToolkit.TemplateLanguage
 					typeName = ScriptVariableScanner.InferLambdaParameterTypeName(script, parameter,
 						variables, namespaces);
 				}
-				return parameter.GetDisplayText(typeName);
+				// 匿名类型的名字在提示中按出现的顺序重新编号（'a、'b…）
+				var renamer = new ScriptAnonymousRenamer();
+				if (!string.IsNullOrEmpty(typeName)) renamer.RegisterAll(typeName);
+				string display = parameter.GetDisplayText(renamer.Rename(typeName));
+				// 匿名类型的参数：给出匿名类型的定义
+				string description = GetAnonymousTypeDescription(typeName, variables);
+				if (!string.IsNullOrEmpty(description))
+				{
+					return display + "\n" + renamer.Rename(description);
+				}
+				return display;
 			}
 			return null;
 		}
@@ -791,6 +811,30 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetAnonymousElementDescription(string elementTypeName, List<ScriptVariable> variables)
 		{
 			return TemplateAnonymousType.GetElementDescription(elementTypeName, variables);
+		}
+
+		/// <summary>
+		/// <para>获取匿名类型的说明</para>
+		/// <para>例如 'a 是 new { int Age, string Name }</para>
+		/// <para>说明来自可见的变量：变量的说明中写的就是这个匿名类型的定义，</para>
+		/// <para>或者变量的元素是这个匿名类型（例如 IEnumerable&lt;'a&gt;）</para>
+		/// </summary>
+		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
+		/// <param name="variables">可见的变量</param>
+		private static string GetAnonymousTypeDescription(string typeName, IList<ScriptVariable> variables)
+		{
+			if (string.IsNullOrEmpty(typeName) || variables == null) return null;
+			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return null;
+
+			// 变量的说明中就是这个匿名类型的定义
+			foreach (ScriptVariable variable in variables)
+			{
+				if (string.IsNullOrEmpty(variable.TypeDescription)) continue;
+				if (!variable.TypeDescription.StartsWith(typeName + " 是 new {", StringComparison.Ordinal)) continue;
+				return variable.TypeDescription;
+			}
+			// 元素是这个匿名类型的变量（例如 IEnumerable<'a>）
+			return TemplateAnonymousType.GetElementDescription(typeName, variables);
 		}
 
 		/// <summary>

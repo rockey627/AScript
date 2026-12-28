@@ -677,8 +677,9 @@ var result = from item in query1 select new { Height = item.Age };
 			var hover = TemplateHover.GetHover(document, position);
 
 			Assert.IsNotNull(hover, "item没有悬停提示");
+			Console.WriteLine(hover.Description);
 			// Select 的返回类型是 IEnumerable（不是 List）
-			StringAssert.Contains(hover.Description, "(局部变量) 'a item");
+			StringAssert.Contains(hover.Description, "(范围变量) 'a item");
 			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
 		}
 

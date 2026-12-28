@@ -164,24 +164,34 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// 后面是文档注释，原样保留（其中的文字不当作类型）；
 			// 匿名类型的说明（'a 是 new { int Age }）中的类型名与关键字要着色
+			// （说明可能有多行，每一行都要处理）
 			if (limit < description.Length)
 			{
 				text.Append(description[limit]);
 				Flush(parts, text);
 
-				int lineEnd = description.IndexOf('\n', limit + 1);
-				if (lineEnd < 0) lineEnd = description.Length;
-				string line = description.Substring(limit + 1, lineEnd - limit - 1);
-				if (IsAnonymousTypeDescription(line))
+				int lineStart = limit + 1;
+				while (lineStart <= description.Length)
 				{
-					AddAnonymousTypeDescription(parts, line, kinds);
-				}
-				else
-				{
-					text.Append(line);
+					int lineEnd = description.IndexOf('\n', lineStart);
+					bool hasNext = lineEnd >= 0;
+					if (!hasNext) lineEnd = description.Length;
+					string line = description.Substring(lineStart, lineEnd - lineStart);
+					if (IsAnonymousTypeDescription(line))
+					{
+						AddAnonymousTypeDescription(parts, line, kinds);
+					}
+					else
+					{
+						text.Append(line);
+						Flush(parts, text);
+					}
+					if (!hasNext) break;
+					// 换行符
+					text.Append(description[lineEnd]);
 					Flush(parts, text);
+					lineStart = lineEnd + 1;
 				}
-				if (lineEnd < description.Length) text.Append(description, lineEnd, description.Length - lineEnd);
 			}
 
 			Flush(parts, text);
