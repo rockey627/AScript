@@ -114,6 +114,80 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 命名空间着色()
+		{
+			string text = "@{ using System.Text; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("<none>", KindOf(document, "System", 1));
+			Assert.AreEqual("<none>", KindOf(document, "Text", 1));
+		}
+
+		[TestMethod]
+		public void 命名空间着色2()
+		{
+			string text = "@{ var encod = System.Text.Encoding.UTF8; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("<none>", KindOf(document, "System", 1));
+			Assert.AreEqual("<none>", KindOf(document, "Text", 1));
+			Assert.AreEqual("Type", KindOf(document, "Encoding", 1));
+			Assert.AreEqual("Field", KindOf(document, "UTF8", 1));
+		}
+
+		[TestMethod]
+		public void 命名空间着色3()
+		{
+			string text = @"@{
+var encod = System.Text.Encoding.UTF8;
+Sys }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("<none>", KindOf(document, "System", 1));
+			Assert.AreEqual("<none>", KindOf(document, "Text", 1));
+			Assert.AreEqual("Type", KindOf(document, "Encoding", 1));
+			Assert.AreEqual("Field", KindOf(document, "UTF8", 1));
+
+			int caret = text.Length - 2;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "System"), "补全列表中没有 System");
+
+			Assert.AreEqual("<none>", KindOf(document, "System", 1));
+			Assert.AreEqual("<none>", KindOf(document, "Text", 1));
+			Assert.AreEqual("Type", KindOf(document, "Encoding", 1));
+			Assert.AreEqual("Field", KindOf(document, "UTF8", 1));
+
+			var document2 = TemplateDocument.Parse(text);
+			Assert.AreEqual("<none>", KindOf(document2, "System", 1));
+			Assert.AreEqual("<none>", KindOf(document2, "Text", 1));
+			Assert.AreEqual("Type", KindOf(document2, "Encoding", 1));
+			Assert.AreEqual("Field", KindOf(document2, "UTF8", 1));
+		}
+
+		[TestMethod]
+		public void 脚本行中using引入的命名空间不按类型着色()
+		{
+			string text = "@using System.Text;";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("<none>", KindOf(document, "Text", 1));
+		}
+
+		[TestMethod]
+		public void 嵌套类型的短名称不按类型着色()
+		{
+			// System.Net.Mime.MediaTypeNames.Text 是嵌套类型，Text 本身不是类型
+			string text = "@{ var t = Text; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreNotEqual("Type", KindOf(document, "Text", 1));
+		}
+
+		[TestMethod]
+		public void 类型的静态成员按字段着色()
+		{
+			string text = "@{ var t = DateTime.Now; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("Type", KindOf(document, "DateTime", 1));
+			Assert.AreEqual("Field", KindOf(document, "Now", 1));
+		}
+
+		[TestMethod]
 		public void 与类型同名的局部变量按局部变量着色()
 		{
 			string text = "@{ var DateTime = 1; var t = DateTime; }";

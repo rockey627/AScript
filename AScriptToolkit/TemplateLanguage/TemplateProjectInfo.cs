@@ -50,6 +50,13 @@ namespace AScriptToolkit.TemplateLanguage
 		};
 
 		/// <summary>
+		/// <para>监视各个项目目录中的源文件</para>
+		/// <para>源文件保存之后立即让扫描结果失效，智能提示与补全列表马上反映文件的变化</para>
+		/// </summary>
+		private static readonly Dictionary<string, FileSystemWatcher> _watchers =
+			new Dictionary<string, FileSystemWatcher>(StringComparer.OrdinalIgnoreCase);
+
+		/// <summary>
 		/// <para>各个项目范围的扫描结果</para>
 		/// <para>按「项目所在目录」区分：同一个项目里的多个模板文件共享一份结果，</para>
 		/// <para>不同项目（例如两个测试项目里都有 Order 类型）各自一份，互不干扰</para>
@@ -164,6 +171,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 			/// <summary>源文件扫描时间</summary>
 			public DateTime SourceScanTime = DateTime.MinValue;
+
+			/// <summary>
+			/// <para>源文件是否已经失效（项目中的源文件发生了变化）</para>
+			/// <para>失效后不等待缓存过期，下一次查询立即重新扫描</para>
+			/// </summary>
+			public bool SourceInvalidated;
 
 			/// <summary>程序集扫描时间</summary>
 			public DateTime AssemblyScanTime = DateTime.MinValue;
@@ -288,7 +301,284 @@ namespace AScriptToolkit.TemplateLanguage
 				_ambientScope = scope;
 				// 线程级的文档路径：同一个项目里的文件目录可能不同
 				_ambientDocumentPath = filePath;
+
+				// 监视项目目录中的源文件：文件保存之后立即让扫描结果失效
+				EnsureWatcher(scope.Key);
 			}
+		}
+
+		/// <summary>
+		/// <para>源文件发生变化时让扫描结果失效</para>
+		/// <para>项目中的源文件保存之后，该文件里的类型与成员要立即反映到智能提示中，</para>
+		/// <para>因此这里把相关项目范围的源文件扫描标记为失效，</para>
+		/// <para>下一次查询（补全、悬停提示）立即重新扫描，不必等待缓存过期</para>
+		/// </summary>
+		/// <param name="filePath">发生变化的文件路径（只有 .cs 文件才需要重新扫描）</param>
+		public static void InvalidateSourceFile(string filePath)
+		{
+			if (string.IsNullOrEmpty(filePath)) return;
+			if (!IsProjectSourceFile(filePath)) return;
+
+			string fullPath;
+			try
+			{
+				fullPath = Path.GetFullPath(filePath);
+			}
+			catch (Exception)
+			{
+				fullPath = filePath;
+			}
+			string fileDirectory = Path.GetDirectoryName(fullPath);
+			if (string.IsNullOrEmpty(fileDirectory)) return;
+
+			// 文件所属的项目（源文件可能还没有加入任何项目）
+			string fileProject = FindProjectDirectory(fullPath);
+
+			List<ScopeData> scopes;
+			lock (_sync)
+			{
+				scopes = new List<ScopeData>(_scopes.Values);
+			}
+
+			foreach (ScopeData scope in scopes)
+			{
+				if (scope == null) continue;
+				if (!IsScopeAffected(scope, fullPath, fileProject)) continue;
+				lock (_sync)
+				{
+					scope.SourceInvalidated = true;
+				}
+			}
+		}
+
+		/// <summary>
+		/// <para>判断源文件的变化是否影响到某个项目范围</para>
+		/// <para>文件在项目目录中，或者文件属于该项目引用的其它项目时，都会影响到它</para>
+		/// </summary>
+		/// <param name="scope">项目范围</param>
+		/// <param name="fullPath">变化的文件路径</param>
+		/// <param name="fileProject">文件所属的项目目录（不在任何项目中时为 null）</param>
+		private static bool IsScopeAffected(ScopeData scope, string fullPath, string fileProject)
+		{
+			// 文件就在这个项目的目录中
+			if (IsPathUnderDirectory(scope.Key, fullPath)) return true;
+			if (string.IsNullOrEmpty(fileProject)) return false;
+
+			// 文件可能属于这个项目引用的其它项目
+			List<string> projects;
+			try
+			{
+				projects = GetProjectScope(scope.DocumentPath);
+			}
+			catch (Exception)
+			{
+				return false;
+			}
+			if (projects == null) return false;
+			foreach (string project in projects)
+			{
+				string directory = Path.GetDirectoryName(project);
+				if (string.IsNullOrEmpty(directory)) continue;
+				if (IsSamePath(directory, fileProject)) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// 查找文件所属的项目目录（向上查找包含 .csproj 的目录）
+		/// </summary>
+		/// <param name="filePath">文件路径</param>
+		private static string FindProjectDirectory(string filePath)
+		{
+			string directory;
+			try
+			{
+				directory = Path.GetDirectoryName(filePath);
+			}
+			catch (Exception)
+			{
+				return null;
+			}
+			if (string.IsNullOrEmpty(directory)) return null;
+
+			string current = directory;
+			for (int i = 0; i < 10 && !string.IsNullOrEmpty(current); i++)
+			{
+				try
+				{
+					if (Directory.GetFiles(current, "*.csproj").Length > 0)
+					{
+						return Path.GetFullPath(current);
+					}
+				}
+				catch (Exception)
+				{
+					// 忽略无权限的目录
+				}
+				DirectoryInfo parent = Directory.GetParent(current);
+				if (parent == null) break;
+				current = parent.FullName;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// 判断文件是否在指定的目录下
+		/// </summary>
+		/// <param name="directory">目录</param>
+		/// <param name="filePath">文件路径</param>
+		private static bool IsPathUnderDirectory(string directory, string filePath)
+		{
+			if (string.IsNullOrEmpty(directory) || string.IsNullOrEmpty(filePath)) return false;
+			string root = directory.TrimEnd('\\', '/');
+			string path = filePath.TrimEnd('\\', '/');
+			if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase)) return false;
+			if (path.Length == root.Length) return true;
+			char next = path[root.Length];
+			return next == '\\' || next == '/';
+		}
+
+		/// <summary>
+		/// 判断两个路径是否指向同一个位置
+		/// </summary>
+		/// <param name="left">路径一</param>
+		/// <param name="right">路径二</param>
+		private static bool IsSamePath(string left, string right)
+		{
+			if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right)) return false;
+			string a = left.TrimEnd('\\', '/');
+			string b = right.TrimEnd('\\', '/');
+			return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// <para>监视项目目录中的源文件</para>
+		/// <para>同一个目录只监视一次：多个模板文件可能属于同一个项目</para>
+		/// </summary>
+		/// <param name="directory">项目目录</param>
+		private static void EnsureWatcher(string directory)
+		{
+			if (string.IsNullOrEmpty(directory)) return;
+			lock (_sync)
+			{
+				if (_watchers.ContainsKey(directory)) return;
+				try
+				{
+					if (!Directory.Exists(directory)) return;
+					var watcher = new FileSystemWatcher(directory);
+					watcher.IncludeSubdirectories = true;
+					watcher.Filter = "*.cs";
+					watcher.NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size;
+					watcher.Changed += OnSourceFileChanged;
+					watcher.Created += OnSourceFileChanged;
+					watcher.Deleted += OnSourceFileChanged;
+					watcher.Renamed += OnSourceFileRenamed;
+					watcher.Error += OnWatcherError;
+					watcher.EnableRaisingEvents = true;
+					_watchers[directory] = watcher;
+				}
+				catch (Exception)
+				{
+					// 目录不存在或没有权限时忽略（没有监视只是要等缓存过期才更新）
+				}
+			}
+		}
+
+		/// <summary>
+		/// 源文件发生变化：让受影响的范围立即重新扫描
+		/// </summary>
+		/// <param name="sender">监视器</param>
+		/// <param name="e">变化的信息</param>
+		private static void OnSourceFileChanged(object sender, FileSystemEventArgs e)
+		{
+			try
+			{
+				InvalidateSourceFile(e.FullPath);
+			}
+			catch (Exception)
+			{
+				// 监视的回调中不能抛出异常
+			}
+		}
+
+		/// <summary>
+		/// 源文件被重命名：让受影响的范围立即重新扫描
+		/// </summary>
+		/// <param name="sender">监视器</param>
+		/// <param name="e">变化的信息</param>
+		private static void OnSourceFileRenamed(object sender, RenamedEventArgs e)
+		{
+			try
+			{
+				InvalidateSourceFile(e.FullPath);
+			}
+			catch (Exception)
+			{
+				// 监视的回调中不能抛出异常
+			}
+		}
+
+		/// <summary>
+		/// 监视出错时重新建立监视（目录被删除、缓冲区溢出等）
+		/// </summary>
+		/// <param name="sender">监视器</param>
+		/// <param name="e">错误的信息</param>
+		private static void OnWatcherError(object sender, ErrorEventArgs e)
+		{
+			try
+			{
+				var watcher = sender as FileSystemWatcher;
+				if (watcher == null) return;
+				string directory = watcher.Path;
+				lock (_sync)
+				{
+					_watchers.Remove(directory);
+					try
+					{
+						watcher.EnableRaisingEvents = false;
+						watcher.Dispose();
+					}
+					catch (Exception)
+					{
+						// 忽略释放时的异常
+					}
+				}
+				EnsureWatcher(directory);
+			}
+			catch (Exception)
+			{
+				// 监视的回调中不能抛出异常
+			}
+		}
+
+		/// <summary>
+		/// <para>判断是不是项目中的源文件</para>
+		/// <para>只有 .cs 文件才算，并且不在 bin、obj 等被排除的目录中</para>
+		/// </summary>
+		/// <param name="path">文件路径</param>
+		private static bool IsProjectSourceFile(string path)
+		{
+			if (string.IsNullOrEmpty(path)) return false;
+			if (!string.Equals(Path.GetExtension(path), ".cs", StringComparison.OrdinalIgnoreCase)) return false;
+			string directory;
+			try
+			{
+				directory = Path.GetDirectoryName(path);
+			}
+			catch (Exception)
+			{
+				return false;
+			}
+			if (string.IsNullOrEmpty(directory)) return false;
+			string[] parts = directory.Split('\\', '/');
+			foreach (string part in parts)
+			{
+				foreach (string item in _excludedDirectories)
+				{
+					if (string.Equals(part, item, StringComparison.OrdinalIgnoreCase)) return false;
+				}
+			}
+			return true;
 		}
 
 		/// <summary>
@@ -1031,9 +1321,13 @@ namespace AScriptToolkit.TemplateLanguage
 				scope = ActiveScope;
 				if (scope == null) return;
 				if (!scope.SourceScanning
-					&& (scope.SourceScanTime == DateTime.MinValue || (DateTime.Now - scope.SourceScanTime).TotalSeconds >= CacheSeconds))
+					&& (scope.SourceInvalidated
+						|| scope.SourceScanTime == DateTime.MinValue
+						|| (DateTime.Now - scope.SourceScanTime).TotalSeconds >= CacheSeconds))
 				{
 					scope.SourceScanning = true;
+					// 扫描期间源文件又发生变化时，失效标记会再次被置上
+					scope.SourceInvalidated = false;
 					needSource = true;
 				}
 			}
@@ -1050,6 +1344,9 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						scope.SourceScanTime = DateTime.Now;
 						scope.SourceScanning = false;
+						// 扫描期间源文件又发生了变化：这次扫描的结果可能不是最新的，
+						// 保持失效状态，下一次查询立即重新扫描
+						if (scope.SourceInvalidated) scope.SourceScanTime = DateTime.MinValue;
 						MergeResultsCore(scope);
 					}
 				}
@@ -1187,6 +1484,8 @@ namespace AScriptToolkit.TemplateLanguage
 				List<string> own = string.Equals(project, currentProject, StringComparison.OrdinalIgnoreCase)
 					? currentProjectNamespaces
 					: null;
+				// 引用到的项目也要监视：其中的源文件变化时同样要刷新类型信息
+				EnsureWatcher(Path.GetDirectoryName(project));
 				ScanProjectSource(project, namespaces, namespaceSet, typesByNamespace, typeSet, own,
 					membersByFullName, membersBySimpleName, summariesByFullName, summariesBySimpleName);
 			}
@@ -1656,8 +1955,21 @@ namespace AScriptToolkit.TemplateLanguage
 
 				string full = ns.Length > 0 ? ns + "." + name : name;
 				if (!typesByFullName.ContainsKey(full)) typesByFullName[full] = type;
+				// 嵌套类型（例如 System.Net.Mime.MediaTypeNames+Text）不能只按短名称使用，
+				// 否则 Text 之类的名字会被误认为是类型
+				if (IsNestedType(type)) continue;
 				if (!typesBySimpleName.ContainsKey(name)) typesBySimpleName[name] = type;
 			}
+		}
+
+		/// <summary>
+		/// 类型是否是嵌套类型
+		/// </summary>
+		/// <param name="type">类型</param>
+		private static bool IsNestedType(Type type)
+		{
+			if (type == null) return false;
+			return type.IsNested;
 		}
 
 		/// <summary>

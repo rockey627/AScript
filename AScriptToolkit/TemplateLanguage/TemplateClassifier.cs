@@ -183,10 +183,14 @@ namespace AScriptToolkit.TemplateLanguage
 			string script = document.GetScriptText(region);
 			if (string.IsNullOrEmpty(script)) return;
 			List<ScriptToken> tokens = ScriptLexer.Tokenize(script, region.ContentStart);
+			// 命名空间的各段不是类型，不着色
+			HashSet<int> namespacePositions = new HashSet<int>();
 			// 作为类型使用的名称
-			Dictionary<int, TemplateClassificationKind> namePositions = CollectTypePositions(script, region.ContentStart);
+			Dictionary<int, TemplateClassificationKind> namePositions = CollectTypePositions(script, region.ContentStart, namespacePositions);
 			// 语句关键字的位置（只有 using 命名空间、parameter 变量名、context 变量名 这种形式才算）
 			HashSet<int> statementKeywords = TemplateStatement.GetStatementKeywordPositions(script);
+			// using 语句引入的命名空间：命名空间的各段不是类型，不着色
+			List<NameRange> usingNamespaces = CollectUsingNamespaces(script);
 			// LINQ 查询语法的关键字（只有查询表达式中的子句关键字才算关键字）
 			// 扫描器返回的是脚本内的相对位置，这里要转换成文档中的位置
 			HashSet<int> linqKeywords = new HashSet<int>();
@@ -196,6 +200,12 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 			// 当前区域中声明的局部变量同样加入可见集合
 			CollectVariables(script, visibleLocals, visibleFields);
+			// 命名空间限定的名称（System.Text.Encoding.UTF8）：
+			// 命名空间的各段不着色，类型段按类型着色，类型之后的成员按字段着色
+			Dictionary<int, TemplateClassificationKind> memberPositions =
+				new Dictionary<int, TemplateClassificationKind>();
+			CollectQualifiedNames(tokens, script, region.ContentStart, visibleLocals, namespacePositions,
+				namePositions, memberPositions);
 			// 带作用域的参数（方法参数、lambda 参数）：参数按局部变量着色
 			List<ScriptScopedParameter> scopedParameters = ScriptVariableScanner.ScanScopedParameters(script);
 			for (int i = 0; i < tokens.Count; i++)
@@ -208,6 +218,18 @@ namespace AScriptToolkit.TemplateLanguage
 				int offset = token.Start - region.ContentStart;
 				if (offset < 0 || offset + token.Length > script.Length) continue;
 				string word = script.Substring(offset, token.Length);
+
+				if (token.Kind == ScriptTokenKind.Identifier && IsInRange(usingNamespaces, offset))
+				{
+					// using System.Text; 中的命名空间不是类型：各段都不着色
+					continue;
+				}
+
+				if (token.Kind == ScriptTokenKind.Identifier && namespacePositions.Contains(token.Start))
+				{
+					// 命名空间限定的名称中，命名空间的各段不是类型：不着色
+					continue;
+				}
 
 				if (linqKeywords.Contains(token.Start))
 				{
@@ -251,6 +273,11 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						kind = TemplateClassificationKind.Method;
 					}
+					else if (memberPositions.TryGetValue(token.Start, out TemplateClassificationKind memberKind))
+					{
+						// 类型之后的成员：字段（后面是括号的是方法）
+						kind = memberKind;
+					}
 					else if (visibleLocals.Contains(word))
 					{
 						// 局部变量与 C# 一致，使用浅蓝色
@@ -264,6 +291,55 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				Add(result, token.Start, token.Length, kind);
 			}
+		}
+
+		/// <summary>
+		/// <para>一段文字的范围（脚本内容中的位置）</para>
+		/// </summary>
+		private struct NameRange
+		{
+			/// <summary>起始位置</summary>
+			public int Start;
+			/// <summary>结束位置（不包含）</summary>
+			public int End;
+		}
+
+		/// <summary>
+		/// <para>收集脚本中 using 语句引入的命名空间</para>
+		/// <para>命名空间不是类型，因此不按类型着色</para>
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <returns>命名空间名称的范围</returns>
+		private static List<NameRange> CollectUsingNamespaces(string script)
+		{
+			var result = new List<NameRange>();
+			if (string.IsNullOrEmpty(script)) return result;
+
+			foreach (TemplateStatementOccurrence statement in TemplateStatement.FindAll(script))
+			{
+				if (statement.Kind != TemplateStatementKind.Using) continue;
+				if (string.IsNullOrEmpty(statement.Namespace)) continue;
+				// 命名空间紧跟在关键字之后
+				int start = statement.Start + statement.Length;
+				while (start < script.Length && char.IsWhiteSpace(script[start])) start++;
+				result.Add(new NameRange { Start = start, End = start + statement.Namespace.Length });
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// 位置是否在某个范围之内
+		/// </summary>
+		/// <param name="ranges">范围</param>
+		/// <param name="offset">位置</param>
+		private static bool IsInRange(List<NameRange> ranges, int offset)
+		{
+			if (ranges == null || ranges.Count == 0) return false;
+			foreach (NameRange range in ranges)
+			{
+				if (offset >= range.Start && offset < range.End) return true;
+			}
+			return false;
 		}
 
 		/// <summary>
@@ -356,8 +432,10 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		/// <param name="script">脚本内容</param>
 		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <param name="namespacePositions">命名空间各段的位置（累加，命名空间不按类型着色）</param>
 		/// <returns>名称的起始位置与着色种类</returns>
-		private static Dictionary<int, TemplateClassificationKind> CollectTypePositions(string script, int contentStart)
+		private static Dictionary<int, TemplateClassificationKind> CollectTypePositions(string script, int contentStart,
+			HashSet<int> namespacePositions)
 		{
 			var result = new Dictionary<int, TemplateClassificationKind>();
 			foreach (Match match in _methodRegex.Matches(script))
@@ -369,7 +447,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 				// 返回类型
 				Group typeGroup = match.Groups["type"];
-				if (typeGroup.Success) AddNameSegments(result, script, contentStart, typeGroup.Index);
+				if (typeGroup.Success) AddNameSegments(result, script, contentStart, typeGroup.Index, namespacePositions);
 				// 参数类型
 				Group argsGroup = match.Groups["args"];
 				if (!argsGroup.Success) continue;
@@ -381,7 +459,7 @@ namespace AScriptToolkit.TemplateLanguage
 					if (typeMatch.Success)
 					{
 						AddNameSegments(result, script, contentStart,
-							argsGroup.Index + offset + typeMatch.Groups["type"].Index);
+							argsGroup.Index + offset + typeMatch.Groups["type"].Index, namespacePositions);
 					}
 					offset += part.Length + 1;
 				}
@@ -390,13 +468,13 @@ namespace AScriptToolkit.TemplateLanguage
 			// catch (Exception ex)
 			foreach (Match match in _catchRegex.Matches(script))
 			{
-				AddNameSegments(result, script, contentStart, match.Groups["type"].Index);
+				AddNameSegments(result, script, contentStart, match.Groups["type"].Index, namespacePositions);
 			}
 
 			// new 之后的对象类型、泛型类型及其类型参数、语句中声明的类型
 			foreach (int position in ScriptTypePositionScanner.Collect(script, contentStart))
 			{
-				AddNameSegments(result, script, contentStart, position - contentStart);
+				AddNameSegments(result, script, contentStart, position - contentStart, namespacePositions);
 			}
 			return result;
 		}
@@ -409,8 +487,9 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="script">脚本内容</param>
 		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
 		/// <param name="offset">名称在脚本内容中的起始位置</param>
+		/// <param name="namespacePositions">命名空间各段的位置（累加）</param>
 		private static void AddNameSegments(Dictionary<int, TemplateClassificationKind> result, string script,
-			int contentStart, int offset)
+			int contentStart, int offset, HashSet<int> namespacePositions)
 		{
 			if (offset < 0 || offset >= script.Length) return;
 
@@ -434,11 +513,13 @@ namespace AScriptToolkit.TemplateLanguage
 
 			for (int k = 0; k < starts.Count; k++)
 			{
-				// 最后一段是类型，前面各段是命名空间（不按类型着色）
-				TemplateClassificationKind kind = k == starts.Count - 1
-					? TemplateClassificationKind.Type
-					: TemplateClassificationKind.Identifier;
-				result[contentStart + starts[k]] = kind;
+				// 最后一段是类型，前面各段是命名空间（不按类型着色，也不着色）
+				if (k < starts.Count - 1)
+				{
+					if (namespacePositions != null) namespacePositions.Add(contentStart + starts[k]);
+					continue;
+				}
+				result[contentStart + starts[k]] = TemplateClassificationKind.Type;
 			}
 		}
 
@@ -450,6 +531,129 @@ namespace AScriptToolkit.TemplateLanguage
 		private static bool IsIdentifierChar(char c)
 		{
 			return char.IsLetterOrDigit(c) || c == '_';
+		}
+
+		/// <summary>
+		/// <para>收集命名空间限定的名称</para>
+		/// <para>形如 System.Text.Encoding.UTF8：</para>
+		/// <para>- 命名空间的各段（System、Text）不是类型，不着色；</para>
+		/// <para>- 类型段（Encoding）按类型着色；</para>
+		/// <para>- 类型之后的成员（UTF8）按字段着色（后面是括号的是方法）。</para>
+		/// </summary>
+		/// <param name="tokens">记号</param>
+		/// <param name="script">脚本内容</param>
+		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <param name="visibleLocals">可见的局部变量</param>
+		/// <param name="namespacePositions">命名空间各段的位置（累加）</param>
+		/// <param name="namePositions">作为类型使用的名称（累加）</param>
+		/// <param name="memberPositions">类型之后的成员（累加）</param>
+		private static void CollectQualifiedNames(List<ScriptToken> tokens, string script, int contentStart,
+			HashSet<string> visibleLocals, HashSet<int> namespacePositions,
+			Dictionary<int, TemplateClassificationKind> namePositions,
+			Dictionary<int, TemplateClassificationKind> memberPositions)
+		{
+			if (tokens == null || tokens.Count == 0) return;
+
+			for (int i = 0; i < tokens.Count; i++)
+			{
+				if (tokens[i].Kind != ScriptTokenKind.Identifier) continue;
+
+				// 以点号连接的名称
+				var chain = new List<ScriptToken>();
+				chain.Add(tokens[i]);
+				int j = i + 1;
+				while (j < tokens.Count && tokens[j].Kind == ScriptTokenKind.Identifier
+					&& IsDotSeparator(script, contentStart, chain[chain.Count - 1], tokens[j]))
+				{
+					chain.Add(tokens[j]);
+					j++;
+				}
+				if (chain.Count < 2) continue;
+
+				// 名称中的类型：最后一段是类型，前面的各段是命名空间
+				int typeIndex = -1;
+				for (int k = chain.Count - 1; k >= 0; k--)
+				{
+					string word = GetWord(script, contentStart, chain[k]);
+					if (!IsKnownTypeName(word)) continue;
+					// 同名的局部变量优先
+					if (visibleLocals != null && visibleLocals.Contains(word)) break;
+					// 前面的各段必须是命名空间：不是类型，也不是局部变量
+					bool namespaceLike = true;
+					for (int m = 0; m < k; m++)
+					{
+						string segment = GetWord(script, contentStart, chain[m]);
+						if (IsKnownTypeName(segment)
+							|| (visibleLocals != null && visibleLocals.Contains(segment)))
+						{
+							namespaceLike = false;
+							break;
+						}
+					}
+					if (!namespaceLike) break;
+					typeIndex = k;
+					break;
+				}
+				if (typeIndex < 0) continue;
+
+				// 命名空间的各段不是类型，不着色
+				for (int m = 0; m < typeIndex; m++)
+				{
+					if (namespacePositions != null) namespacePositions.Add(chain[m].Start);
+				}
+				// 类型段按类型着色
+				namePositions[chain[typeIndex].Start] = TemplateClassificationKind.Type;
+				// 类型之后的成员：字段（后面是括号的是方法）
+				for (int m = typeIndex + 1; m < chain.Count; m++)
+				{
+					bool isMethod = IsFollowedByParen(script, contentStart, chain[m]);
+					memberPositions[chain[m].Start] = isMethod
+						? TemplateClassificationKind.Method
+						: TemplateClassificationKind.Field;
+				}
+			}
+		}
+
+		/// <summary>
+		/// 取记号对应的文字
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <param name="token">记号</param>
+		private static string GetWord(string script, int contentStart, ScriptToken token)
+		{
+			int offset = token.Start - contentStart;
+			if (offset < 0 || offset + token.Length > script.Length) return string.Empty;
+			return script.Substring(offset, token.Length);
+		}
+
+		/// <summary>
+		/// 两个记号之间是不是只有点号
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <param name="previous">前一个记号</param>
+		/// <param name="next">后一个记号</param>
+		private static bool IsDotSeparator(string script, int contentStart, ScriptToken previous, ScriptToken next)
+		{
+			int start = previous.End - contentStart;
+			int end = next.Start - contentStart;
+			if (start < 0 || end > script.Length || start >= end) return false;
+			string between = script.Substring(start, end - start).Trim();
+			return string.Equals(between, ".", StringComparison.Ordinal);
+		}
+
+		/// <summary>
+		/// 记号后面是不是紧跟着左括号
+		/// </summary>
+		/// <param name="script">脚本内容</param>
+		/// <param name="contentStart">脚本内容在文档中的起始位置</param>
+		/// <param name="token">记号</param>
+		private static bool IsFollowedByParen(string script, int contentStart, ScriptToken token)
+		{
+			int i = token.End - contentStart;
+			while (i < script.Length && char.IsWhiteSpace(script[i])) i++;
+			return i < script.Length && script[i] == '(';
 		}
 
 		/// <summary>
