@@ -488,6 +488,17 @@ namespace AScriptToolkit.TemplateLanguage
 							return null;
 						}
 					}
+					else
+					{
+						// 不是一个匿名类型：按类型查成员
+						// （项目自身的类型来自源文件，例如 Order 的 Amount 是 decimal）
+						ScriptTypeReference member = ScriptExpressionResolver.GetMemberType(document, baseType, memberName);
+						if (member != null)
+						{
+							if (!string.IsNullOrEmpty(member.TypeName)) return member.TypeName;
+							if (member.ClrType != null) return ScriptTypeResolver.GetWrittenTypeName(member.ClrType);
+						}
+					}
 				}
 			}
 

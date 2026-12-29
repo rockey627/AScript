@@ -790,6 +790,37 @@ var r3 = list.Select(a=>new {a.Amount,a.OrderNo});
 		}
 
 		[TestMethod]
+		public void 匿名类型属性定义悬停时提示属性的类型_Order()
+		{
+			// 成员访问的写法（new { a.Amount }）：属性的类型按成员的类型推断
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@{ var list = new List<Order>(); var r3 = list.Select(a=>new {a.Amount,a.OrderNo}); }";
+				var document = TemplateDocument.Parse(text);
+				int position = text.IndexOf("Amount") + 2;
+
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "Amount没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) decimal 'a.Amount");
+				StringAssert.Contains(hover.Description, "'a 是 new { decimal Amount, string OrderNo }");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
 		public void 泛型方法按实参推断普通类型()
 		{
 			// Select 的类型参数按实参推断（lambda 的返回值是 int）
