@@ -80,14 +80,16 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void 已经加过双斜杠的脚本行不再重复添加()
+		public void 已经加过双斜杠的脚本行要重复添加()
 		{
 			string text = "@{ //var a = 1; }";
 			var document = TemplateDocument.Parse(text);
 
 			var edits = TemplateComment.Comment(document, 3, 12);
 
-			Assert.AreEqual(0, edits.Count);
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual("@{ ////var a = 1; }", Apply(text, edits));
 		}
 
 		[TestMethod]
@@ -140,6 +142,47 @@ namespace AScriptToolkit.Test.UnitTests
 			var edits = TemplateComment.Uncomment(document, 3, 10);
 
 			Assert.AreEqual(0, edits.Count);
+		}
+
+		[TestMethod]
+		public void 脚本文件中的多行选中文本每行都加双斜杠()
+		{
+			string text = "var a = 1;\nvar b = 2;";
+			var document = TemplateDocument.ParseScript(text);
+
+			var edits = TemplateComment.Comment(document, 0, text.Length);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(0, edits[0].Start);
+			Assert.AreEqual(11, edits[1].Start);
+			Assert.AreEqual("//var a = 1;\n//var b = 2;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本文件中取消双斜杠注释()
+		{
+			string text = "//var a = 1;\n//var b = 2;";
+			var document = TemplateDocument.ParseScript(text);
+
+			var edits = TemplateComment.Uncomment(document, 0, text.Length);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(0, edits[0].Start);
+			Assert.AreEqual(13, edits[1].Start);
+			Assert.AreEqual("var a = 1;\nvar b = 2;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本文件中没有选中文本时按光标所在行注释()
+		{
+			string text = "var a = 1;\nvar b = 2;";
+			var document = TemplateDocument.ParseScript(text);
+
+			var edits = TemplateComment.Comment(document, 14, 0);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(11, edits[0].Start);
+			Assert.AreEqual("var a = 1;\n//var b = 2;", Apply(text, edits));
 		}
 
 		/// <summary>

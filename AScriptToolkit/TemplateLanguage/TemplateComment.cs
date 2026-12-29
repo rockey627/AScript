@@ -155,11 +155,7 @@ namespace AScriptToolkit.TemplateLanguage
 					{
 						if (comment)
 						{
-							// 已经注释过的行不再加注释
-							if (!(text[insert] == '/' && insert + 1 < limit && text[insert + 1] == '/'))
-							{
-								result.Add(new TemplateTextEdit(insert, 0, "//"));
-							}
+							result.Add(new TemplateTextEdit(insert, 0, "//"));
 						}
 						else
 						{

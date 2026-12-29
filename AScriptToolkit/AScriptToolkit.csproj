@@ -53,7 +53,7 @@
     <Compile Include="Editor\AScriptBraceMatchTagger.cs" />
     <Compile Include="Editor\AScriptClassifier.cs" />
     <Compile Include="Editor\AScriptCommandHandler.cs" />
-    <Compile Include="Editor\AScriptCommandIds.cs" />
+    <Compile Include="Editor\AScriptCommentCommandHandler.cs" />
     <Compile Include="Editor\AScriptCompletionCommitManager.cs" />
     <Compile Include="Editor\AScriptCompletionItemManager.cs" />
     <Compile Include="Editor\AScriptCompletionItems.cs" />
@@ -64,7 +64,6 @@
     <Compile Include="Editor\AScriptLog.cs" />
     <Compile Include="Editor\AScriptOutliningTagger.cs" />
     <Compile Include="Editor\AScriptQuickInfoSource.cs" />
-    <Compile Include="Editor\AScriptTextViewTracker.cs" />
     <Compile Include="TemplateLanguage\AScriptSymbols.cs" />
     <Compile Include="TemplateLanguage\AssemblyMemoryLoader.cs" />
     <Compile Include="TemplateLanguage\MiniJson.cs" />
@@ -105,17 +104,6 @@
     <None Include="source.extension.vsixmanifest">
       <SubType>Designer</SubType>
     </None>
-    <!-- 命令表：定义折叠、展开、注释、取消注释的命令与快捷键 -->
-    <None Include="AScriptToolkit.vsct" />
-    <VSCTCompile Include="AScriptToolkit.vsct">
-      <DeploymentSource>All</DeploymentSource>
-    </VSCTCompile>
-    <!-- 命令表编译后合并进该资源，最终以 AScriptToolkit.ctmenu 的名字嵌入程序集 -->
-    <EmbeddedResource Include="AScriptToolkit.resx">
-      <MergeWithCTO>true</MergeWithCTO>
-      <ManifestResourceName>AScriptToolkit.ctmenu</ManifestResourceName>
-      <GenerateSource>false</GenerateSource>
-    </EmbeddedResource>
   </ItemGroup>
   <!-- 项目项模板：安装 VSIX 后可在“添加新项”窗口中选择 -->
   <ItemGroup>

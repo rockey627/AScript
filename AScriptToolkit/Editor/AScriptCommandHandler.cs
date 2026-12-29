@@ -3,75 +3,26 @@ using System.Collections.Generic;
 using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.Text;
 using Microsoft.VisualStudio.Text.Editor;
-using Microsoft.VisualStudio.Text.Outlining;
 
 namespace AScriptToolkit.Editor
 {
 	/// <summary>
-	/// <para>AScript 扩展的命令实现</para>
-	/// <para>折叠、展开使用编辑器的折叠管理器，注释、取消注释按模板的规则处理</para>
+	/// <para>按模板的规则注释、取消注释</para>
+	/// <para>脚本块内的文本每行前加 //，普通文本用 @* *@ 包裹</para>
 	/// </summary>
 	internal static class AScriptCommandHandler
-	{
-		/// <summary>
-		/// 执行命令
-		/// </summary>
-		public static void Execute(uint commandId)
-		{
-			ITextView view = AScriptTextViewTracker.FocusedView;
-			if (view == null) return;
-
-			switch (commandId)
-			{
-				case AScriptCommandIds.FoldAll:
-					CollapseAll(view);
-					break;
-				case AScriptCommandIds.UnfoldAll:
-					ExpandAll(view);
-					break;
-				case AScriptCommandIds.Comment:
-					ToggleComment(view, true);
-					break;
-				case AScriptCommandIds.Uncomment:
-					ToggleComment(view, false);
-					break;
-			}
-		}
-
-		/// <summary>
-		/// 折叠当前文档中所有可折叠的项
-		/// </summary>
-		private static void CollapseAll(ITextView view)
-		{
-			IOutliningManager manager = GetOutliningManager(view);
-			if (manager == null) return;
-			ITextSnapshot snapshot = view.TextSnapshot;
-			manager.CollapseAll(new SnapshotSpan(snapshot, 0, snapshot.Length), c => true);
-		}
-
-		/// <summary>
-		/// 展开当前文档中所有已折叠的项
-		/// </summary>
-		private static void ExpandAll(ITextView view)
-		{
-			IOutliningManager manager = GetOutliningManager(view);
-			if (manager == null) return;
-			ITextSnapshot snapshot = view.TextSnapshot;
-			manager.ExpandAll(new SnapshotSpan(snapshot, 0, snapshot.Length), c => true);
-		}
-
+{
 		/// <summary>
 		/// <para>注释或取消注释</para>
-		/// <para>只有 AScript 的模板文件与脚本文件才按模板的规则处理</para>
+		/// <para>返回 true 表示命令已经处理，不再由 VS 做默认处理</para>
 		/// </summary>
-		private static void ToggleComment(ITextView view, bool comment)
+		public static bool ApplyComment(ITextView view, ITextBuffer buffer, bool comment)
 		{
-			ITextBuffer buffer = view.TextBuffer;
-			if (buffer == null) return;
+			if (view == null || buffer == null) return false;
 
 			string text = buffer.CurrentSnapshot.GetText();
 			TemplateDocument document = AScriptDocumentParser.Parse(buffer, text);
-			if (document == null) return;
+			if (document == null) return false;
 
 			int start = 0;
 			int length = 0;
@@ -90,7 +41,7 @@ namespace AScriptToolkit.Editor
 			IList<TemplateTextEdit> edits = comment
 				? TemplateComment.Comment(document, start, length)
 				: TemplateComment.Uncomment(document, start, length);
-			if (edits.Count == 0) return;
+			if (edits.Count == 0) return true;
 
 			// 编辑位置都是相对原始文本的偏移量，从后往前应用才不会错位
 			var ordered = new List<TemplateTextEdit>(edits);
@@ -116,16 +67,7 @@ namespace AScriptToolkit.Editor
 				}
 				edit.Apply();
 			}
-		}
-
-		/// <summary>
-		/// 获取视图的折叠管理器
-		/// </summary>
-		private static IOutliningManager GetOutliningManager(ITextView view)
-		{
-			IOutliningManagerService service = AScriptTextViewTracker.OutliningManagerService;
-			if (service == null) return null;
-			return service.GetOutliningManager(view);
+			return true;
 		}
 	}
 }
