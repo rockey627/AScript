@@ -277,8 +277,14 @@ namespace AScriptToolkit.TemplateLanguage
 					break;
 				}
 				if (exists) continue;
-				string description = LinqRangeVariableType.GetDisplayText(document, region, variables,
-					rangeVariable.Name, rangeVariable.Source);
+				string typeName = LinqRangeVariableType.Infer(document, region, variables, rangeVariable.Source);
+				string description = LinqRangeVariableType.GetDisplayText(rangeVariable.Name, typeName);
+				// 匿名类型的范围变量：给出匿名类型的定义（与悬停提示一致）
+				string anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+				if (!string.IsNullOrEmpty(anonymousDescription))
+				{
+					description = description + "\n" + anonymousDescription;
+				}
 				items.Add(new TemplateCompletionEntry(rangeVariable.Name, rangeVariable.Name, description,
 					TemplateCompletionKind.Variable));
 			}
@@ -2285,6 +2291,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 			string description = variable.DisplayText;
 			string anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(variable.TypeName, variables);
+			if (string.IsNullOrEmpty(anonymousDescription))
+			{
+				// 变量的类型中包含匿名类型时（例如 IEnumerable<'a>），给出匿名类型的定义
+				anonymousDescription = TemplateAnonymousType.GetElementDescription(
+					ScriptTypeResolver.GetElementTypeName(variable.TypeName), variables);
+			}
 			if (string.IsNullOrEmpty(anonymousDescription)) return description;
 			if (string.IsNullOrEmpty(description)) return anonymousDescription;
 			return description + "\n" + anonymousDescription;

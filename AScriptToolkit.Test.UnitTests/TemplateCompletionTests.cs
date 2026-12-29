@@ -618,6 +618,59 @@ var result = query1.Where(item=>item);}";
 		}
 
 		[TestMethod]
+		public void Test26()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+var q = from c in list2
+		where c.ProductCount > 3
+		orderby c.Amount descending
+		select new { c.OrderNo, c.Amount, Tot=c.Amount };
+var r5 = q.Where(a=>a);}";
+			var document = TemplateDocument.Parse(text);
+
+			int caret = text.Length - 3;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
+			Console.WriteLine(result.Items[0].Description);
+			StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
+			StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+		}
+
+		[TestMethod]
+		public void Test26_2()
+		{
+			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+			string text = @"
+@{
+var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+var r4 = list2.Where(a=>a.Amount>5 && a.OrderNo=="""");
+var q = from c in list2
+		where c.ProductCount > 3
+		orderby c.Amount descending
+		select new { c.OrderNo, c.Amount, Tot=c.Amount };
+var r5 = q.Where(a=>a);}";
+			var document = TemplateDocument.Parse(text);
+
+			int caret = text.Length - 3;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
+			Console.WriteLine(result.Items[0].Description);
+			StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
+			StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+		}
+
+		[TestMethod]
 		public void 补全列表中包含匿名类型时拼接匿名类型的定义()
 		{
 			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆
@@ -628,6 +681,38 @@ var result = query1.Where(item=>item);}";
 
 			Assert.IsTrue(HasItem(result, "ToList"), "补全列表中没有 ToList");
 			string description = GetDescription(result, "ToList");
+			StringAssert.Contains(description, "'a 是 new { int Age, string Name }");
+		}
+
+		/// <summary>
+		/// <para>LINQ 查询的范围变量（from item in query 中的 item）类型是匿名类型时，</para>
+		/// <para>补全项的说明中要给出匿名类型的定义</para>
+		/// </summary>
+		[TestMethod]
+		public void 补全列表中的匿名类型范围变量附带匿名类型的定义()
+		{
+			string text = "@{ var list = new List<int>(); var query = list.Select(x=> new { Age = x, Name = 'x' }); var r = from item in query select item.Age; }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("select item.Age", StringComparison.Ordinal) + "select ".Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "item"), "补全列表中没有 item");
+			string description = GetDescription(result, "item");
+			StringAssert.Contains(description, "'a 是 new { int Age, string Name }");
+		}
+
+		/// <summary>
+		/// <para>变量的类型中包含匿名类型时（例如 IEnumerable&lt;'a&gt;），</para>
+		/// <para>补全项的说明中要给出匿名类型的定义</para>
+		/// </summary>
+		[TestMethod]
+		public void 补全列表中元素是匿名类型的变量附带匿名类型的定义()
+		{
+			string text = "@{ var list = new List<int>(); var query = list.Select(x=> new { Age = x, Name = 'x' }); var r = from item in query select item.Age; }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("select item.Age", StringComparison.Ordinal) + "select ".Length;
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "query"), "补全列表中没有 query");
+			string description = GetDescription(result, "query");
 			StringAssert.Contains(description, "'a 是 new { int Age, string Name }");
 		}
 
