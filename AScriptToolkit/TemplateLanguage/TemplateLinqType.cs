@@ -27,6 +27,25 @@ namespace AScriptToolkit.TemplateLanguage
 	public static class LinqQueryType
 	{
 		/// <summary>
+		/// <para>查询中的范围变量</para>
+		/// <para>例如 from a1 in list 中的 a1</para>
+		/// </summary>
+		private sealed class RangeVariableInfo
+		{
+			/// <summary>变量名</summary>
+			public string Name { get; set; }
+
+			/// <summary>数据源表达式</summary>
+			public string Source { get; set; }
+
+			/// <summary>数据源表达式的结束位置</summary>
+			public int SourceEnd { get; set; }
+
+			/// <summary>变量名的类型（数据源的元素类型）</summary>
+			public string ElementType { get; set; }
+		}
+
+		/// <summary>
 		/// <para>是否是查询表达式</para>
 		/// <para>查询表达式以 from 开头（from x in list select x）</para>
 		/// </summary>
@@ -54,35 +73,22 @@ namespace AScriptToolkit.TemplateLanguage
 			if (string.IsNullOrEmpty(query)) return info;
 
 			string text = query.Trim();
-			int i = 0;
-			SkipWhitespace(text, ref i);
-			string keyword;
-			if (!ReadWord(text, ref i, out keyword) || !string.Equals(keyword, "from", StringComparison.Ordinal))
-			{
-				return info;
-			}
 
-			// 范围变量：from x in list 中的 x
-			SkipWhitespace(text, ref i);
-			string rangeVariable;
-			if (!ReadWord(text, ref i, out rangeVariable)) return info;
-
-			// 数据源：in 之后的部分
-			SkipWhitespace(text, ref i);
-			string inKeyword;
-			if (!ReadWord(text, ref i, out inKeyword) || !string.Equals(inKeyword, "in", StringComparison.Ordinal))
-			{
-				return info;
-			}
-			SkipWhitespace(text, ref i);
-			string source = ReadSource(text, ref i);
-			if (string.IsNullOrEmpty(source)) return info;
+			// 查询中的范围变量（可以有多个 from、join 子句）
+			List<RangeVariableInfo> rangeVariables = ReadRangeVariables(text);
+			if (rangeVariables.Count == 0) return info;
 
 			// select 之后的表达式
-			string selectExpression = ReadSelectExpression(text, i);
+			string selectExpression = ReadSelectExpression(text, rangeVariables[0].SourceEnd);
 			if (string.IsNullOrEmpty(selectExpression)) return info;
 
-			string elementType = ResolveElementType(document, region, variables, rangeVariable, source,
+			foreach (RangeVariableInfo rangeVariable in rangeVariables)
+			{
+				rangeVariable.ElementType = LinqRangeVariableType.Infer(document, region, variables,
+					rangeVariable.Source);
+			}
+
+			string elementType = ResolveElementType(document, region, variables, rangeVariables,
 				selectExpression, info);
 			if (string.IsNullOrEmpty(elementType)) return info;
 			info.TypeName = "IEnumerable<" + elementType + ">";
@@ -95,36 +101,34 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="document">模板文档</param>
 		/// <param name="region">脚本区域</param>
 		/// <param name="variables">可见的变量</param>
-		/// <param name="rangeVariable">范围变量的名字</param>
-		/// <param name="source">数据源表达式</param>
+		/// <param name="rangeVariables">查询中的范围变量</param>
 		/// <param name="selectExpression">select 之后的表达式</param>
 		/// <param name="info">结果（元素是匿名类型时在其中给出元素的说明）</param>
 		private static string ResolveElementType(TemplateDocument document, TemplateRegion region,
-			IList<ScriptVariable> variables, string rangeVariable, string source, string selectExpression,
-			LinqQueryTypeInfo info)
+			IList<ScriptVariable> variables, List<RangeVariableInfo> rangeVariables,
+			string selectExpression, LinqQueryTypeInfo info)
 		{
-			string sourceElementType = LinqRangeVariableType.Infer(document, region, variables, source);
+			IList<ScriptVariable> scope = GetScopeVariables(variables, rangeVariables);
 
 			// select new { ... }：元素是匿名类型
 			TemplateAnonymousType.Declaration anonymous =
 				TemplateAnonymousType.ParseExpression(selectExpression, 0);
 			if (anonymous != null)
 			{
-				IList<ScriptVariable> scope = GetScopeVariables(variables, rangeVariable, sourceElementType);
 				info.ElementDescription = TemplateAnonymousType.GetTypeDescription(anonymous.Properties,
 					p => TemplateAnonymousType.GetPropertyTypeName(document, region, scope, p));
 				return TemplateAnonymousType.TypeName;
 			}
 
 			// select 范围变量：元素是数据源的元素类型
-			if (string.Equals(selectExpression.Trim(), rangeVariable, StringComparison.Ordinal))
+			foreach (RangeVariableInfo rangeVariable in rangeVariables)
 			{
-				return sourceElementType;
+				if (!string.Equals(selectExpression.Trim(), rangeVariable.Name, StringComparison.Ordinal)) continue;
+				return rangeVariable.ElementType;
 			}
 
 			// select 其它表达式：按表达式的类型
-			IList<ScriptVariable> scopeVariables = GetScopeVariables(variables, rangeVariable, sourceElementType);
-			ScriptTypeReference reference = ScriptExpressionResolver.Resolve(document, scopeVariables,
+			ScriptTypeReference reference = ScriptExpressionResolver.Resolve(document, scope,
 				selectExpression, null);
 			if (reference == null) return null;
 			if (reference.ClrType != null) return ScriptTypeResolver.GetWrittenTypeName(reference.ClrType);
@@ -136,17 +140,78 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>范围变量的类型是数据源的元素类型</para>
 		/// </summary>
 		/// <param name="variables">可见的变量</param>
-		/// <param name="rangeVariable">范围变量的名字</param>
-		/// <param name="elementType">范围变量的类型</param>
+		/// <param name="rangeVariables">查询中的范围变量</param>
 		private static IList<ScriptVariable> GetScopeVariables(IList<ScriptVariable> variables,
-			string rangeVariable, string elementType)
+			List<RangeVariableInfo> rangeVariables)
 		{
 			var result = new List<ScriptVariable>();
-			if (!string.IsNullOrEmpty(rangeVariable) && !string.IsNullOrEmpty(elementType))
+			if (rangeVariables != null)
 			{
-				result.Add(new ScriptVariable(rangeVariable, elementType, "范围变量", false));
+				foreach (RangeVariableInfo rangeVariable in rangeVariables)
+				{
+					if (string.IsNullOrEmpty(rangeVariable.Name)) continue;
+					if (string.IsNullOrEmpty(rangeVariable.ElementType)) continue;
+					result.Add(new ScriptVariable(rangeVariable.Name, rangeVariable.ElementType,
+						"范围变量", false));
+				}
 			}
 			if (variables != null) result.AddRange(variables);
+			return result;
+		}
+
+		/// <summary>
+		/// <para>读出查询中所有的范围变量</para>
+		/// <para>from x in list、join y in other 中的 x、y</para>
+		/// </summary>
+		/// <param name="text">查询表达式的文本</param>
+		private static List<RangeVariableInfo> ReadRangeVariables(string text)
+		{
+			var result = new List<RangeVariableInfo>();
+			if (string.IsNullOrEmpty(text)) return result;
+
+			int i = 0;
+			while (i < text.Length)
+			{
+				if (!IsIdentifierStart(text[i]))
+				{
+					i++;
+					continue;
+				}
+				int wordStart = i;
+				while (i < text.Length && IsIdentifierChar(text[i])) i++;
+				string word = text.Substring(wordStart, i - wordStart);
+				// 只有 from、join 之后的名字是范围变量
+				if (!string.Equals(word, "from", StringComparison.Ordinal)
+					&& !string.Equals(word, "join", StringComparison.Ordinal))
+				{
+					continue;
+				}
+
+				// 范围变量的名字
+				SkipWhitespace(text, ref i);
+				int nameStart = i;
+				while (i < text.Length && IsIdentifierChar(text[i])) i++;
+				string name = text.Substring(nameStart, i - nameStart);
+				if (name.Length == 0) continue;
+
+				// 数据源：in 之后的部分
+				SkipWhitespace(text, ref i);
+				int inStart = i;
+				while (i < text.Length && IsIdentifierChar(text[i])) i++;
+				string inWord = text.Substring(inStart, i - inStart);
+				if (!string.Equals(inWord, "in", StringComparison.Ordinal)) continue;
+
+				SkipWhitespace(text, ref i);
+				string source = ReadSource(text, ref i);
+				if (string.IsNullOrEmpty(source)) continue;
+
+				result.Add(new RangeVariableInfo
+				{
+					Name = name,
+					Source = source,
+					SourceEnd = i,
+				});
+			}
 			return result;
 		}
 

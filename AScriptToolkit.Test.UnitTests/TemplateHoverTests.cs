@@ -790,6 +790,118 @@ var r3 = list.Select(a=>new {a.Amount,a.OrderNo});
 		}
 
 		[TestMethod]
+		public void Test20_Order_Select2()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"@{ 
+var list = new List<Order>();
+var q2 = from a1 in list
+		from b in list
+		where a1.OrderNo == b.OrderNo
+		select new { a1.OrderNo, b.Amount };
+}";
+				var document = TemplateDocument.Parse(text);
+
+				{
+					int position = text.IndexOf("q2") + 1;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "q2没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q2");
+					StringAssert.Contains(hover.Description, "'a 是 new { string OrderNo, decimal Amount }");
+				}
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test20_Order_Select3()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"@{ 
+var list = new List<Order>();
+var values = new List<int>();
+var q2 = from a1 in list
+		from b in list
+		left join c in values on 1 equals c
+		where a1.OrderNo == b.OrderNo
+		select new { a1.OrderNo, b.Amount, c };
+}";
+				var document = TemplateDocument.Parse(text);
+
+				{
+					int position = text.IndexOf("q2") + 1;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "q2没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q2");
+					StringAssert.Contains(hover.Description, "'a 是 new { string OrderNo, decimal Amount, int c }");
+				}
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void 多个from子句的查询结果类型是范围变量的类型_Order()
+		{
+			// 查询有多个 from 子句时，select 之后的范围变量决定元素类型
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@{ var list = new List<Order>(); var q = from a1 in list from b in list select b; }";
+				var document = TemplateDocument.Parse(text);
+				int position = text.IndexOf("var q") + "var ".Length;
+
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "q没有悬停提示");
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<Order> q");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
 		public void 匿名类型属性定义悬停时提示属性的类型_Order()
 		{
 			// 成员访问的写法（new { a.Amount }）：属性的类型按成员的类型推断
