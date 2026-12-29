@@ -156,6 +156,7 @@ namespace AScriptToolkit.Test.UnitTests
 				+ "	public class Order" + Environment.NewLine
 				+ "	{" + Environment.NewLine
 				+ "		public string OrderNo { get; set; }" + Environment.NewLine
+				+"		public decimal Amount { get; set; }" + Environment.NewLine
 				+ "	}" + Environment.NewLine
 				+ "}" + Environment.NewLine);
 
@@ -492,12 +493,24 @@ var list = new List<int>();
 var query = from a in list select new { Age = a, Name="""" };
 }";
 			var document = TemplateDocument.Parse(text);
-			int position = text.IndexOf("query") + 2;
-			var hover = TemplateHover.GetHover(document, position);
 
-			Assert.IsNotNull(hover, "没有悬停提示");
-			StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> query");
-			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			{
+				int position = text.IndexOf("query") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> query");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+
+			{
+				int position = text.IndexOf("Age = a") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Age");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
 		}
 
 		[TestMethod]
@@ -652,13 +665,25 @@ var result = query1.Select(item=>new {Height=item.Age});
 }";
 			var document = TemplateDocument.Parse(text);
 
-			int position = text.IndexOf("item") + 2;
-			var hover = TemplateHover.GetHover(document, position);
+			{
+				int position = text.IndexOf("item") + 2;
+				var hover = TemplateHover.GetHover(document, position);
 
-			Assert.IsNotNull(hover, "item没有悬停提示");
-			// Select 的返回类型是 IEnumerable（不是 List）
-			StringAssert.Contains(hover.Description, "(局部变量) 'a item");
-			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+				Assert.IsNotNull(hover, "item没有悬停提示");
+				// Select 的返回类型是 IEnumerable（不是 List）
+				StringAssert.Contains(hover.Description, "(局部变量) 'a item");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+
+			{
+				int position = text.IndexOf("Height") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "Height没有悬停提示");
+				// Select 的返回类型是 IEnumerable（不是 List）
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Height");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Height }");
+			}
 		}
 
 		[TestMethod]
@@ -673,14 +698,26 @@ var result = from item in query1 select new { Height = item.Age };
 }";
 			var document = TemplateDocument.Parse(text);
 
-			int position = text.IndexOf("item") + 2;
-			var hover = TemplateHover.GetHover(document, position);
+			{
+				int position = text.IndexOf("item") + 2;
+				var hover = TemplateHover.GetHover(document, position);
 
-			Assert.IsNotNull(hover, "item没有悬停提示");
-			Console.WriteLine(hover.Description);
-			// Select 的返回类型是 IEnumerable（不是 List）
-			StringAssert.Contains(hover.Description, "(范围变量) 'a item");
-			StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+				Assert.IsNotNull(hover, "item没有悬停提示");
+				Console.WriteLine(hover.Description);
+				// Select 的返回类型是 IEnumerable（不是 List）
+				StringAssert.Contains(hover.Description, "(范围变量) 'a item");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age, string Name }");
+			}
+
+			{
+				int position = text.IndexOf("Height") + 2;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "Height没有悬停提示");
+				// Select 的返回类型是 IEnumerable（不是 List）
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Height");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Height }");
+			}
 		}
 
 		[TestMethod]
@@ -706,6 +743,53 @@ var result = query1.Where(item=>item.Age>0);
 		}
 
 		[TestMethod]
+		public void Test20_Order_Select()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"@{ 
+var list = new List<Order>();
+var r3 = list.Select(a=>new {a.Amount,a.OrderNo});
+}";
+				var document = TemplateDocument.Parse(text);
+
+				{
+					int position = text.IndexOf("Select") + 2;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "Select没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(扩展方法) IEnumerable<'a> IEnumerable<Order>.Select(Func<Order, 'a> selector)");
+					StringAssert.Contains(hover.Description, "'a 是 new { decimal Amount, string OrderNo }");
+				}
+
+				{
+					int position = text.IndexOf("r3") + 1;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "r3没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> r3");
+					StringAssert.Contains(hover.Description, "'a 是 new { decimal Amount, string OrderNo }");
+				}
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
 		public void 泛型方法按实参推断普通类型()
 		{
 			// Select 的类型参数按实参推断（lambda 的返回值是 int）
@@ -717,6 +801,52 @@ var result = query1.Where(item=>item.Age>0);
 
 			Assert.IsNotNull(hover, "result没有悬停提示");
 			StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<int> result");
+		}
+
+		[TestMethod]
+		public void 匿名类型属性的类型是范围变量()
+		{
+			// 属性的值是查询的范围变量时，类型是范围变量的类型
+			string text = "@{ var list = new List<int>(); var q = from a in list where a > 0 select new { Age = a }; }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("Age = a") + 2;
+
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Age没有悬停提示");
+			StringAssert.Contains(hover.Description, "(属性) int 'a.Age");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age }");
+		}
+
+		[TestMethod]
+		public void 匿名类型属性的类型是范围变量的成员_Order()
+		{
+			// Order 是项目自身的类型：属性的值是范围变量的成员时，类型按成员的类型推断
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = "@{ var list = new List<Order>(); var q = from o in list select new { No = o.OrderNo }; }";
+				var document = TemplateDocument.Parse(text);
+				int position = text.IndexOf("No = o") + 2;
+
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "No没有悬停提示");
+				StringAssert.Contains(hover.Description, "(属性) string 'a.No");
+				StringAssert.Contains(hover.Description, "'a 是 new { string No }");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
 		}
 
 	}

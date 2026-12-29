@@ -216,6 +216,24 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取某个类型中成员的类型</para>
+		/// <para>类型可以是程序集中的类型，也可以是项目自身的类型；</para>
+		/// <para>限定符不是变量时（例如 LINQ 查询的范围变量）用这个方法解析成员</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="typeName">限定符的类型名</param>
+		/// <param name="memberName">成员名</param>
+		/// <returns>解析失败返回 null</returns>
+		public static ScriptTypeReference GetMemberType(TemplateDocument document, string typeName,
+			string memberName)
+		{
+			if (string.IsNullOrEmpty(typeName) || string.IsNullOrEmpty(memberName)) return null;
+			ScriptTypeReference owner = ScriptTypeReference.FromTypeName(typeName);
+			if (owner == null) return null;
+			return ResolveMemberType(document, owner, memberName, false, null);
+		}
+
+		/// <summary>
 		/// <para>取点号前面的完整表达式</para>
 		/// <para>包含方法调用，例如 orders.OrderByDescending(a =&gt; a.Created).ToList</para>
 		/// </summary>
