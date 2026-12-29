@@ -1,0 +1,162 @@
+using System.Collections.Generic;
+using System.Text;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using AScriptToolkit.TemplateLanguage;
+
+namespace AScriptToolkit.Test.UnitTests
+{
+	/// <summary>
+	/// 模板注释与取消注释的相关测试
+	/// </summary>
+	[TestClass]
+	public class TemplateCommentTests
+	{
+		[TestMethod]
+		public void 脚本块中的选中文本在行首加双斜杠()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 10);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual("//", edits[0].Text);
+			Assert.AreEqual("@{ //var a = 1; }", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本块中的多行选中文本每行都加双斜杠()
+		{
+			string text = "@{\nvar a = 1;\nvar b = 2;\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 21);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual(14, edits[1].Start);
+			Assert.AreEqual("@{\n//var a = 1;\n//var b = 2;\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本行中的选中文本在行首加双斜杠()
+		{
+			string text = "@ var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 2, 10);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(2, edits[0].Start);
+			Assert.AreEqual("@ //var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 普通文本中的选中文本用注释标记包裹()
+		{
+			string text = "hello world";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 5);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(0, edits[0].Start);
+			Assert.AreEqual("@*", edits[0].Text);
+			Assert.AreEqual(5, edits[1].Start);
+			Assert.AreEqual("*@", edits[1].Text);
+			Assert.AreEqual("@*hello*@ world", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 选区首尾跨普通文本与脚本块时忽略()
+		{
+			string text = "abc@{ var a = 1; }def";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 1, 5);
+
+			Assert.AreEqual(0, edits.Count);
+		}
+
+		[TestMethod]
+		public void 已经加过双斜杠的脚本行不再重复添加()
+		{
+			string text = "@{ //var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 12);
+
+			Assert.AreEqual(0, edits.Count);
+		}
+
+		[TestMethod]
+		public void 没有选中文本时按光标所在行注释()
+		{
+			string text = "@ var a = 1;\n@ var b = 2;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 5, 0);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(2, edits[0].Start);
+			Assert.AreEqual("@ //var a = 1;\n@ var b = 2;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 取消脚本块中的双斜杠注释()
+		{
+			string text = "@{ //var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 3, 12);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual(2, edits[0].Length);
+			Assert.AreEqual("@{ var a = 1; }", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 取消普通文本的注释块标记()
+		{
+			string text = "@*hello*@";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 2, 5);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(0, edits[0].Start);
+			Assert.AreEqual(7, edits[1].Start);
+			Assert.AreEqual("hello", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 取消注释不会影响没有注释的脚本行()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 3, 10);
+
+			Assert.AreEqual(0, edits.Count);
+		}
+
+		/// <summary>
+		/// 应用编辑操作，返回编辑后的文本
+		/// <para>编辑位置都是相对原始文本的偏移量，因此从后往前应用才不会错位</para>
+		/// </summary>
+		private static string Apply(string text, IList<TemplateTextEdit> edits)
+		{
+			var builder = new StringBuilder(text);
+			var list = new List<TemplateTextEdit>(edits);
+			list.Sort((x, y) => y.Start.CompareTo(x.Start));
+			foreach (var edit in list)
+			{
+				builder.Remove(edit.Start, edit.Length);
+				builder.Insert(edit.Start, edit.Text);
+			}
+			return builder.ToString();
+		}
+	}
+}

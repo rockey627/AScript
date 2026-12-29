@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommandTable xmlns="http://schemas.microsoft.com/VisualStudio/2005-10-18/CommandTable" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+
+  <!-- VS 自身的命令编号与菜单编号 -->
+  <Extern href="stdidcmd.h" />
+  <Extern href="vsshlids.h" />
+
+  <Commands package="guidAScriptToolkitPackage">
+    <!-- 命令分组：挂在文本编辑器的右键菜单上 -->
+    <Groups>
+      <Group guid="guidAScriptToolkitCmdSet" id="MyMenuGroup" priority="0x0600">
+        <Parent guid="guidSHLMainMenu" id="IDM_VS_CTXT_CODEWIN" />
+      </Group>
+    </Groups>
+
+    <Buttons>
+      <!-- 折叠所有可折叠项 -->
+      <Button guid="guidAScriptToolkitCmdSet" id="cmdidAScriptFoldAll" priority="0x0100" type="Button">
+        <Parent guid="guidAScriptToolkitCmdSet" id="MyMenuGroup" />
+        <Strings>
+          <ButtonText>折叠所有可折叠项</ButtonText>
+          <CommandName>AScript 折叠所有可折叠项</CommandName>
+        </Strings>
+      </Button>
+      <!-- 展开所有已折叠的项 -->
+      <Button guid="guidAScriptToolkitCmdSet" id="cmdidAScriptUnfoldAll" priority="0x0101" type="Button">
+        <Parent guid="guidAScriptToolkitCmdSet" id="MyMenuGroup" />
+        <Strings>
+          <ButtonText>展开所有已折叠的项</ButtonText>
+          <CommandName>AScript 展开所有已折叠的项</CommandName>
+        </Strings>
+      </Button>
+      <!-- 注释选中的文本 -->
+      <Button guid="guidAScriptToolkitCmdSet" id="cmdidAScriptComment" priority="0x0102" type="Button">
+        <Parent guid="guidAScriptToolkitCmdSet" id="MyMenuGroup" />
+        <Strings>
+          <ButtonText>注释选中的文本</ButtonText>
+          <CommandName>AScript 注释选中的文本</CommandName>
+        </Strings>
+      </Button>
+      <!-- 取消注释 -->
+      <Button guid="guidAScriptToolkitCmdSet" id="cmdidAScriptUncomment" priority="0x0103" type="Button">
+        <Parent guid="guidAScriptToolkitCmdSet" id="MyMenuGroup" />
+        <Strings>
+          <ButtonText>取消注释</ButtonText>
+          <CommandName>AScript 取消注释</CommandName>
+        </Strings>
+      </Button>
+    </Buttons>
+  </Commands>
+
+  <!-- 快捷键：Ctrl+Alt+F 折叠 / Ctrl+Alt+E 展开 / Ctrl+Alt+C 注释 / Ctrl+Alt+U 取消注释 -->
+  <KeyBindings>
+    <KeyBinding guid="guidAScriptToolkitCmdSet" id="cmdidAScriptFoldAll" editor="guidVSStd97" key1="F" mod1="Control Alt" />
+    <KeyBinding guid="guidAScriptToolkitCmdSet" id="cmdidAScriptUnfoldAll" editor="guidVSStd97" key1="E" mod1="Control Alt" />
+    <KeyBinding guid="guidAScriptToolkitCmdSet" id="cmdidAScriptComment" editor="guidVSStd97" key1="C" mod1="Control Alt" />
+    <KeyBinding guid="guidAScriptToolkitCmdSet" id="cmdidAScriptUncomment" editor="guidVSStd97" key1="U" mod1="Control Alt" />
+  </KeyBindings>
+
+  <Symbols>
+    <GuidSymbol name="guidAScriptToolkitPackage" value="{b0fae5cc-f413-4def-abe9-509628fca71c}" />
+    <!-- Visual Studio 默认编辑器，用于快捷键的作用域 -->
+    <GuidSymbol name="guidVSStd97" value="{5efc7975-14bc-11cf-9b2b-00aa00573819}" />
+    <GuidSymbol name="guidAScriptToolkitCmdSet" value="{9F2C4A8E-6B31-4E7A-9C55-2D8E1F3B7A64}">
+      <IDSymbol name="MyMenuGroup" value="0x1020" />
+      <IDSymbol name="cmdidAScriptFoldAll" value="0x0100" />
+      <IDSymbol name="cmdidAScriptUnfoldAll" value="0x0101" />
+      <IDSymbol name="cmdidAScriptComment" value="0x0102" />
+      <IDSymbol name="cmdidAScriptUncomment" value="0x0103" />
+    </GuidSymbol>
+  </Symbols>
+</CommandTable>

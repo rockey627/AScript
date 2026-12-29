@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Runtime.InteropServices;
 using System.Threading;
+using AScriptToolkit.Editor;
+using Microsoft.VisualStudio.OLE.Interop;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Shell.Interop;
 using Task = System.Threading.Tasks.Task;
 
 namespace AScriptToolkit
@@ -26,8 +29,10 @@ namespace AScriptToolkit
 	[PackageRegistration(UseManagedResourcesOnly = true, AllowsBackgroundLoading = true)]
 	[ProvideObject(typeof(A3FilePreprocessor))]
 	[ProvideObject(typeof(A3FileGenerator))]
+	[ProvideMenuResource("AScriptToolkit.ctmenu", 1)]
+	[ProvideAutoLoad(UIContextGuids80.CodeWindow, PackageAutoLoadFlags.BackgroundLoad)]
 	[Guid(AScriptToolkitPackage.PackageGuidString)]
-	public sealed class AScriptToolkitPackage : AsyncPackage
+	public sealed class AScriptToolkitPackage : AsyncPackage, IOleCommandTarget
 	{
 		/// <summary>
 		/// AScriptToolkitPackage GUID string.
@@ -48,6 +53,43 @@ namespace AScriptToolkit
 			// When initialized asynchronously, the current thread may be a background thread at this point.
 			// Do any initialization that requires the UI thread after switching to the UI thread.
 			await this.JoinableTaskFactory.SwitchToMainThreadAsync(cancellationToken);
+		}
+
+		#endregion
+
+		#region 命令
+
+		/// <summary>
+		/// <para>查询命令的状态</para>
+		/// <para>AScript 提供的命令始终是可用状态</para>
+		/// </summary>
+		int IOleCommandTarget.QueryStatus(ref Guid pguidCmdGroup, uint cCmds, OLECMD[] prgCmds, IntPtr pCmdText)
+		{
+			if (pguidCmdGroup != AScriptCommandIds.CommandSet) return CommandResult.Failed;
+			if (prgCmds == null) return CommandResult.Succeeded;
+			for (int i = 0; i < prgCmds.Length; i++)
+			{
+				// OLECMDF_SUPPORTED | OLECMDF_ENABLED
+				prgCmds[i].cmdf = 0x00000003;
+			}
+			return CommandResult.Succeeded;
+		}
+
+		/// <summary>
+		/// 执行命令
+		/// </summary>
+		int IOleCommandTarget.Exec(ref Guid pguidCmdGroup, uint nCmdID, uint nCmdexecopt, IntPtr pvaIn, IntPtr pvaOut)
+		{
+			if (pguidCmdGroup != AScriptCommandIds.CommandSet) return CommandResult.Failed;
+			try
+			{
+				AScriptCommandHandler.Execute(nCmdID);
+			}
+			catch (Exception)
+			{
+				// 命令执行失败不影响编辑器
+			}
+			return CommandResult.Succeeded;
 		}
 
 		#endregion
