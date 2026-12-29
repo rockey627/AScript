@@ -550,12 +550,12 @@ namespace AScriptToolkit.Test.UnitTests
 		[TestMethod]
 		public void Test21_x()
 		{
-				string text = "@{x}";
-				var document = TemplateDocument.Parse(text);
-				int caret = text.Length-1;
+			string text = "@{x}";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length - 1;
 
-				var result = TemplateCompletionEngine.GetCompletions(document, caret);
-				Assert.IsTrue(HasItem(result, "Exception"), "补全列表中没有 OrderNo");
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Exception"), "补全列表中没有 OrderNo");
 		}
 
 		[TestMethod]
@@ -620,8 +620,10 @@ var result = query1.Where(item=>item);}";
 		[TestMethod]
 		public void Test26()
 		{
-			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
-			string text = @"
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
 @{
 var list2 = new List<Order> { 
 		new Order{Amount=1, OrderNo=""""}, 
@@ -632,22 +634,37 @@ var q = from c in list2
 		orderby c.Amount descending
 		select new { c.OrderNo, c.Amount, Tot=c.Amount };
 var r5 = q.Where(a=>a);}";
-			var document = TemplateDocument.Parse(text);
+				var document = TemplateDocument.Parse(text);
 
-			int caret = text.Length - 3;
+				int caret = text.Length - 3;
 
-			var result = TemplateCompletionEngine.GetCompletions(document, caret);
-			Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
-			Console.WriteLine(result.Items[0].Description);
-			StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
-			StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
+				Console.WriteLine(result.Items[0].Description);
+				StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
+				StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
 		}
 
 		[TestMethod]
 		public void Test26_2()
 		{
-			// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
-			string text = @"
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
 @{
 var list2 = new List<Order> { 
 		new Order{Amount=1, OrderNo=""""}, 
@@ -659,15 +676,154 @@ var q = from c in list2
 		orderby c.Amount descending
 		select new { c.OrderNo, c.Amount, Tot=c.Amount };
 var r5 = q.Where(a=>a);}";
-			var document = TemplateDocument.Parse(text);
+				var document = TemplateDocument.Parse(text);
 
-			int caret = text.Length - 3;
+				int caret = text.Length - 3;
 
-			var result = TemplateCompletionEngine.GetCompletions(document, caret);
-			Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
-			Console.WriteLine(result.Items[0].Description);
-			StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
-			StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
+				Console.WriteLine(result.Items[0].Description);
+				StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
+				StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test26_3()
+		{
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
+@{
+var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+var r4 = list2.Where(a1=>a1.Amount>5 && a1.OrderNo=="""");
+var q = from c in list2
+		where c.ProductCount > 3
+		orderby c.Amount descending
+		select new { c.OrderNo, c.Amount, Tot=c.Amount };
+var r5 = q.Where(a=>a);}";
+				var document = TemplateDocument.Parse(text);
+
+				int caret = text.Length - 3;
+
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.AreEqual("a", result.Items[0].DisplayText, "第1项不是a补全项");
+				Console.WriteLine(result.Items[0].Description);
+				StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
+				StringAssert.Contains(result.Items[0].Description, "'a 是 new { string OrderNo, decimal Amount, decimal Tot }");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test27_1()
+		{
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
+@{
+var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+var r4 = list2.Where(a=>a.Amount>5 && a.OrderNo=="""");
+var q = from c in list2
+		where c.ProductCount > 3
+		orderby c.Amount descending
+		select new { c.OrderNo, c.Amount, Tot=c.Amount };
+var r5 = q.Where(a=>a.);}";
+				var document = TemplateDocument.Parse(text);
+
+				int caret = text.Length - 3;
+
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "OrderNo"), "补全列表无OrderNo");
+				Assert.IsTrue(HasItem(result, "Amount"), "补全列表无Amount");
+				Assert.IsTrue(HasItem(result, "Tot"), "补全列表无Tot");
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表无ToString");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test27_2()
+		{
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
+@{
+var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+var r4 = list2.Where(a1=>a1.Amount>5 && a1.OrderNo=="""");
+var q = from c in list2
+		where c.ProductCount > 3
+		orderby c.Amount descending
+		select new { c.OrderNo, c.Amount, Tot=c.Amount };
+var r5 = q.Where(a=>a.);}";
+				var document = TemplateDocument.Parse(text);
+
+				int caret = text.Length - 3;
+
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "OrderNo"), "补全列表无OrderNo");
+				Assert.IsTrue(HasItem(result, "Amount"), "补全列表无Amount");
+				Assert.IsTrue(HasItem(result, "Tot"), "补全列表无Tot");
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表无ToString");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
 		}
 
 		[TestMethod]
@@ -682,6 +838,70 @@ var r5 = q.Where(a=>a);}";
 			Assert.IsTrue(HasItem(result, "ToList"), "补全列表中没有 ToList");
 			string description = GetDescription(result, "ToList");
 			StringAssert.Contains(description, "'a 是 new { int Age, string Name }");
+		}
+
+		/// <summary>
+		/// <para>lambda 参数的类型是匿名类型时，补全它的成员（匿名类型的属性）</para>
+		/// </summary>
+		[TestMethod]
+		public void 匿名类型的lambda参数补全成员()
+		{
+			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆
+			string text = "@{ var list = new List<int>(); var query = list.Select(x=> new { Age = x, Name = 'x' }); var r = query.Where(item=>item.); }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("item.);", StringComparison.Ordinal) + "item.".Length;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "Age"), "补全列表中没有 Age");
+			Assert.IsTrue(HasItem(result, "Name"), "补全列表中没有 Name");
+			Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+		}
+
+		/// <summary>
+		/// <para>同名参数出现在多个 lambda 中时，按光标的位置确定参数的类型</para>
+		/// <para>光标在前一个 lambda 中时，参数的类型是前一个 lambda 的类型</para>
+		/// </summary>
+		[TestMethod]
+		public void 同名lambda参数按光标位置确定类型()
+		{
+			// Order 是项目自身的类型：与 VS 中一样，它来自项目里的源文件
+			string directory = CreateSampleProject();
+			try
+			{
+				// 注意：逐字字符串中 "" 表示一个引号，空字符串字面量要写成 """"
+				string text = @"
+@{
+var list2 = new List<Order> {
+	new Order{Amount=1, OrderNo=""""},
+	new Order{ Amount = 5, OrderNo = """"}
+};
+var r4 = list2.Where(a=>a.Amount>5 && a.OrderNo=="""");
+var q = from c in list2
+	where c.ProductCount > 3
+	orderby c.Amount descending
+	select new { c.OrderNo, c.Amount, Tot=c.Amount };
+var r5 = q.Where(a=>a);}";
+				var document = TemplateDocument.Parse(text);
+
+				// 光标在第一个 lambda 中：参数 a 的类型是 Order
+				int caret = text.IndexOf("a=>a.Amount", StringComparison.Ordinal) + "a=>".Length;
+
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(HasItem(result, "a"), "补全列表中没有 a");
+				StringAssert.Contains(GetDescription(result, "a"), "(局部变量) Order a");
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
 		}
 
 		/// <summary>

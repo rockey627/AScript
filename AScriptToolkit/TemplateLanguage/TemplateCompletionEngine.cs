@@ -2034,6 +2034,12 @@ namespace AScriptToolkit.TemplateLanguage
 				foreach (var variable in visibleVariables)
 				{
 					if (!string.Equals(variable.Name, expression, StringComparison.Ordinal)) continue;
+					// 变量的类型是匿名类型时：补全匿名类型的属性
+					if (AddAnonymousTypeProperties(items, document, region, visibleVariables,
+						variable.TypeName, caret))
+					{
+						return true;
+					}
 					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(variable.TypeName), visibleNamespaces,
 						TemplateAnonymousType.GetElementDescription(
 							ScriptTypeResolver.GetElementTypeName(variable.TypeName), visibleVariables));

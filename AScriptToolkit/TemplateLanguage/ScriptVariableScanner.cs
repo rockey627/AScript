@@ -213,7 +213,10 @@ namespace AScriptToolkit.TemplateLanguage
 				InferTypes(script, result);
 				InferExpressionTypes(document, region, script, result);
 				InferForeachElementTypes(script, result);
-				InferLambdaParameterTypes(script, result, namespaces);
+				// 光标所在区域中的 lambda 参数按光标的位置确定类型：
+				// 同名的参数出现在多个 lambda 中时，用光标处可见的那一个
+				InferLambdaParameterTypes(script, result, namespaces,
+					region.Start == currentRegion.Start ? caretInCurrentRegion : -1);
 			}
 
 			return result;
@@ -224,15 +227,21 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>优先按调用方法的委托参数推断（例如 Func&lt;Order, bool&gt; 中的 Order），</para>
 		/// <para>推断不出来时按集合的元素类型推断</para>
 		/// <para>（例如 orders.OrderByDescending(a =&gt; a.Created) 中 a 的类型是集合的元素类型）</para>
+		/// <para>同名的参数出现在多个 lambda 中时（例如两个 Where 的参数都叫 a），</para>
+		/// <para>按光标的位置确定用哪一个：光标处可见的是最后一个（也是最内层的）那个</para>
 		/// </summary>
 		/// <param name="scriptText">脚本内容</param>
 		/// <param name="variables">可见的变量（会被就地更新）</param>
 		/// <param name="namespaces">可见的命名空间（用于查找扩展方法）</param>
+		/// <param name="caret">光标在脚本内容中的位置（不知道时为 -1）</param>
 		private static void InferLambdaParameterTypes(string scriptText, List<ScriptVariable> variables,
-			List<string> namespaces)
+			List<string> namespaces, int caret)
 		{
 			if (string.IsNullOrEmpty(scriptText) || variables == null || variables.Count == 0) return;
 			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+
+			// 每个 lambda 的参数类型都记下来，最后按光标的位置确定用哪一个
+			var candidates = new List<LambdaParameterType>();
 
 			foreach (Match lambda in _lambdaRegex.Matches(masked))
 			{
@@ -244,9 +253,51 @@ namespace AScriptToolkit.TemplateLanguage
 				for (int i = 0; i < parameters.Count && i < typeNames.Count; i++)
 				{
 					if (string.IsNullOrEmpty(typeNames[i])) continue;
+					candidates.Add(new LambdaParameterType
+					{
+						Name = parameters[i].Name,
+						TypeName = typeNames[i],
+						Start = parameters[i].Start,
+					});
 					SetVariableType(variables, parameters[i].Name, typeNames[i]);
 				}
 			}
+
+			if (caret < 0 || candidates.Count == 0) return;
+
+			// 光标之前最后一个（也是最内层的）同名参数才是光标处可见的那个
+			var handled = new HashSet<string>(StringComparer.Ordinal);
+			foreach (LambdaParameterType candidate in candidates)
+			{
+				if (!handled.Add(candidate.Name)) continue;
+				LambdaParameterType visible = FindVisibleLambdaParameter(candidates, candidate.Name, caret);
+				if (visible == null) continue;
+				// 覆盖之前推断出来的类型：前面 lambda 中的同名参数不能影响这里
+				SetVariableType(variables, visible.Name, visible.TypeName, true);
+			}
+		}
+
+		/// <summary>
+		/// <para>找出光标处可见的同名 lambda 参数</para>
+		/// <para>取光标之前最后一个（也是最内层的）那个；光标在所有参数之前时取第一个</para>
+		/// </summary>
+		/// <param name="candidates">各个 lambda 中参数的类型</param>
+		/// <param name="name">参数名</param>
+		/// <param name="caret">光标在脚本内容中的位置</param>
+		private static LambdaParameterType FindVisibleLambdaParameter(List<LambdaParameterType> candidates,
+			string name, int caret)
+		{
+			LambdaParameterType visible = null;
+			LambdaParameterType first = null;
+			foreach (LambdaParameterType candidate in candidates)
+			{
+				if (!string.Equals(candidate.Name, name, StringComparison.Ordinal)) continue;
+				if (first == null) first = candidate;
+				// 光标之后的参数还看不到
+				if (candidate.Start > caret) continue;
+				if (visible == null || candidate.Start > visible.Start) visible = candidate;
+			}
+			return visible ?? first;
 		}
 
 		/// <summary>
@@ -445,15 +496,22 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// 设置变量的类型（已经有类型的不覆盖）
 		/// </summary>
-		private static void SetVariableType(List<ScriptVariable> variables, string name, string typeName)
+		/// <param name="variables">可见的变量（会被就地更新）</param>
+		/// <param name="name">变量的名字</param>
+		/// <param name="typeName">类型名</param>
+		/// <param name="overwrite">是否覆盖已经推断出来的类型</param>
+		private static void SetVariableType(List<ScriptVariable> variables, string name, string typeName,
+			bool overwrite = false)
 		{
 			for (int i = 0; i < variables.Count; i++)
 			{
 				ScriptVariable variable = variables[i];
 				if (!string.Equals(variable.Name, name, StringComparison.Ordinal)) continue;
-				if (variable.TypeName != null) return;
-				variables[i] = new ScriptVariable(variable.Name, typeName, variable.Description,
+				if (variable.TypeName != null && !overwrite) return;
+				var replacement = new ScriptVariable(variable.Name, typeName, variable.Description,
 					variable.IsStatement, variable.Category);
+				replacement.TypeDescription = variable.TypeDescription;
+				variables[i] = replacement;
 				return;
 			}
 		}
@@ -674,6 +732,17 @@ namespace AScriptToolkit.TemplateLanguage
 			public string TypeName { get; set; }
 			public int Start { get; set; }
 			public int Length { get; set; }
+		}
+
+		/// <summary>
+		/// <para>某个 lambda 中参数的类型</para>
+		/// <para>记录参数名、类型名以及参数名在脚本内容中的位置</para>
+		/// </summary>
+		private sealed class LambdaParameterType
+		{
+			public string Name { get; set; }
+			public string TypeName { get; set; }
+			public int Start { get; set; }
 		}
 
 		/// <summary>
