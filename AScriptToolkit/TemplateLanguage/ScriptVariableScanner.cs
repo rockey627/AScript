@@ -1063,13 +1063,10 @@ namespace AScriptToolkit.TemplateLanguage
 			List<string> namespaces)
 		{
 			if (namespaces == null || namespaces.Count == 0) return null;
-			foreach (System.Reflection.MethodInfo method in
-				ScriptTypeResolver.GetApplicableExtensionMethodDefinitions(sourceType, namespaces))
-			{
-				if (!string.Equals(method.Name, methodName, StringComparison.Ordinal)) continue;
-				return method;
-			}
-			return null;
+			// 与目标类型最匹配的方法优先（当前类型 → 当前实现的接口 → 父类型 → 父接口）
+			return ScriptTypeResolver.FindExtensionMethod(
+				ScriptTypeResolver.GetApplicableExtensionMethodDefinitions(sourceType, namespaces),
+				methodName, sourceType);
 		}
 
 		/// <summary>

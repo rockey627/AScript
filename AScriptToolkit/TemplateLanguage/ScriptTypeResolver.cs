@@ -68,6 +68,7 @@ namespace AScriptToolkit.TemplateLanguage
 			{ "Tuple", 2 },
 			{ "KeyValuePair", 2 },
 			{ "Nullable", 1 },
+			{ "IQueryable", 1 },
 		};
 
 		/// <summary>
@@ -263,6 +264,7 @@ namespace AScriptToolkit.TemplateLanguage
 				case "stack": return typeof(Stack<>).MakeGenericType(args);
 				case "nullable": return typeof(Nullable<>).MakeGenericType(args);
 				case "keyvaluepair": return typeof(KeyValuePair<,>).MakeGenericType(args);
+				case "iqueryable": return typeof(System.Linq.IQueryable<>).MakeGenericType(args);
 			}
 			return null;
 		}
@@ -486,6 +488,8 @@ namespace AScriptToolkit.TemplateLanguage
 						DescribeExtensionMethod(method, targetType, elementTypeName), TemplateProjectInfo.GetMemberSummary(closed.DeclaringType, closed));
 					// 元素是匿名类型时，返回类型要保留书写的名字（例如 List<'a>）
 					entry.TypeName = GetExtensionMethodTypeName(method, targetType, elementTypeName);
+					// 第一个参数的类型用来判断扩展方法与目标类型的匹配程度
+					entry.ParameterType = closed.GetParameters()[0].ParameterType;
 					yield return entry;
 				}
 			}
@@ -932,7 +936,197 @@ namespace AScriptToolkit.TemplateLanguage
 			if (definitionName == "System.Collections.Generic.List`1") return ImplementsInterface(targetType, "System.Collections.IList");
 			if (definitionName == "System.Collections.Generic.Dictionary`2") return ImplementsInterface(targetType, "System.Collections.IDictionary");
 			if (definitionName == "System.Collections.Generic.HashSet`1") return GetGenericDefinitionName(targetType) == definitionName;
+			// 其余的泛型接口（例如 System.Linq.IQueryable`1）：目标类型实现了这个接口就适用
+			return ImplementsGenericInterface(targetType, definitionName);
+		}
+
+		/// <summary>
+		/// <para>目标类型是否实现了指定的泛型接口</para>
+		/// <para>例如 IQueryable&lt;int&gt; 实现了 System.Linq.IQueryable`1</para>
+		/// </summary>
+		/// <param name="type">目标类型</param>
+		/// <param name="definitionName">泛型接口定义的完整名称</param>
+		private static bool ImplementsGenericInterface(Type type, string definitionName)
+		{
+			if (type == null || string.IsNullOrEmpty(definitionName)) return false;
+			if (string.Equals(GetGenericDefinitionName(type), definitionName, StringComparison.Ordinal)) return true;
+			try
+			{
+				foreach (Type item in type.GetInterfaces())
+				{
+					string name = GetGenericDefinitionName(item) ?? GetFullName(item);
+					if (string.Equals(name, definitionName, StringComparison.Ordinal)) return true;
+				}
+			}
+			catch (Exception)
+			{
+				// 忽略无法读取的类型
+			}
 			return false;
+		}
+
+		/// <summary>
+		/// <para>用于匹配的类型名：泛型类型取泛型定义的完整名称</para>
+		/// <para>这样 IQueryable&lt;int&gt; 与 IQueryable&lt;T&gt; 得到同一个名字</para>
+		/// </summary>
+		/// <param name="type">类型</param>
+		private static string GetMatchName(Type type)
+		{
+			if (type == null) return null;
+			string name = GetGenericDefinitionName(type);
+			return name ?? GetFullName(type);
+		}
+
+		/// <summary>
+		/// <para>计算扩展方法的第一个参数与目标类型的匹配程度</para>
+		/// <para>数值越小越匹配：</para>
+		/// <para>0 当前类型、1 当前类型实现的接口、2 父类型、3 父类型实现的接口；</para>
+		/// <para>不匹配时返回 int.MaxValue</para>
+		/// </summary>
+		/// <param name="parameterType">扩展方法第一个参数的类型</param>
+		/// <param name="targetType">目标类型</param>
+		public static int GetMatchScore(Type parameterType, Type targetType)
+		{
+			if (parameterType == null || targetType == null) return int.MaxValue;
+			string parameterName = GetMatchName(parameterType);
+			string targetName = GetMatchName(targetType);
+			if (string.IsNullOrEmpty(parameterName) || string.IsNullOrEmpty(targetName)) return int.MaxValue;
+
+			// 当前类型
+			if (string.Equals(parameterName, targetName, StringComparison.Ordinal)) return 0;
+
+			// 当前类型实现的接口
+			int score = GetInterfaceScore(targetType, parameterName);
+			if (score != int.MaxValue) return score;
+
+			// 父类型、父类型实现的接口
+			Type baseType = targetType.BaseType;
+			while (baseType != null)
+			{
+				if (string.Equals(GetMatchName(baseType), parameterName, StringComparison.Ordinal)) return 200;
+				int baseScore = GetInterfaceScore(baseType, parameterName);
+				if (baseScore != int.MaxValue) return 300 + (baseScore - 100);
+				baseType = baseType.BaseType;
+			}
+			return int.MaxValue;
+		}
+
+		/// <summary>
+		/// <para>目标类型实现的接口与参数类型的匹配程度</para>
+		/// <para>越具体的接口越优先（例如 ICollection&lt;T&gt; 比 IEnumerable&lt;T&gt; 具体）</para>
+		/// </summary>
+		/// <param name="type">目标类型</param>
+		/// <param name="interfaceName">接口的匹配名</param>
+		private static int GetInterfaceScore(Type type, string interfaceName)
+		{
+			if (type == null) return int.MaxValue;
+			try
+			{
+				foreach (Type item in type.GetInterfaces())
+				{
+					if (!string.Equals(GetMatchName(item), interfaceName, StringComparison.Ordinal)) continue;
+					return 100 + (10 - CountInterfaces(item));
+				}
+			}
+			catch (Exception)
+			{
+				// 忽略无法读取的类型
+			}
+			return int.MaxValue;
+		}
+
+		/// <summary>
+		/// 接口继承的接口的个数（用来判断哪个接口更具体）
+		/// </summary>
+		/// <param name="type">接口的类型</param>
+		private static int CountInterfaces(Type type)
+		{
+			try
+			{
+				return type.GetInterfaces().Length;
+			}
+			catch (Exception)
+			{
+				return 0;
+			}
+		}
+
+		/// <summary>
+		/// <para>在扩展方法中查找与目标类型最匹配的方法</para>
+		/// <para>匹配顺序：当前类型 → 当前类型实现的接口 → 父类型 → 父类型实现的接口</para>
+		/// </summary>
+		/// <param name="methods">候选的扩展方法</param>
+		/// <param name="methodName">方法名</param>
+		/// <param name="targetType">目标类型</param>
+		public static MethodInfo FindExtensionMethod(IEnumerable<MethodInfo> methods, string methodName,
+			Type targetType)
+		{
+			if (methods == null || string.IsNullOrEmpty(methodName)) return null;
+			MethodInfo best = null;
+			int bestScore = int.MaxValue;
+			foreach (MethodInfo method in methods)
+			{
+				if (method == null) continue;
+				if (!string.Equals(method.Name, methodName, StringComparison.Ordinal)) continue;
+				int score = GetMethodMatchScore(method, targetType);
+				if (best != null && score >= bestScore) continue;
+				best = method;
+				bestScore = score;
+			}
+			return best;
+		}
+
+		/// <summary>
+		/// <para>在扩展方法中查找与目标类型最匹配的方法</para>
+		/// <para>匹配顺序：当前类型 → 当前类型实现的接口 → 父类型 → 父类型实现的接口</para>
+		/// </summary>
+		/// <param name="members">候选的扩展方法</param>
+		/// <param name="methodName">方法名</param>
+		/// <param name="targetType">目标类型</param>
+		public static MemberInfoEntry FindExtensionMethod(IEnumerable<MemberInfoEntry> members, string methodName,
+			Type targetType)
+		{
+			if (members == null || string.IsNullOrEmpty(methodName)) return null;
+			MemberInfoEntry best = null;
+			int bestScore = int.MaxValue;
+			foreach (MemberInfoEntry member in members)
+			{
+				if (member == null) continue;
+				if (!string.Equals(member.Name, methodName, StringComparison.Ordinal)) continue;
+				int score = member.ParameterType == null
+					? int.MaxValue
+					: GetMatchScore(member.ParameterType, targetType);
+				if (best != null && score >= bestScore) continue;
+				best = member;
+				bestScore = score;
+			}
+			return best;
+		}
+
+		/// <summary>
+		/// <para>取扩展方法与目标类型的匹配程度</para>
+		/// <para>比较的是第一个参数的类型（扩展的目标类型）</para>
+		/// </summary>
+		/// <param name="method">扩展方法</param>
+		/// <param name="targetType">目标类型</param>
+		public static int GetMethodMatchScore(MethodInfo method, Type targetType)
+		{
+			if (method == null) return int.MaxValue;
+			ParameterInfo[] parameters = method.GetParameters();
+			if (parameters.Length == 0) return int.MaxValue;
+			return GetMatchScore(parameters[0].ParameterType, targetType);
+		}
+
+		/// <summary>
+		/// <para>类型是不是可查询的（IQueryable）</para>
+		/// <para>查询表达式的结果类型与数据源有关：数据源是 IQueryable 时结果也是 IQueryable</para>
+		/// </summary>
+		/// <param name="type">类型</param>
+		public static bool IsQueryable(Type type)
+		{
+			if (type == null) return false;
+			if (string.Equals(GetGenericDefinitionName(type), "System.Linq.IQueryable`1", StringComparison.Ordinal)) return true;
+			return ImplementsInterface(type, "System.Linq.IQueryable");
 		}
 
 		/// <summary>
@@ -1182,6 +1376,12 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>例如扩展方法的返回类型 List&lt;'a&gt;：元素是匿名类型时保留书写的名字</para>
 		/// </summary>
 		public string TypeName { get; set; }
+
+		/// <summary>
+		/// <para>扩展方法的第一个参数的类型（扩展的目标类型）</para>
+		/// <para>用来比较扩展方法与目标类型的匹配程度</para>
+		/// </summary>
+		public Type ParameterType { get; set; }
 
 		public MemberInfoEntry(string name, Type type, MemberInfoEntryKind kind, string description, string summary)
 		{

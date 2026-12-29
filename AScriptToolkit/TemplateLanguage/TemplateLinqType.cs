@@ -91,8 +91,29 @@ namespace AScriptToolkit.TemplateLanguage
 			string elementType = ResolveElementType(document, region, variables, rangeVariables,
 				selectExpression, info);
 			if (string.IsNullOrEmpty(elementType)) return info;
-			info.TypeName = "IEnumerable<" + elementType + ">";
+			info.TypeName = ResolveContainerType(document, region, variables, rangeVariables[0].Source)
+				+ "<" + elementType + ">";
 			return info;
+		}
+
+		/// <summary>
+		/// <para>取查询结果的容器类型</para>
+		/// <para>数据源是 IQueryable 时结果是 IQueryable，否则是 IEnumerable</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="source">数据源表达式</param>
+		private static string ResolveContainerType(TemplateDocument document, TemplateRegion region,
+			IList<ScriptVariable> variables, string source)
+		{
+			if (string.IsNullOrEmpty(source)) return "IEnumerable";
+			ScriptTypeReference reference = ScriptExpressionResolver.Resolve(document, variables, source, null);
+			if (reference == null) return "IEnumerable";
+			if (reference.ClrType != null && ScriptTypeResolver.IsQueryable(reference.ClrType)) return "IQueryable";
+			if (!string.IsNullOrEmpty(reference.TypeName)
+				&& reference.TypeName.StartsWith("IQueryable", StringComparison.Ordinal)) return "IQueryable";
+			return "IEnumerable";
 		}
 
 		/// <summary>

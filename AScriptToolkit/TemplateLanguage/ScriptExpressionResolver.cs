@@ -187,14 +187,16 @@ namespace AScriptToolkit.TemplateLanguage
 
 				// 扩展方法（例如 ToList、OrderByDescending）
 				if (namespaces == null) namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
-				foreach (MemberInfoEntry member in ScriptTypeResolver.GetExtensionMethods(owner.ClrType, namespaces, owner.ElementTypeName))
+				MemberInfoEntry extension = ScriptTypeResolver.FindExtensionMethod(
+					ScriptTypeResolver.GetExtensionMethods(owner.ClrType, namespaces, owner.ElementTypeName),
+					memberName, owner.ClrType);
+				if (extension != null)
 				{
-					if (!string.Equals(member.Name, memberName, StringComparison.Ordinal)) continue;
 					return new ScriptTypeReference
 					{
-						ClrType = member.Type,
+						ClrType = extension.Type,
 						// 元素是匿名类型时保留书写的名字（例如 List<'a>）
-						TypeName = member.TypeName ?? ScriptTypeResolver.GetWrittenTypeName(member.Type),
+						TypeName = extension.TypeName ?? ScriptTypeResolver.GetWrittenTypeName(extension.Type),
 						ElementTypeName = owner.ElementTypeName,
 					};
 				}

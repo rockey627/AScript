@@ -227,11 +227,29 @@ namespace AScriptToolkit.TemplateLanguage
 			if (qualified)
 			{
 				List<TemplateCompletionEntry> members;
-				if (TryGetQualifiedItems(document, region, caret, expression, visibleNamespaces, out members))
+				if (TryGetQualifiedItems(document, region, caret, expression, visibleNamespaces, out members,
+					out int partialLength))
 				{
 					// 点号正好在光标位置时，成员名插入到点号之后，不替换点号之前的名称
 					int start = dot >= effectiveCaret ? effectiveCaret : wordStart;
-					return new TemplateCompletionResult(start, wordEnd - start, members, HasMatch(members, prefix));
+					int length = wordEnd - start;
+					string matchPrefix = prefix;
+					// 末尾多余的点号（例如 list..）
+					int extraDots = expression.Length - expression.TrimEnd('.').Length;
+					if (partialLength > 0)
+					{
+						// 成员名只写了一半（例如 list.As）：补全的内容替换掉写了一半的名字
+						start = dot - partialLength;
+						length = partialLength;
+						matchPrefix = expression.Substring(expression.Length - partialLength);
+					}
+					else if (extraDots > 0)
+					{
+						// 多余的点号之前插入补全的内容（list.. → list.AsQueryable.）
+						start = dot - extraDots + 1;
+						length = 0;
+					}
+					return new TemplateCompletionResult(start, length, members, HasMatch(members, matchPrefix));
 				}
 				// 限定符没有对应的成员时不再退回通用补全，
 				// 否则会显示出与点号无关的内容，这里直接隐藏补全列表
@@ -605,6 +623,14 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			char c = text[i];
+			// 前面也是点号（例如 list..）：跳过点号继续向前看
+			if (c == '.')
+			{
+				i--;
+				while (i >= limit && char.IsWhiteSpace(text[i])) i--;
+				if (i < limit) return DotContext.None;
+				c = text[i];
+			}
 			if (c == '"' || c == '\'')
 			{
 				// 字符串常量（单引号与双引号一样表示字符串）
@@ -1998,9 +2024,11 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		/// <returns>限定符是否被识别（识别后即使没有成员也不再退回通用补全）</returns>
 		private static bool TryGetQualifiedItems(TemplateDocument document, TemplateRegion region, int caret,
-			string expression, List<string> visibleNamespaces, out List<TemplateCompletionEntry> items)
+			string expression, List<string> visibleNamespaces, out List<TemplateCompletionEntry> items,
+			out int partialLength)
 		{
 			items = new List<TemplateCompletionEntry>();
+			partialLength = 0;
 			if (string.IsNullOrEmpty(expression)) return false;
 
 			if (string.Equals(expression, "output", StringComparison.OrdinalIgnoreCase))
@@ -2082,32 +2110,66 @@ namespace AScriptToolkit.TemplateLanguage
 
 			// 方法链：orders.OrderByDescending(a => a.Created).ToList()
 			var variables = GetVariables(document, region, caret);
-			var reference = ScriptExpressionResolver.Resolve(document, variables, expression, visibleNamespaces);
+			// 末尾的点号（例如 list..）不影响限定符
+			string chain = expression.TrimEnd('.');
+			var reference = ScriptExpressionResolver.Resolve(document, variables, chain, visibleNamespaces);
 			if (reference != null && reference.HasMembers)
 			{
-				if (reference.IsStatic)
-				{
-					// 类型本身：补全静态成员与内部类型
-					items.AddRange(ToEntries(ScriptTypeResolver.GetStaticMembers(reference.ClrType)));
-					items.AddRange(ToEntries(ScriptTypeResolver.GetNestedTypes(reference.ClrType)));
-				}
-				else
-				{
-					AddInstanceMembers(items, reference, visibleNamespaces,
-						TemplateAnonymousType.GetElementDescription(reference.ElementTypeName, variables));
-				}
+				AddMembers(items, reference, visibleNamespaces, variables);
 				return true;
 			}
 
-			// 命名空间：补全子命名空间与命名空间中的类型
-			if (TemplateProjectInfo.IsNamespacePrefix(expression))
+			// 成员名只写了一半（例如 list.As）：按限定符（list）给出成员
+			int lastDot = chain.LastIndexOf('.');
+			if (lastDot > 0 && lastDot < chain.Length - 1)
 			{
-				items.AddRange(GetNamespaceChildItems(expression));
-				items.AddRange(GetNamespaceTypeItems(expression));
+				string qualifier = chain.Substring(0, lastDot);
+				string partial = chain.Substring(lastDot + 1);
+				if (IsIdentifier(partial))
+				{
+					ScriptTypeReference owner = ScriptExpressionResolver.Resolve(document, variables,
+						qualifier, visibleNamespaces);
+					if (owner != null && owner.HasMembers)
+					{
+						AddMembers(items, owner, visibleNamespaces, variables);
+						partialLength = partial.Length;
+						return true;
+					}
+				}
+			}
+
+			// 命名空间：补全子命名空间与命名空间中的类型
+			if (TemplateProjectInfo.IsNamespacePrefix(chain))
+			{
+				items.AddRange(GetNamespaceChildItems(chain));
+				items.AddRange(GetNamespaceTypeItems(chain));
 				return true;
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		/// <para>补全某个类型的成员</para>
+		/// <para>类型本身补全静态成员与内部类型，实例补全实例成员与扩展方法</para>
+		/// </summary>
+		/// <param name="items">补全项</param>
+		/// <param name="reference">类型</param>
+		/// <param name="visibleNamespaces">可见的命名空间（用于查找扩展方法）</param>
+		/// <param name="variables">可见的变量</param>
+		private static void AddMembers(List<TemplateCompletionEntry> items, ScriptTypeReference reference,
+			List<string> visibleNamespaces, List<ScriptVariable> variables)
+		{
+			if (items == null || reference == null) return;
+			if (reference.IsStatic)
+			{
+				// 类型本身：补全静态成员与内部类型
+				items.AddRange(ToEntries(ScriptTypeResolver.GetStaticMembers(reference.ClrType)));
+				items.AddRange(ToEntries(ScriptTypeResolver.GetNestedTypes(reference.ClrType)));
+				return;
+			}
+			AddInstanceMembers(items, reference, visibleNamespaces,
+				TemplateAnonymousType.GetElementDescription(reference.ElementTypeName, variables));
 		}
 
 		/// <summary>
@@ -2550,6 +2612,21 @@ namespace AScriptToolkit.TemplateLanguage
 		private static bool IsIdentifierChar(char c)
 		{
 			return char.IsLetterOrDigit(c) || c == '_';
+		}
+
+		/// <summary>
+		/// 是否是一个标识符（例如 As、OrderNo）
+		/// </summary>
+		/// <param name="text">文本</param>
+		private static bool IsIdentifier(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return false;
+			if (!IsIdentifierStart(text[0])) return false;
+			foreach (char c in text)
+			{
+				if (!IsIdentifierChar(c)) return false;
+			}
+			return true;
 		}
 
 		private static bool IsIdentifierStart(char c)

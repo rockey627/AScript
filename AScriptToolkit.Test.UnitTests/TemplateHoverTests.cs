@@ -872,6 +872,46 @@ var q2 = from a1 in list
 		}
 
 		[TestMethod]
+		public void Test21_Queryable()
+		{
+			// 有 where 子句时，元素类型仍然是 select 之后的类型
+			string text = @"
+@{
+var list = new List<int>();
+var query = from a in list.AsQueryable
+	where a > 0 
+	select a;
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Console.WriteLine(hover.Description);
+			Assert.AreEqual("(局部变量) IQueryable<int> query", hover.Description);
+		}
+
+		[TestMethod]
+		public void Test22_Queryable()
+		{
+			// 有 where 子句时，元素类型仍然是 select 之后的类型
+			string text = @"
+@{
+var list = new List<int>();
+var query = list.AsQueryable.Where(a=>a>0);
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("query") + 2;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "没有悬停提示");
+			Console.WriteLine(hover.Description);
+			Assert.AreEqual("(局部变量) IQueryable<int> query", hover.Description);
+		}
+
+		[TestMethod]
 		public void 多个from子句的查询结果类型是范围变量的类型_Order()
 		{
 			// 查询有多个 from 子句时，select 之后的范围变量决定元素类型
@@ -990,6 +1030,45 @@ var q2 = from a1 in list
 					// 临时目录删除失败不影响测试结果
 				}
 			}
+		}
+
+		[TestMethod]
+		public void 扩展方法匹配时优先匹配当前类型()
+		{
+			// IQueryable<int> 上既有 Enumerable.Where 也有 Queryable.Where，
+			// 当前类型（IQueryable）上的那个优先
+			string text = @"
+@{
+var list = new List<int>();
+var query = list.AsQueryable.Where(a=>a>0);
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("Where") + 1;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Where没有悬停提示");
+			Assert.AreEqual("(扩展方法) IQueryable<int> IQueryable<int>.Where(Expression<Func<int, bool>> predicate)",
+				hover.Description);
+		}
+
+		[TestMethod]
+		public void 查询的数据源是可查询对象时结果也是可查询对象()
+		{
+			// 数据源是 IQueryable<int> 时，查询的结果也是 IQueryable<int>
+			string text = @"
+@{
+var list = new List<int>();
+var queryable = list.AsQueryable();
+var query = from a in queryable select a;
+}";
+			var document = TemplateDocument.Parse(text);
+
+			int position = text.IndexOf("var query = from") + "var q".Length;
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "query没有悬停提示");
+			Assert.AreEqual("(局部变量) IQueryable<int> query", hover.Description);
 		}
 
 	}

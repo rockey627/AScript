@@ -827,6 +827,64 @@ var r5 = q.Where(a=>a.);}";
 		}
 
 		[TestMethod]
+		public void Test28()
+		{
+			string text = @"@{
+var list = new List<int>();
+var q = list..Where(a=>a>0);
+}";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("list.") + 5;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "AsQueryable"), "补全列表中没有 AsQueryable");
+			Assert.IsTrue(HasItem(result, "Where"), "补全列表中没有 Where");
+		}
+
+		[TestMethod]
+		public void Test28_2()
+		{
+			string text = @"@{
+var list = new List<int>();
+var q = list.As.Where(a=>a>0);
+}";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf(".As.") + 3;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+			Assert.IsTrue(HasItem(result, "AsQueryable"), "补全列表中没有 AsQueryable");
+		}
+
+		[TestMethod]
+		public void 可查询对象上补全的是可查询的扩展方法()
+		{
+			// IQueryable<int> 上补全出的 Where 是 Queryable 的那个
+			string text = "@{ var list = new List<int>(); var queryable = list.AsQueryable(); var q = queryable. }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf("queryable.") + "queryable.".Length;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(HasItem(result, "Where"), "补全列表中没有 Where");
+			StringAssert.Contains(GetDescription(result, "Where"), "IQueryable<int>");
+		}
+
+		[TestMethod]
+		public void 成员名只写了一半时补全替换的是写了一半的名字()
+		{
+			// list.Wh| 中的 Wh 是写了一半的成员名，补全的内容替换它
+			string text = "@{ var list = new List<int>(); var q = list.Wh.Where(a=>a>0); }";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.IndexOf(".Wh.") + 3;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(HasItem(result, "Where"), "补全列表中没有 Where");
+			Assert.AreEqual(text.IndexOf("Wh"), result.ApplicableStart, "替换的位置不对");
+			Assert.AreEqual(2, result.ApplicableLength, "替换的长度不对");
+		}
+
+		[TestMethod]
 		public void 补全列表中包含匿名类型时拼接匿名类型的定义()
 		{
 			// 脚本中的字符串用单引号写，避免与逐字字符串的引号混淆

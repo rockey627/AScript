@@ -173,17 +173,30 @@ namespace AScriptToolkit.TemplateLanguage
 
 			if (namespaces != null)
 			{
+				// 扩展方法：参数个数相同的重载中，与目标类型最匹配的优先
+				// （当前类型 → 当前实现的接口 → 父类型 → 父接口）
+				MethodInfo bestExtension = null;
+				int bestExtensionScore = int.MinValue;
+				int bestExtensionMatch = int.MaxValue;
 				foreach (MethodInfo method in ScriptTypeResolver.GetApplicableExtensionMethods(receiverType, namespaces))
 				{
 					if (!string.Equals(method.Name, methodName, StringComparison.Ordinal)) continue;
 					int score = Score(method, argumentIndex, argumentCount, true);
 					if (score <= int.MinValue) continue;
-					if (score > bestScore)
+					int match = ScriptTypeResolver.GetMethodMatchScore(method, receiverType);
+					if (score > bestExtensionScore
+						|| (score == bestExtensionScore && match < bestExtensionMatch))
 					{
-						bestScore = score;
-						best = method;
-						isExtensionMethod = true;
+						bestExtensionScore = score;
+						bestExtensionMatch = match;
+						bestExtension = method;
 					}
+				}
+				if (bestExtension != null && bestExtensionScore > bestScore)
+				{
+					bestScore = bestExtensionScore;
+					best = bestExtension;
+					isExtensionMethod = true;
 				}
 			}
 

@@ -1042,12 +1042,11 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
 			if (namespaces.Count == 0) return null;
-			foreach (var member in ScriptTypeResolver.GetExtensionMethods(targetType, namespaces, elementTypeName))
-			{
-				if (!string.Equals(member.Name, word, StringComparison.Ordinal)) continue;
-				return "(扩展方法) " + member.Description;
-			}
-			return null;
+			// 与目标类型最匹配的方法优先（当前类型 → 当前实现的接口 → 父类型 → 父接口）
+			MemberInfoEntry member = ScriptTypeResolver.FindExtensionMethod(
+				ScriptTypeResolver.GetExtensionMethods(targetType, namespaces, elementTypeName), word, targetType);
+			if (member == null) return null;
+			return "(扩展方法) " + member.Description;
 		}
 
 		/// <summary>
@@ -1082,13 +1081,9 @@ namespace AScriptToolkit.TemplateLanguage
 			if (sourceType == null) return null;
 
 			var namespaces = TemplateUsingResolver.GetVisibleNamespaces(document);
-			MethodInfo method = null;
-			foreach (MethodInfo candidate in ScriptTypeResolver.GetApplicableExtensionMethodDefinitions(sourceType, namespaces))
-			{
-				if (!string.Equals(candidate.Name, word, StringComparison.Ordinal)) continue;
-				method = candidate;
-				break;
-			}
+			// 与目标类型最匹配的方法优先（当前类型 → 当前实现的接口 → 父类型 → 父接口）
+			MethodInfo method = ScriptTypeResolver.FindExtensionMethod(
+				ScriptTypeResolver.GetApplicableExtensionMethodDefinitions(sourceType, namespaces), word, sourceType);
 			if (method == null) return null;
 
 			ScriptCallType call = ScriptCallInference.Infer(document, region, variables, script, sourceTypeName,
