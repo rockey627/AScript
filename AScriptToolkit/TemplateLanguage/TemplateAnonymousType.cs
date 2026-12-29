@@ -172,6 +172,59 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取匿名类型的说明</para>
+		/// <para>说明来自可见的变量：变量的说明中写的就是这个匿名类型的定义，</para>
+		/// <para>或者变量的元素是这个匿名类型（例如 IEnumerable&lt;'a&gt;）</para>
+		/// </summary>
+		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
+		/// <param name="variables">可见的变量</param>
+		public static string GetAnonymousDescription(string typeName, IList<ScriptVariable> variables)
+		{
+			if (string.IsNullOrEmpty(typeName) || variables == null) return null;
+			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return null;
+
+			// 变量的说明中就是这个匿名类型的定义
+			foreach (ScriptVariable variable in variables)
+			{
+				if (string.IsNullOrEmpty(variable.TypeDescription)) continue;
+				if (!variable.TypeDescription.StartsWith(typeName + " 是 new {", StringComparison.Ordinal)) continue;
+				return variable.TypeDescription;
+			}
+			// 元素是这个匿名类型的变量（例如 IEnumerable<'a>）
+			return GetElementDescription(typeName, variables);
+		}
+
+		/// <summary>
+		/// <para>从匿名类型的说明中解析各个属性的类型</para>
+		/// <para>说明的格式是「'a 是 new { int Age, string Name }」</para>
+		/// </summary>
+		/// <param name="description">变量的说明</param>
+		/// <param name="typeName">匿名类型的名字</param>
+		/// <returns>属性名与属性类型（按属性名索引）</returns>
+		public static List<KeyValuePair<string, string>> ParseDescriptionProperties(string description,
+			string typeName)
+		{
+			if (string.IsNullOrEmpty(description)) return null;
+			string prefix = typeName + " 是 new {";
+			if (!description.StartsWith(prefix, StringComparison.Ordinal)) return null;
+			int end = description.LastIndexOf('}');
+			if (end < 0) return null;
+
+			string body = description.Substring(prefix.Length, end - prefix.Length);
+			var result = new List<KeyValuePair<string, string>>();
+			foreach (string part in body.Split(','))
+			{
+				string item = part.Trim();
+				if (item.Length == 0) continue;
+				int space = item.LastIndexOf(' ');
+				if (space <= 0) continue;
+				result.Add(new KeyValuePair<string, string>(item.Substring(space + 1).Trim(),
+					item.Substring(0, space).Trim()));
+			}
+			return result;
+		}
+
+		/// <summary>
 		/// <para>扫描脚本中的匿名对象变量</para>
 		/// <para>只扫描脚本的前 limit 个字符：变量必须先声明才能使用</para>
 		/// </summary>

@@ -731,6 +731,11 @@ namespace AScriptToolkit.TemplateLanguage
 				string scopedTypeName = GetScopedParameterTypeName(document, region, expression, wordStart, variables);
 				if (!string.IsNullOrEmpty(scopedTypeName))
 				{
+					// 参数的类型是匿名类型时：成员是匿名类型的属性
+					string anonymousMember = GetAnonymousMemberDescription(document, region, variables,
+						scopedTypeName, word);
+					if (anonymousMember != null) return anonymousMember;
+
 					string scopedDescription = FindMemberDescriptionByTypeName(document, scopedTypeName, word);
 					if (!string.IsNullOrEmpty(scopedDescription)) return scopedDescription;
 				}
@@ -740,6 +745,10 @@ namespace AScriptToolkit.TemplateLanguage
 				string rangeTypeName = GetLinqRangeVariableTypeName(document, region, expression, wordStart, variables);
 				if (!string.IsNullOrEmpty(rangeTypeName))
 				{
+					string anonymousMember = GetAnonymousMemberDescription(document, region, variables,
+						rangeTypeName, word);
+					if (anonymousMember != null) return anonymousMember;
+
 					string rangeDescription = FindMemberDescriptionByTypeName(document, rangeTypeName, word);
 					if (!string.IsNullOrEmpty(rangeDescription)) return rangeDescription;
 				}
@@ -823,18 +832,64 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="variables">可见的变量</param>
 		private static string GetAnonymousTypeDescription(string typeName, IList<ScriptVariable> variables)
 		{
-			if (string.IsNullOrEmpty(typeName) || variables == null) return null;
+			return TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+		}
+
+		/// <summary>
+		/// <para>获取匿名类型成员的说明</para>
+		/// <para>限定符的类型是匿名类型时（例如 lambda 参数 item 的类型是 'a），</para>
+		/// <para>成员就是匿名类型的属性</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="typeName">限定符的类型名（匿名类型时形如 'a）</param>
+		/// <param name="word">成员名</param>
+		private static string GetAnonymousMemberDescription(TemplateDocument document, TemplateRegion region,
+			List<ScriptVariable> variables, string typeName, string word)
+		{
 			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return null;
 
-			// 变量的说明中就是这个匿名类型的定义
-			foreach (ScriptVariable variable in variables)
+			string description = TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+			List<KeyValuePair<string, string>> properties = null;
+			if (!string.IsNullOrEmpty(description))
 			{
-				if (string.IsNullOrEmpty(variable.TypeDescription)) continue;
-				if (!variable.TypeDescription.StartsWith(typeName + " 是 new {", StringComparison.Ordinal)) continue;
-				return variable.TypeDescription;
+				properties = TemplateAnonymousType.ParseDescriptionProperties(description, typeName);
 			}
-			// 元素是这个匿名类型的变量（例如 IEnumerable<'a>）
-			return TemplateAnonymousType.GetElementDescription(typeName, variables);
+
+			// 说明中没有属性时：从脚本中的匿名对象声明中取
+			if (properties == null || properties.Count == 0)
+			{
+				if (document == null || region == null) return null;
+				string script = document.GetScriptText(region);
+				if (string.IsNullOrEmpty(script)) return null;
+				ScriptAnonymousTypeInfo info = ScriptAnonymousTypes.FindByName(
+					ScriptAnonymousTypes.Scan(script, script.Length), typeName);
+				if (info == null || info.Properties == null || info.Properties.Count == 0) return null;
+
+				properties = new List<KeyValuePair<string, string>>();
+				foreach (TemplateAnonymousType.Property property in info.Properties)
+				{
+					string propertyType = TemplateAnonymousType.GetPropertyTypeName(document, region, variables,
+						property);
+					properties.Add(new KeyValuePair<string, string>(property.Name, propertyType));
+				}
+				if (string.IsNullOrEmpty(description))
+				{
+					description = TemplateAnonymousType.GetTypeDescription(typeName, info.Properties,
+						p => TemplateAnonymousType.GetPropertyTypeName(document, region, variables, p));
+				}
+			}
+
+			foreach (KeyValuePair<string, string> property in properties)
+			{
+				if (!string.Equals(property.Key, word, StringComparison.Ordinal)) continue;
+				string display = string.IsNullOrEmpty(property.Value)
+					? typeName + "." + word
+					: property.Value + " " + typeName + "." + word;
+				return "(属性) " + display + "\n" + description;
+			}
+			return null;
 		}
 
 		/// <summary>

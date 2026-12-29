@@ -2247,11 +2247,47 @@ namespace AScriptToolkit.TemplateLanguage
 		private static List<TemplateCompletionEntry> GetVariableItems(TemplateDocument document, TemplateRegion region, int caret)
 		{
 			var items = new List<TemplateCompletionEntry>();
-			foreach (var variable in GetVariables(document, region, caret))
+			List<ScriptVariable> variables = GetVariables(document, region, caret);
+			foreach (var variable in variables)
 			{
-				items.Add(new TemplateCompletionEntry(variable.Name, variable.Name, variable.DisplayText, TemplateCompletionKind.Variable));
+				items.Add(new TemplateCompletionEntry(variable.Name, variable.Name,
+					GetVariableDescription(document, region, caret, variable, variables),
+					TemplateCompletionKind.Variable));
 			}
 			return items;
+		}
+
+		/// <summary>
+		/// <para>获取变量的补全项描述</para>
+		/// <para>变量的类型是匿名类型时，附带匿名类型的定义</para>
+		/// <para>（例如「(局部变量) 'a item」后面加上「'a 是 new { int Age, string Name }」）</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="caret">补全的位置（文档偏移）</param>
+		/// <param name="variable">变量</param>
+		/// <param name="variables">可见的变量</param>
+		private static string GetVariableDescription(TemplateDocument document, TemplateRegion region, int caret,
+			ScriptVariable variable, IList<ScriptVariable> variables)
+		{
+			if (variable == null) return null;
+
+			// 变量本身是匿名对象（var a = new { Age = 18 }）：给出它的属性
+			TemplateAnonymousType.Declaration declaration =
+				GetAnonymousTypeDeclaration(document, region, variable.Name, caret);
+			if (declaration != null)
+			{
+				string label = ScriptVariable.GetCategoryLabel(variable.Category);
+				string typeDescription = TemplateAnonymousType.GetTypeDescription(declaration.Properties,
+					p => TemplateAnonymousType.GetPropertyTypeName(document, region, variables, p));
+				return label + " " + TemplateAnonymousType.TypeName + " " + variable.Name + "\n" + typeDescription;
+			}
+
+			string description = variable.DisplayText;
+			string anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(variable.TypeName, variables);
+			if (string.IsNullOrEmpty(anonymousDescription)) return description;
+			if (string.IsNullOrEmpty(description)) return anonymousDescription;
+			return description + "\n" + anonymousDescription;
 		}
 
 		private static List<ScriptVariable> GetVariables(TemplateDocument document, TemplateRegion region, int caret)
@@ -2373,24 +2409,7 @@ namespace AScriptToolkit.TemplateLanguage
 		private static List<KeyValuePair<string, string>> ParseAnonymousDescriptionProperties(string description,
 			string typeName)
 		{
-			if (string.IsNullOrEmpty(description)) return null;
-			string prefix = typeName + " 是 new {";
-			if (!description.StartsWith(prefix, StringComparison.Ordinal)) return null;
-			int end = description.LastIndexOf('}');
-			if (end < 0) return null;
-
-			string body = description.Substring(prefix.Length, end - prefix.Length);
-			var result = new List<KeyValuePair<string, string>>();
-			foreach (string part in body.Split(','))
-			{
-				string item = part.Trim();
-				if (item.Length == 0) continue;
-				int space = item.LastIndexOf(' ');
-				if (space <= 0) continue;
-				result.Add(new KeyValuePair<string, string>(item.Substring(space + 1).Trim(),
-					item.Substring(0, space).Trim()));
-			}
-			return result;
+			return TemplateAnonymousType.ParseDescriptionProperties(description, typeName);
 		}
 
 
