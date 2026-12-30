@@ -456,14 +456,14 @@ namespace AScript.Generation
 				_writer.Write("null");
 				return;
 			}
-			if (value.IndexOf('\n') >= 0 || value.IndexOf('\r') >= 0)
-			{
-				// 逐字字符串：双引号需要转义为两个双引号
-				_writer.Write("@\"");
-				_writer.Write(value.Replace("\"", "\"\""));
-				_writer.Write("\"");
-				return;
-			}
+			//if (value.IndexOf('\n') >= 0 || value.IndexOf('\r') >= 0)
+			//{
+			//	// 逐字字符串：双引号需要转义为两个双引号
+			//	_writer.Write("@\"");
+			//	_writer.Write(value.Replace("\"", "\"\""));
+			//	_writer.Write("\"");
+			//	return;
+			//}
 			_writer.Write("\"");
 			for (int i = 0; i < value.Length; i++)
 			{
@@ -474,6 +474,7 @@ namespace AScript.Generation
 					case '"': _writer.Write("\\\""); break;
 					case '\t': _writer.Write("\\t"); break;
 					case '\r': _writer.Write("\\r"); break;
+					case '\n': _writer.Write("\\n"); break;
 					default: _writer.Write(c); break;
 				}
 			}
