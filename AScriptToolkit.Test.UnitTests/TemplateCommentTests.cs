@@ -185,6 +185,38 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual("var a = 1;\n//var b = 2;", Apply(text, edits));
 		}
 
+		[TestMethod]
+		public void 多行缩进不一致时注释符按最小缩进对齐()
+		{
+			string text = "@{\n    var a = 1;\n        var b = 2;\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 32);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(7, edits[0].Start);
+			Assert.AreEqual(22, edits[1].Start);
+			string commentText = Apply(text, edits);
+			Assert.AreEqual("@{\n    //var a = 1;\n    //    var b = 2;\n}", commentText);
+
+			var commentDocument = TemplateDocument.Parse(commentText);
+			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 3, 32);
+			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
+		}
+
+		[TestMethod]
+		public void 带缩进的行在缩进之后加双斜杠()
+		{
+			string text = "@{\n    var a = 1;\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 7, 0);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(7, edits[0].Start);
+			Assert.AreEqual("@{\n    //var a = 1;\n}", Apply(text, edits));
+		}
+
 		/// <summary>
 		/// 应用编辑操作，返回编辑后的文本
 		/// <para>编辑位置都是相对原始文本的偏移量，因此从后往前应用才不会错位</para>

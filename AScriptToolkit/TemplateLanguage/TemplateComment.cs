@@ -62,12 +62,14 @@ namespace AScriptToolkit.TemplateLanguage
 			if (first.IsScript && last.IsScript)
 			{
 				// 脚本块内：逐行加 //
+				var lines = new List<TemplateCommentLine>();
 				foreach (TemplateRegion region in document.Regions)
 				{
 					if (!region.IsScript) continue;
 					if (region.Start >= e || region.End <= s) continue;
-					AddLineEdits(text, region, s, e, true, result);
+					CollectLines(text, region, s, e, lines);
 				}
+				AddLineEdits(text, lines, true, result);
 				return result;
 			}
 
@@ -104,12 +106,14 @@ namespace AScriptToolkit.TemplateLanguage
 			if (first.IsScript && last.IsScript)
 			{
 				// 脚本块内：逐行去掉 //
+				var lines = new List<TemplateCommentLine>();
 				foreach (TemplateRegion region in document.Regions)
 				{
 					if (!region.IsScript) continue;
 					if (region.Start >= e || region.End <= s) continue;
-					AddLineEdits(text, region, s, e, false, result);
+					CollectLines(text, region, s, e, lines);
 				}
+				AddLineEdits(text, lines, false, result);
 				return result;
 			}
 
@@ -124,11 +128,12 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>逐行处理脚本区域中的行</para>
-		/// <para>加注释时在行首的非空白字符前插入 //，取消注释时去掉行首的 //</para>
+		/// <para>收集脚本区域中与选区有交集的行</para>
+		/// <para>每一行记录物理行的起始位置、行内第一个非空白字符的位置，</para>
+		/// <para>以及该行允许的最小缩进（不能插到脚本内容之外）</para>
 		/// </summary>
-		private static void AddLineEdits(string text, TemplateRegion region, int s, int e,
-			bool comment, IList<TemplateTextEdit> result)
+		private static void CollectLines(string text, TemplateRegion region, int s, int e,
+			IList<TemplateCommentLine> lines)
 		{
 			int contentStart = Math.Max(0, Math.Min(region.ContentStart, text.Length));
 			int contentEnd = Math.Max(contentStart, Math.Min(region.ContentEnd, text.Length));
@@ -153,19 +158,12 @@ namespace AScriptToolkit.TemplateLanguage
 					}
 					if (insert >= 0)
 					{
-						if (comment)
-						{
-							result.Add(new TemplateTextEdit(insert, 0, "//"));
-						}
-						else
-						{
-							if (text[insert] == '/' && insert + 1 < limit && text[insert + 1] == '/')
-							{
-								int remove = 2;
-								if (insert + 2 < limit && (text[insert + 2] == ' ' || text[insert + 2] == '\t')) remove = 3;
-								result.Add(new TemplateTextEdit(insert, remove, string.Empty));
-							}
-						}
+						// 物理行的起始位置，缩进以它为基准
+						int lineStart = pos;
+						while (lineStart > 0 && text[lineStart - 1] != '\n') lineStart--;
+
+						lines.Add(new TemplateCommentLine(lineStart, limit, insert,
+							Math.Max(0, contentStart - lineStart)));
 					}
 				}
 
@@ -174,6 +172,74 @@ namespace AScriptToolkit.TemplateLanguage
 				if (next < text.Length && text[next] == '\n') next++;
 				if (next <= pos) break;
 				pos = next;
+			}
+		}
+
+		/// <summary>
+		/// <para>逐行处理脚本区域中的行</para>
+		/// <para>加注释时在行首的非空白字符前插入 //，取消注释时去掉行首的 //</para>
+		/// <para>多行一起注释时，所有行的注释符都按最小的缩进对齐</para>
+		/// </summary>
+		private static void AddLineEdits(string text, IList<TemplateCommentLine> lines,
+			bool comment, IList<TemplateTextEdit> result)
+		{
+			if (lines.Count == 0) return;
+
+			if (!comment)
+			{
+				foreach (TemplateCommentLine line in lines)
+				{
+					int insert = line.Insert;
+					if (text[insert] == '/' && insert + 1 < line.Limit && text[insert + 1] == '/')
+					{
+						// 只去掉注释符本身，后面的空白保持原样
+						result.Add(new TemplateTextEdit(insert, 2, string.Empty));
+					}
+				}
+				return;
+			}
+
+			// 多行一起注释时取最小的缩进，所有行的注释符位置保持一致
+			int column = int.MaxValue;
+			foreach (TemplateCommentLine line in lines)
+			{
+				int current = line.Insert - line.Start;
+				if (current < column) column = current;
+			}
+			foreach (TemplateCommentLine line in lines)
+			{
+				result.Add(new TemplateTextEdit(line.Start + Math.Max(column, line.MinColumn), 0, "//"));
+			}
+		}
+
+		/// <summary>
+		/// 参与注释的一行
+		/// </summary>
+		private sealed class TemplateCommentLine
+		{
+			/// <summary>
+			/// 物理行的起始位置
+			/// </summary>
+			public int Start { get; private set; }
+			/// <summary>
+			/// 行内容的结束位置（不包含）
+			/// </summary>
+			public int Limit { get; private set; }
+			/// <summary>
+			/// 行内第一个非空白字符的位置
+			/// </summary>
+			public int Insert { get; private set; }
+			/// <summary>
+			/// 该行允许的最小缩进
+			/// </summary>
+			public int MinColumn { get; private set; }
+
+			public TemplateCommentLine(int start, int limit, int insert, int minColumn)
+			{
+				this.Start = start;
+				this.Limit = limit;
+				this.Insert = insert;
+				this.MinColumn = minColumn;
 			}
 		}
 
