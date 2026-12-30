@@ -12,17 +12,19 @@ namespace AScriptToolkit.Test.UnitTests
 	public class TemplateCommentTests
 	{
 		[TestMethod]
-		public void 脚本块中的选中文本在行首加双斜杠()
+		public void 选中行以脚本块结束符结尾时用块注释包裹()
 		{
 			string text = "@{ var a = 1; }";
 			var document = TemplateDocument.Parse(text);
 
 			var edits = TemplateComment.Comment(document, 3, 10);
 
-			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(2, edits.Count);
 			Assert.AreEqual(3, edits[0].Start);
-			Assert.AreEqual("//", edits[0].Text);
-			Assert.AreEqual("@{ //var a = 1; }", Apply(text, edits));
+			Assert.AreEqual("/*", edits[0].Text);
+			Assert.AreEqual(14, edits[1].Start);
+			Assert.AreEqual("*/", edits[1].Text);
+			Assert.AreEqual("@{ /*var a = 1; */}", Apply(text, edits));
 		}
 
 		[TestMethod]
@@ -215,6 +217,102 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual(1, edits.Count);
 			Assert.AreEqual(7, edits[0].Start);
 			Assert.AreEqual("@{\n    //var a = 1;\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 块注释包裹可以取消注释还原()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var commentEdits = TemplateComment.Comment(document, 3, 10);
+			string commentText = Apply(text, commentEdits);
+			Assert.AreEqual("@{ /*var a = 1; */}", commentText);
+
+			var commentDocument = TemplateDocument.Parse(commentText);
+			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 3, 10);
+			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
+		}
+
+		[TestMethod]
+		public void 取消块注释包裹()
+		{
+			string text = "@{ /*var a = 1; */}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 3, 12);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual(2, edits[0].Length);
+			Assert.AreEqual(16, edits[1].Start);
+			Assert.AreEqual(2, edits[1].Length);
+			Assert.AreEqual("@{ var a = 1; }", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 表达式的结束符同行时用块注释包裹()
+		{
+			string text = "${a + b}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 1, 5);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(2, edits[0].Start);
+			Assert.AreEqual("/*", edits[0].Text);
+			Assert.AreEqual(7, edits[1].Start);
+			Assert.AreEqual("*/", edits[1].Text);
+			Assert.AreEqual("${/*a + b*/}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 多行脚本块的结束符在最后一行时用块注释包裹()
+		{
+			string text = "@{\nvar a = 1;\nvar b = 2; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, text.Length);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual("/*", edits[0].Text);
+			Assert.AreEqual(25, edits[1].Start);
+			Assert.AreEqual("*/", edits[1].Text);
+			Assert.AreEqual("@{\n/*var a = 1;\nvar b = 2; */}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line()
+		{
+			string text = "@var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 2, 0);
+
+			Assert.AreEqual("@//var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line2()
+		{
+			string text = "\t@var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 0);
+
+			Assert.AreEqual("\t@//var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line3()
+		{
+			string text = "@{var a = 1;\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 2);
+
+			Assert.AreEqual("@{v/*ar*/ a = 1;\n}", Apply(text, edits));
 		}
 
 		/// <summary>

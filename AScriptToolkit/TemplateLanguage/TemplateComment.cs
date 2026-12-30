@@ -34,6 +34,7 @@ namespace AScriptToolkit.TemplateLanguage
 	/// <para>模板文本的注释与取消注释</para>
 	/// <para>注释的规则：</para>
 	/// <para>- 选区在脚本块（脚本行、表达式）内：给选区涉及的每一行加 // 前缀</para>
+	/// <para>- 脚本块的结束符与脚本内容在同一行时：改用 /* *&#47; 包裹脚本内容，结束符留在注释之外</para>
 	/// <para>- 选区首尾都在普通文本中：用 @* *@ 包裹选中的文本</para>
 	/// <para>- 选区首尾一个在普通文本、一个在脚本块中：忽略</para>
 	/// </summary>
@@ -61,15 +62,9 @@ namespace AScriptToolkit.TemplateLanguage
 
 			if (first.IsScript && last.IsScript)
 			{
-				// 脚本块内：逐行加 //
-				var lines = new List<TemplateCommentLine>();
-				foreach (TemplateRegion region in document.Regions)
-				{
-					if (!region.IsScript) continue;
-					if (region.Start >= e || region.End <= s) continue;
-					CollectLines(text, region, s, e, lines);
-				}
-				AddLineEdits(text, lines, true, result);
+				// 脚本块内：逐行加 //，结束符所在的行改用 /* */ 包裹
+				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document, s, e);
+				AddLineEdits(text, blocks, true, result);
 				return result;
 			}
 
@@ -105,15 +100,9 @@ namespace AScriptToolkit.TemplateLanguage
 
 			if (first.IsScript && last.IsScript)
 			{
-				// 脚本块内：逐行去掉 //
-				var lines = new List<TemplateCommentLine>();
-				foreach (TemplateRegion region in document.Regions)
-				{
-					if (!region.IsScript) continue;
-					if (region.Start >= e || region.End <= s) continue;
-					CollectLines(text, region, s, e, lines);
-				}
-				AddLineEdits(text, lines, false, result);
+				// 脚本块内：逐行去掉 //，或去掉 /* */
+				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document, s, e);
+				AddLineEdits(text, blocks, false, result);
 				return result;
 			}
 
@@ -176,27 +165,65 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>收集与选区有交集的脚本区域，以及每个区域中需要处理的行</para>
+		/// </summary>
+		private static IList<TemplateCommentBlock> CollectBlocks(string text, TemplateDocument document,
+			int s, int e)
+		{
+			var blocks = new List<TemplateCommentBlock>();
+			foreach (TemplateRegion region in document.Regions)
+			{
+				if (!region.IsScript) continue;
+				if (region.Start >= e || region.End <= s) continue;
+				var lines = new List<TemplateCommentLine>();
+				CollectLines(text, region, s, e, lines);
+				if (lines.Count > 0) blocks.Add(new TemplateCommentBlock(region, lines));
+			}
+			return blocks;
+		}
+
+		/// <summary>
 		/// <para>逐行处理脚本区域中的行</para>
 		/// <para>加注释时在行首的非空白字符前插入 //，取消注释时去掉行首的 //</para>
 		/// <para>多行一起注释时，所有行的注释符都按最小的缩进对齐</para>
+		/// <para>脚本块的结束符与脚本内容在同一行时，改用 /* */ 包裹脚本内容，
+		/// 结束符留在注释之外，避免结束符被一起注释掉</para>
 		/// </summary>
-		private static void AddLineEdits(string text, IList<TemplateCommentLine> lines,
+		private static void AddLineEdits(string text, IList<TemplateCommentBlock> blocks,
 			bool comment, IList<TemplateTextEdit> result)
 		{
-			if (lines.Count == 0) return;
+			if (blocks.Count == 0) return;
 
 			if (!comment)
 			{
-				foreach (TemplateCommentLine line in lines)
+				foreach (TemplateCommentBlock block in blocks)
 				{
-					int insert = line.Insert;
-					if (text[insert] == '/' && insert + 1 < line.Limit && text[insert + 1] == '/')
+					// 优先去掉 /* */ 包裹
+					if (RemoveBlockComment(text, block, result)) continue;
+					foreach (TemplateCommentLine line in block.Lines)
 					{
-						// 只去掉注释符本身，后面的空白保持原样
-						result.Add(new TemplateTextEdit(insert, 2, string.Empty));
+						int insert = line.Insert;
+						if (text[insert] == '/' && insert + 1 < line.Limit && text[insert + 1] == '/')
+						{
+							// 只去掉注释符本身，后面的空白保持原样
+							result.Add(new TemplateTextEdit(insert, 2, string.Empty));
+						}
 					}
 				}
 				return;
+			}
+
+			var lines = new List<TemplateCommentLine>();
+			foreach (TemplateCommentBlock block in blocks)
+			{
+				if (NeedsBlockComment(text, block))
+				{
+					// 用 /* */ 包裹脚本内容，结束符留在注释之外
+					result.Add(new TemplateTextEdit(block.Lines[0].Insert, 0, "/*"));
+					result.Add(new TemplateTextEdit(block.Region.ContentEnd, 0, "*/"));
+					continue;
+				}
+				lines.AddRange(block.Lines);
 			}
 
 			// 多行一起注释时取最小的缩进，所有行的注释符位置保持一致
@@ -209,6 +236,80 @@ namespace AScriptToolkit.TemplateLanguage
 			foreach (TemplateCommentLine line in lines)
 			{
 				result.Add(new TemplateTextEdit(line.Start + Math.Max(column, line.MinColumn), 0, "//"));
+			}
+		}
+
+		/// <summary>
+		/// <para>是否需要用 /* */ 包裹</para>
+		/// <para>脚本块的结束符与脚本内容在同一行时，行首的 // 会把结束符也注释掉，
+		/// 这时改用 /* */ 包裹，结束符留在注释之外</para>
+		/// </summary>
+		private static bool NeedsBlockComment(string text, TemplateCommentBlock block)
+		{
+			char close = GetCloseChar(block.Region);
+			if (close == '\0') return false;
+
+			int contentEnd = block.Region.ContentEnd;
+			if (contentEnd >= text.Length || text[contentEnd] != close) return false;
+
+			foreach (TemplateCommentLine line in block.Lines)
+			{
+				// 这一行的内容一直延伸到结束符之前
+				if (line.Limit == contentEnd) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// <para>去掉 /* */ 包裹</para>
+		/// <para>只有 /* 与 */ 成对出现时才去掉，否则交给逐行去掉 // 的逻辑</para>
+		/// </summary>
+		private static bool RemoveBlockComment(string text, TemplateCommentBlock block,
+			IList<TemplateTextEdit> result)
+		{
+			if (!NeedsBlockComment(text, block)) return false;
+
+			int start = block.Lines[0].Insert;
+			if (start + 1 >= text.Length || text[start] != '/' || text[start + 1] != '*') return false;
+
+			int end = block.Region.ContentEnd;
+			if (end - 2 < start || end - 1 >= text.Length) return false;
+			if (text[end - 2] != '*' || text[end - 1] != '/') return false;
+
+			result.Add(new TemplateTextEdit(start, 2, string.Empty));
+			result.Add(new TemplateTextEdit(end - 2, 2, string.Empty));
+			return true;
+		}
+
+		/// <summary>
+		/// <para>脚本区域的结束符</para>
+		/// <para>脚本块的结束符是 } 或 )，表达式的结束符是 }，脚本行没有结束符</para>
+		/// </summary>
+		private static char GetCloseChar(TemplateRegion region)
+		{
+			if (region.Type == TemplateRegionType.Expression) return '}';
+			if (region.Type == TemplateRegionType.ScriptBlock) return region.BlockEnd;
+			return '\0';
+		}
+
+		/// <summary>
+		/// <para>参与注释的一组行，同属于一个脚本区域</para>
+		/// </summary>
+		private sealed class TemplateCommentBlock
+		{
+			/// <summary>
+			/// 脚本区域
+			/// </summary>
+			public TemplateRegion Region { get; private set; }
+			/// <summary>
+			/// 需要处理的行
+			/// </summary>
+			public List<TemplateCommentLine> Lines { get; private set; }
+
+			public TemplateCommentBlock(TemplateRegion region, List<TemplateCommentLine> lines)
+			{
+				this.Region = region;
+				this.Lines = lines;
 			}
 		}
 
