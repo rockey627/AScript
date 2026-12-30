@@ -35,7 +35,7 @@ namespace AScriptToolkit.TemplateLanguage
 	/// <para>注释的规则：</para>
 	/// <para>- 选区在脚本块（脚本行、表达式）内：给选区涉及的每一行加 // 前缀</para>
 	/// <para>- 脚本块的结束符与脚本内容在同一行时：改用 /* *&#47; 包裹脚本内容，结束符留在注释之外</para>
-	/// <para>- 单行选区且选中的不是整行内容：用 /* *&#47; 只包裹选中的文本</para>
+	/// <para>- 单行选区且选中的文本长度小于该行在脚本内容中的长度（两端未选中的空白不算在内）：用 /* *&#47; 只包裹选中的文本</para>
 	/// <para>- 选区首尾都在普通文本中：用 @* *@ 包裹选中的文本</para>
 	/// <para>- 选区首尾一个在普通文本、一个在脚本块中：忽略</para>
 	/// </summary>
@@ -75,12 +75,10 @@ namespace AScriptToolkit.TemplateLanguage
 					if (region != null && region.IsScript)
 					{
 						// 注释标记要落在脚本内容之内，结束符留在注释之外
-						int contentStart = Math.Max(selStart, region.ContentStart);
-						int contentEnd = Math.Min(selEnd, region.ContentEnd);
-						int wrapStart = SkipLeadingSpace(text, contentStart, contentEnd);
-						int wrapEnd = SkipTrailingSpace(text, contentStart, contentEnd);
-						int lineLength = GetLineContentLength(text, region, selStart);
-						if (wrapEnd > wrapStart && wrapEnd - wrapStart < lineLength)
+						int wrapStart = Math.Max(s, region.ContentStart);
+						int wrapEnd = Math.Min(e, region.ContentEnd);
+						int lineLength = GetLineContentLength(text, region, selStart, e);
+						if (wrapEnd > wrapStart && e - s < lineLength)
 						{
 							result.Add(new TemplateTextEdit(wrapStart, 0, "/*"));
 							result.Add(new TemplateTextEdit(wrapEnd, 0, "*/"));
@@ -434,10 +432,10 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>当前行在脚本内容中的文本长度，两端的空白不算在内</para>
-		/// <para>用来判断选中的文本是不是整行的内容</para>
+		/// <para>当前行在脚本内容中的文本长度</para>
+		/// <para>行两端没有被选中的空白不计入长度，用来判断选中的文本是不是整行的内容</para>
 		/// </summary>
-		private static int GetLineContentLength(string text, TemplateRegion region, int selStart)
+		private static int GetLineContentLength(string text, TemplateRegion region, int selStart, int selEnd)
 		{
 			int contentStart = Math.Max(0, region.ContentStart);
 			int contentEnd = Math.Min(region.ContentEnd, text.Length);
@@ -450,9 +448,17 @@ namespace AScriptToolkit.TemplateLanguage
 			if (lineStart < contentStart) lineStart = contentStart;
 			if (lineEnd > contentEnd) lineEnd = contentEnd;
 
-			while (lineStart < lineEnd && IsSpace(text[lineStart])) lineStart++;
-			while (lineEnd > lineStart && IsSpace(text[lineEnd - 1])) lineEnd--;
-			return lineEnd - lineStart;
+			// 行首未选中的空白不计入长度
+			int head = lineStart;
+			int headEnd = Math.Min(selStart, lineEnd);
+			while (head < headEnd && IsSpace(text[head])) head++;
+
+			// 行尾未选中的空白不计入长度
+			int tail = lineEnd;
+			int tailStart = Math.Max(selEnd, lineStart);
+			while (tail > tailStart && IsSpace(text[tail - 1])) tail--;
+
+			return tail - head;
 		}
 
 		/// <summary>

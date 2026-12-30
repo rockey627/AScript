@@ -292,7 +292,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line2()
+		public void Test01_line02()
 		{
 			string text = "\t@var a = 1;";
 			var document = TemplateDocument.Parse(text);
@@ -303,7 +303,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line3()
+		public void Test01_line03()
 		{
 			string text = "@{ var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
@@ -314,7 +314,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line4()
+		public void Test01_line04()
 		{
 			string text = "@{ var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
@@ -325,7 +325,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line5()
+		public void Test01_line05()
 		{
 			string text = "@{ var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
@@ -336,7 +336,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line6()
+		public void Test01_line06()
 		{
 			string text = "@{ var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
@@ -347,7 +347,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line7()
+		public void Test01_line07()
 		{
 			string text = "@{ var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
@@ -358,7 +358,7 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
-		public void Test01_line8()
+		public void Test01_line08()
 		{
 			string text = "@{ //var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
@@ -366,6 +366,55 @@ namespace AScriptToolkit.Test.UnitTests
 			var edits = TemplateComment.Comment(document, 3, 2);
 
 			Assert.AreEqual("@{ /*//*/var a = 1; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line09()
+		{
+			string text = "@{ var a = 1; \t  \t\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 13);
+
+			Assert.AreEqual("@{ //var a = 1; \t  \t\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line10()
+		{
+			string text = "@{ var a = 1; \t  \ta\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 13);
+
+			Assert.AreEqual("@{ /*var a = 1; \t */ \ta\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test02_multilines()
+		{
+			string text = "@{ var a = 1; \t  \n\ta\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 6, 13);
+
+			Assert.AreEqual("@{ //var a = 1; \t  \n\t//a\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本行中选中部分文本时用块注释包裹()
+		{
+			string text = "@ var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 2, 5);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(2, edits[0].Start);
+			Assert.AreEqual("/*", edits[0].Text);
+			Assert.AreEqual(7, edits[1].Start);
+			Assert.AreEqual("*/", edits[1].Text);
+			Assert.AreEqual("@ /*var a*/ = 1;", Apply(text, edits));
 		}
 
 		[TestMethod]
