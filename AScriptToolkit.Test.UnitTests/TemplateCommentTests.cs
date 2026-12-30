@@ -763,6 +763,17 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual("@{ /*var a = 1; */}", Apply(text, edits));
 		}
 
+		[TestMethod]
+		public void 光标在表达式结束符上时按脚本注释()
+		{
+			string text = "${a + b}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 7, 0);
+
+			Assert.AreEqual("${/*a + b*/}", Apply(text, edits));
+		}
+
 		/// <summary>
 		/// 应用编辑操作，返回编辑后的文本
 		/// <para>编辑位置都是相对原始文本的偏移量，因此从后往前应用才不会错位</para>

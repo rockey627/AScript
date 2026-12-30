@@ -515,14 +515,7 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			TemplateRegion region = document.FindRegion(offset);
 			if (region == null || !region.IsScript) return false;
-			if (offset < region.ContentStart) return false;
-
-			// 脚本块与表达式的结束符所在位置不算脚本内容
-			char close = GetCloseChar(region);
-			if (close != '\0' && offset == region.ContentEnd
-				&& offset < document.Text.Length && document.Text[offset] == close) return false;
-
-			return offset <= region.ContentEnd;
+			return region.ContentStart <= offset && offset <= region.ContentEnd;
 		}
 
 		/// <summary>
