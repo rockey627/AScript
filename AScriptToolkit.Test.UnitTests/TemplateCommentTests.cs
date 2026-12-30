@@ -424,6 +424,131 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test03_text()
+		{
+			string text = "@a=5";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 0);
+
+			Assert.AreEqual("@*@a=5*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text2()
+		{
+			string text = "h@a=5";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 0);
+
+			Assert.AreEqual("@*h@a=5*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text3()
+		{
+			string text = "h@a=5";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 1, 0);
+
+			Assert.AreEqual("@*h@a=5*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text4()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 7);
+
+			Assert.AreEqual("@*@a=5\n@}*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text5()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 6);
+
+			Assert.AreEqual("@*@a=5\n@*@}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text6()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 5);
+
+			Assert.AreEqual("@*@a=5\n*@@}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text7()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 4);
+
+			Assert.AreEqual("@*@a=5*@\n@}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text8()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 1);
+
+			Assert.AreEqual("@*@*@a=5\n@}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text9()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 1, 1);
+
+			Assert.AreEqual("@/*a*/=5\n@}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 光标在脚本块起始标记上时整行按普通文本注释()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 0);
+
+			Assert.AreEqual("@*@{ var a = 1; }*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 整行按普通文本注释后可以取消注释还原()
+		{
+			string text = "@a=5";
+			var document = TemplateDocument.Parse(text);
+
+			var commentEdits = TemplateComment.Comment(document, 0, 0);
+			string commentText = Apply(text, commentEdits);
+			Assert.AreEqual("@*@a=5*@", commentText);
+
+			var commentDocument = TemplateDocument.Parse(commentText);
+			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 0, 0);
+			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
+		}
+
+		[TestMethod]
 		public void 光标在空白行上时不插入注释符()
 		{
 			string text = "@{ var a = 1; \n   \n}";
@@ -495,6 +620,37 @@ namespace AScriptToolkit.Test.UnitTests
 			Assert.AreEqual(14, edits[1].Start);
 			Assert.AreEqual("*/", edits[1].Text);
 			Assert.AreEqual("@{ /*var a = 1; */}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 选区包含脚本行的标记时整段按普通文本注释()
+		{
+			string text = "abc\n@var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 4, 4);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(4, edits[0].Start);
+			Assert.AreEqual("@*", edits[0].Text);
+			Assert.AreEqual(8, edits[1].Start);
+			Assert.AreEqual("*@", edits[1].Text);
+			Assert.AreEqual("abc\n@*@var*@ a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 包含脚本行标记的注释可以取消注释还原()
+		{
+			string text = "@a=5\n@}";
+			var document = TemplateDocument.Parse(text);
+
+			var commentEdits = TemplateComment.Comment(document, 0, text.Length);
+			string commentText = Apply(text, commentEdits);
+			Assert.AreEqual("@*@a=5\n@}*@", commentText);
+
+			var commentDocument = TemplateDocument.Parse(commentText);
+			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 0, commentText.Length);
+			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
 		}
 
 		/// <summary>
