@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using AScriptToolkit.TemplateLanguage;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using static AScriptToolkit.Test.UnitTests.TemplateTestHelper;
 
 namespace AScriptToolkit.Test.UnitTests
 {
@@ -1150,6 +1151,54 @@ foreach(var a in q4){ }
 				Console.WriteLine(hover.Description);
 				StringAssert.Contains(hover.Description, "(局部变量) 'a a");
 				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+		}
+
+		[TestMethod]
+		public void Test24_context()
+		{
+			string text = @"
+@context user = new { Name = ""John"" };
+@{user.Name}
+@user.";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.IndexOf("user") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(字段) 'a user");
+				StringAssert.Contains(hover.Description, "'a 是 new { string Name }");
+			}
+
+			{
+				int position = text.IndexOf("user.Name") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(字段) 'a user");
+				StringAssert.Contains(hover.Description, "'a 是 new { string Name }");
+			}
+
+			{
+				int position = text.IndexOf("user.Name") + 7;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(属性) string 'a.Name");
+				StringAssert.Contains(hover.Description, "'a 是 new { string Name }");
+			}
+
+			{
+				int caret = text.Length;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "user.没有补全提示");
+				Assert.IsTrue(HasItem(result, "Name"), "补全列表中没有 Name");
+				Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
 			}
 		}
 

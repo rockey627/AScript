@@ -705,6 +705,15 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					if (!string.Equals(variable.Name, expression, StringComparison.Ordinal)) continue;
 
+					// 变量的类型是匿名类型时（@context user = new { Name = "John" }）：
+					// 成员是匿名类型的属性
+					if (ScriptAnonymousTypes.IsAnonymousName(variable.TypeName))
+					{
+						string anonymousMember = GetAnonymousMemberDescription(document, region, variables,
+							variable.TypeName, word, variable.TypeDescription);
+						if (anonymousMember != null) return anonymousMember;
+					}
+
 					Type type = ScriptTypeResolver.Resolve(variable.TypeName);
 					if (type != null)
 					{

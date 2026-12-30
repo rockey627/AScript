@@ -161,7 +161,20 @@ namespace AScriptToolkit.TemplateLanguage
 					ScriptVariableCategory category = kind == TemplateStatementKind.Parameter
 						? ScriptVariableCategory.Parameter
 						: ScriptVariableCategory.Field;
-					result.Add(new ScriptVariable(name, typeName, desc, true, category));
+					ScriptVariable variable = new ScriptVariable(name, typeName, desc, true, category);
+					// 语句声明的对象也可以是匿名对象（@context user = new { Name = "John" }）
+					if (string.IsNullOrEmpty(typeName))
+					{
+						TemplateAnonymousType.Declaration anonymous =
+							TemplateAnonymousType.Find(text, text.Length, name);
+						if (anonymous != null)
+						{
+							variable = new ScriptVariable(name, TemplateAnonymousType.TypeName, desc, true, category);
+							variable.TypeDescription = TemplateAnonymousType.GetTypeDescription(anonymous.Properties,
+								p => TemplateAnonymousType.GetPropertyTypeName(document, region, null, p));
+						}
+					}
+					result.Add(variable);
 				}
 			}
 			return result;
