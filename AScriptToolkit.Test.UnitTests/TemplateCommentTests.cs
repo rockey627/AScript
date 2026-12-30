@@ -402,6 +402,54 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test02_multilines2()
+		{
+			string text = "@{ var a = 1; \t  \n\t a\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 6, 14);
+
+			Assert.AreEqual("@{ //var a = 1; \t  \n\t //a\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test02_multilines3()
+		{
+			string text = "@{ var a = 1; \t  \n\t a\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 14, 6);
+
+			Assert.AreEqual("@{ var a = 1; \t  \n\t a\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 光标在空白行上时不插入注释符()
+		{
+			string text = "@{ var a = 1; \n   \n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 16, 0);
+
+			Assert.AreEqual(0, edits.Count);
+			Assert.AreEqual(text, Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 制表符缩进的多行注释符对齐到制表位()
+		{
+			string text = "@{\n\tvar a = 1;\n\tvar b = 2;\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 22);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(4, edits[0].Start);
+			Assert.AreEqual(16, edits[1].Start);
+			Assert.AreEqual("@{\n\t//var a = 1;\n\t//var b = 2;\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
 		public void 脚本行中选中部分文本时用块注释包裹()
 		{
 			string text = "@ var a = 1;";

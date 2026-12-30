@@ -62,6 +62,9 @@ namespace AScriptToolkit.TemplateLanguage
 			int selEnd = SkipTrailingSpace(text, s, e);
 			bool blank = selStart >= selEnd;
 
+			// 选中的文本全是空白符时不插入注释符
+			if (blank && length > 0) return result;
+
 			TemplateRegion first = document.FindRegion(blank ? s : selStart);
 			TemplateRegion last = document.FindRegion(blank ? e - 1 : selEnd - 1);
 			if (first == null || last == null) return result;
@@ -88,8 +91,7 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 
 				// 脚本块内：逐行加 //，结束符所在的行改用 /* */ 包裹
-				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document,
-					blank ? s : selStart, blank ? e : selEnd);
+				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document, s, e);
 				AddLineEdits(text, blocks, true, result);
 				return result;
 			}
@@ -132,8 +134,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (first.IsScript && last.IsScript)
 			{
 				// 脚本块内：逐行去掉 //，或去掉 /* */
-				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document,
-					blank ? s : selStart, blank ? e : selEnd);
+				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document, s, e);
 				AddLineEdits(text, blocks, false, result);
 				return result;
 			}
@@ -150,8 +151,8 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>收集脚本区域中与选区有交集的行</para>
-		/// <para>每一行记录物理行的起始位置、行内第一个非空白字符的位置，</para>
-		/// <para>以及该行允许的最小缩进（不能插到脚本内容之外）</para>
+		/// <para>每一行记录该行脚本内容的起始位置、行内第一个非空白字符的位置，</para>
+		/// <para>以及该行内容的结束位置</para>
 		/// </summary>
 		private static void CollectLines(string text, TemplateRegion region, int s, int e,
 			IList<TemplateCommentLine> lines)
@@ -179,12 +180,8 @@ namespace AScriptToolkit.TemplateLanguage
 					}
 					if (insert >= 0)
 					{
-						// 物理行的起始位置，缩进以它为基准
-						int lineStart = pos;
-						while (lineStart > 0 && text[lineStart - 1] != '\n') lineStart--;
-
-						lines.Add(new TemplateCommentLine(lineStart, limit, insert,
-							Math.Max(0, contentStart - lineStart)));
+						// 这一行脚本内容的起始位置，缩进以它为基准
+						lines.Add(new TemplateCommentLine(pos, limit, insert));
 					}
 				}
 
@@ -258,17 +255,61 @@ namespace AScriptToolkit.TemplateLanguage
 				lines.AddRange(block.Lines);
 			}
 
-			// 多行一起注释时取最小的缩进，所有行的注释符位置保持一致
+			// 多行一起注释时取最小的缩进列，所有行的注释符位置保持一致
 			int column = int.MaxValue;
 			foreach (TemplateCommentLine line in lines)
 			{
-				int current = line.Insert - line.Start;
+				int current = GetColumn(text, line.Start, line.Insert);
 				if (current < column) column = current;
 			}
 			foreach (TemplateCommentLine line in lines)
 			{
-				result.Add(new TemplateTextEdit(line.Start + Math.Max(column, line.MinColumn), 0, "//"));
+				result.Add(new TemplateTextEdit(FindAlignedPosition(text, line.Start, line.Insert, column), 0, "//"));
 			}
+		}
+
+		/// <summary>
+		/// 制表符的宽度
+		/// </summary>
+		private const int TabSize = 4;
+
+		/// <summary>
+		/// <para>计算某个位置相对于行首的列号</para>
+		/// <para>制表符会跳到下一个制表位</para>
+		/// </summary>
+		private static int GetColumn(string text, int start, int offset)
+		{
+			int column = 0;
+			for (int i = start; i < offset; i++)
+			{
+				column = NextColumn(column, text[i]);
+			}
+			return column;
+		}
+
+		/// <summary>
+		/// <para>找出该行中列号等于目标列的位置</para>
+		/// <para>缩进中如果没有这一列（例如缩进用的是制表符），就保持该行原有的位置</para>
+		/// </summary>
+		private static int FindAlignedPosition(string text, int start, int insert, int column)
+		{
+			int current = 0;
+			for (int i = start; i <= insert; i++)
+			{
+				if (current == column) return i;
+				if (i == insert) break;
+				current = NextColumn(current, text[i]);
+			}
+			return insert;
+		}
+
+		/// <summary>
+		/// 下一个字符所在的列号
+		/// </summary>
+		private static int NextColumn(int column, char c)
+		{
+			if (c == '\t') return (column / TabSize + 1) * TabSize;
+			return column + 1;
 		}
 
 		/// <summary>
@@ -353,7 +394,7 @@ namespace AScriptToolkit.TemplateLanguage
 		private sealed class TemplateCommentLine
 		{
 			/// <summary>
-			/// 物理行的起始位置
+			/// 该行脚本内容的起始位置
 			/// </summary>
 			public int Start { get; private set; }
 			/// <summary>
@@ -364,17 +405,12 @@ namespace AScriptToolkit.TemplateLanguage
 			/// 行内第一个非空白字符的位置
 			/// </summary>
 			public int Insert { get; private set; }
-			/// <summary>
-			/// 该行允许的最小缩进
-			/// </summary>
-			public int MinColumn { get; private set; }
 
-			public TemplateCommentLine(int start, int limit, int insert, int minColumn)
+			public TemplateCommentLine(int start, int limit, int insert)
 			{
 				this.Start = start;
 				this.Limit = limit;
 				this.Insert = insert;
-				this.MinColumn = minColumn;
 			}
 		}
 
