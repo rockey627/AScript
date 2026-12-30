@@ -963,6 +963,7 @@ var list = new List<int>();
 var q1 = from a in list select new { Age = a };
 var q2 = from a in q1 select new { Age2 = a.Age };
 var q3 = from a in q2 select new { Age3 = a.Age2 };
+var q4 = q2.Where(a=>a.Age2>0);
 }";
 			var document = TemplateDocument.Parse(text);
 
@@ -987,12 +988,32 @@ var q3 = from a in q2 select new { Age3 = a.Age2 };
 			}
 
 			{
+				int caret = text.IndexOf("in q2") + 5;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "in q2没有补全提示");
+				Assert.AreEqual("q2", result.Items[0].DisplayText);
+				Console.WriteLine(result.Items[0].Description);
+				StringAssert.Contains(result.Items[0].Description, "(局部变量) IEnumerable<'a> q2");
+				StringAssert.Contains(result.Items[0].Description, "'a 是 new { int Age2 }");
+			}
+
+			{
 				int position = text.IndexOf("a.Age2");
 				var hover = TemplateHover.GetHover(document, position);
 
 				Assert.IsNotNull(hover, "没有悬停提示");
 				Console.WriteLine(hover.Description);
 				StringAssert.Contains(hover.Description, "(范围变量) 'a a");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+
+			{
+				int position = text.IndexOf("a.Age2") + 4;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Age2");
 				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
 			}
 
@@ -1004,6 +1025,26 @@ var q3 = from a in q2 select new { Age3 = a.Age2 };
 				Console.WriteLine(hover.Description);
 				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q3");
 				StringAssert.Contains(hover.Description, "'a 是 new { int Age3 }");
+			}
+
+			{
+				int position = text.IndexOf("Where") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(扩展方法) IEnumerable<'a> IEnumerable<'a>.Where(Func<'a, bool> predicate)");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+
+			{
+				int position = text.IndexOf("q4") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q4");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
 			}
 		}
 

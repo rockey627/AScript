@@ -1048,8 +1048,16 @@ namespace AScriptToolkit.TemplateLanguage
 
 			string argumentsText = value.Substring(paren + 1, value.Length - paren - 2);
 			int argumentsStart = valueOffset + paren + 1;
+			// 接收者元素的说明（不同查询中的匿名类型都叫 'a，说明只能按接收者的变量取）
+			string sourceDescription = null;
+			foreach (ScriptVariable variable in variables)
+			{
+				if (!string.Equals(variable.Name, receiver, StringComparison.Ordinal)) continue;
+				sourceDescription = variable.TypeDescription;
+				break;
+			}
 			return ScriptCallInference.Infer(document, region, variables, scriptText, sourceTypeName,
-				method, argumentsText, argumentsStart);
+				method, argumentsText, argumentsStart, sourceDescription);
 		}
 
 		/// <summary>

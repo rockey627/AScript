@@ -722,7 +722,8 @@ namespace AScriptToolkit.TemplateLanguage
 						if (!string.IsNullOrEmpty(description))
 						{
 							// 元素是匿名类型时，拼接匿名类型的定义
-							string elementDescription = GetAnonymousElementDescription(elementTypeName, variables);
+							string elementDescription = GetAnonymousElementDescription(elementTypeName, variables,
+								variable);
 							if (!string.IsNullOrEmpty(elementDescription)) return description + "\n" + elementDescription;
 							return description;
 						}
@@ -830,6 +831,26 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetAnonymousElementDescription(string elementTypeName, List<ScriptVariable> variables)
 		{
 			return TemplateAnonymousType.GetElementDescription(elementTypeName, variables);
+		}
+
+		/// <summary>
+		/// <para>取元素类型的补充说明（已知接收者的变量）</para>
+		/// <para>不同查询中的匿名类型都叫 'a，接收者自己的说明最准确</para>
+		/// </summary>
+		/// <param name="elementTypeName">元素类型名（例如 'a）</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="receiver">接收者的变量</param>
+		private static string GetAnonymousElementDescription(string elementTypeName, List<ScriptVariable> variables,
+			ScriptVariable receiver)
+		{
+			if (receiver != null && !string.IsNullOrEmpty(receiver.TypeDescription)
+				&& ScriptAnonymousTypes.IsAnonymousName(elementTypeName)
+				&& string.Equals(ScriptTypeResolver.GetElementTypeName(receiver.TypeName), elementTypeName,
+					StringComparison.Ordinal))
+			{
+				return receiver.TypeDescription;
+			}
+			return GetAnonymousElementDescription(elementTypeName, variables);
 		}
 
 		/// <summary>
@@ -1140,7 +1161,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (method == null) return null;
 
 			ScriptCallType call = ScriptCallInference.Infer(document, region, variables, script, sourceTypeName,
-				method, arguments, argumentsStart - region.ContentStart);
+				method, arguments, argumentsStart - region.ContentStart, variable.TypeDescription);
 			if (call == null) return null;
 
 			// 匿名类型的名字在提示中按出现的顺序重新编号（'a、'b…）
@@ -1154,7 +1175,12 @@ namespace AScriptToolkit.TemplateLanguage
 
 			var lines = new List<string>();
 			if (!string.IsNullOrEmpty(call.SourceDescription)) lines.Add(renamer.Rename(call.SourceDescription));
-			if (!string.IsNullOrEmpty(call.ElementDescription)) lines.Add(renamer.Rename(call.ElementDescription));
+			// 结果的元素与接收者的元素相同时，说明是一样的，不重复给出
+			if (!string.IsNullOrEmpty(call.ElementDescription)
+				&& call.ElementDescription != call.SourceDescription)
+			{
+				lines.Add(renamer.Rename(call.ElementDescription));
+			}
 			if (lines.Count > 0) description += "\n" + string.Join("\n", lines);
 			return description;
 		}

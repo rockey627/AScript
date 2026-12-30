@@ -244,9 +244,10 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="method">调用的方法</param>
 		/// <param name="argumentsText">调用的参数（不含括号）</param>
 		/// <param name="argumentsStart">参数在脚本内容中的起始位置</param>
+		/// <param name="sourceDescription">接收者元素的说明（元素是匿名类型时）</param>
 		public static ScriptCallType Infer(TemplateDocument document, TemplateRegion region,
 			IList<ScriptVariable> variables, string script, string sourceTypeName,
-			MethodInfo method, string argumentsText, int argumentsStart)
+			MethodInfo method, string argumentsText, int argumentsStart, string sourceDescription = null)
 		{
 			if (method == null) return null;
 
@@ -260,6 +261,13 @@ namespace AScriptToolkit.TemplateLanguage
 			// 接收者的元素类型是第一个泛型参数（TSource）
 			string sourceElement = ScriptTypeResolver.GetElementTypeName(sourceTypeName);
 			result.SourceElementTypeName = sourceElement;
+			// 不同查询中的匿名类型都叫 'a，说明只能按接收者的变量取
+			string sourceDescriptionText = null;
+			if (!string.IsNullOrEmpty(sourceDescription) && IsAnonymousName(sourceElement)
+				&& sourceDescription.StartsWith(sourceElement + " 是 ", StringComparison.Ordinal))
+			{
+				sourceDescriptionText = sourceDescription;
+			}
 			Type[] openArguments = method.IsGenericMethodDefinition ? method.GetGenericArguments() : Type.EmptyTypes;
 			if (openArguments.Length > 0 && !string.IsNullOrEmpty(sourceElement))
 			{
@@ -336,9 +344,28 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			result.TypeName = FormatReturnType(method, result.GenericMap);
-			result.ElementDescription = GetDescription(result.ElementTypeName, variables, registry, null,
-				document, region);
-			result.SourceDescription = GetDescription(sourceElement, variables, registry, null, document, region);
+			// 结果的元素类型（例如 Where 的结果是 IEnumerable<'a>）
+			string resultElement = ScriptTypeResolver.GetElementTypeName(result.TypeName);
+			if (!string.IsNullOrEmpty(sourceDescriptionText)
+				&& string.Equals(resultElement, sourceElement, StringComparison.Ordinal))
+			{
+				// 结果的元素与接收者的元素相同（例如 Where）：说明用接收者的
+				result.ElementDescription = sourceDescriptionText;
+			}
+			else
+			{
+				result.ElementDescription = GetDescription(result.ElementTypeName, variables, registry, null,
+					document, region);
+				if (string.IsNullOrEmpty(result.ElementDescription)
+					&& string.IsNullOrEmpty(result.ElementTypeName))
+				{
+					result.ElementDescription = GetDescription(resultElement, variables, registry, null,
+						document, region);
+				}
+			}
+			result.SourceDescription = string.IsNullOrEmpty(sourceDescriptionText)
+				? GetDescription(sourceElement, variables, registry, null, document, region)
+				: sourceDescriptionText;
 			return result;
 		}
 
