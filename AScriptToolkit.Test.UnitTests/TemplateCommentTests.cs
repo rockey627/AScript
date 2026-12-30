@@ -353,8 +353,11 @@ namespace AScriptToolkit.Test.UnitTests
 			var document = TemplateDocument.Parse(text);
 
 			var edits = TemplateComment.Comment(document, 3, 10);
-
-			Assert.AreEqual("@{ //var a = 1; \n}", Apply(text, edits));
+			string commentText = Apply(text, edits);
+			Assert.AreEqual("@{ //var a = 1; \n}", commentText);
+			var commentDocument = TemplateDocument.Parse(commentText);
+			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 6, 0);
+			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
 		}
 
 		[TestMethod]
@@ -485,8 +488,11 @@ namespace AScriptToolkit.Test.UnitTests
 			var document = TemplateDocument.Parse(text);
 
 			var edits = TemplateComment.Comment(document, 4, 0);
-
-			Assert.AreEqual("h@{//a=5\n}", Apply(text, edits));
+			string commentText = Apply(text, edits);
+			Assert.AreEqual("h@{//a=5\n}", commentText);
+			var commentDocument = TemplateDocument.Parse(commentText);
+			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 7, 0);
+			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
 		}
 
 		[TestMethod]
@@ -772,6 +778,42 @@ namespace AScriptToolkit.Test.UnitTests
 			var edits = TemplateComment.Comment(document, 7, 0);
 
 			Assert.AreEqual("${/*a + b*/}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本行中光标取消双斜杠注释()
+		{
+			string text = "@//var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 3, 0);
+
+			Assert.AreEqual(1, edits.Count);
+			Assert.AreEqual(1, edits[0].Start);
+			Assert.AreEqual(2, edits[0].Length);
+			Assert.AreEqual("@var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本行中光标取消双斜杠注释2()
+		{
+			string text = "//x@//var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 8, 0);
+
+			Assert.AreEqual("//x@var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本行中光标取消双斜杠注释3()
+		{
+			string text = "//x@//var //a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 14, 0);
+
+			Assert.AreEqual("//x@var //a = 1;", Apply(text, edits));
 		}
 
 		/// <summary>

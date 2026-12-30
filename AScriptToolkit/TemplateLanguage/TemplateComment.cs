@@ -166,8 +166,19 @@ namespace AScriptToolkit.TemplateLanguage
 			int selEnd = SkipTrailingSpace(text, s, e);
 			bool blank = selStart >= selEnd;
 
-			TemplateRegion first = document.FindRegion(blank ? s : selStart);
-			TemplateRegion last = document.FindRegion(blank ? e - 1 : selEnd - 1);
+			TemplateRegion first;
+			TemplateRegion last;
+			if (length == 0)
+			{
+				// 没有选中文本时，按光标所在的脚本区域处理
+				first = document.FindRegion(start);
+				last = first;
+			}
+			else
+			{
+				first = document.FindRegion(blank ? s : selStart);
+				last = document.FindRegion(blank ? e - 1 : selEnd - 1);
+			}
 			if (first == null || last == null) return result;
 
 			if (first.IsScript && last.IsScript)
