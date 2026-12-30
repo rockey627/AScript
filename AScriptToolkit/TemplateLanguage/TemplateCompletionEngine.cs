@@ -2467,7 +2467,12 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			string description = variable.DisplayText;
-			string anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(variable.TypeName, variables);
+			// 变量自己的补充说明最准确（不同查询中的匿名类型都叫 'a，按类型名查会拿到别的查询的）
+			string anonymousDescription = variable.TypeDescription;
+			if (string.IsNullOrEmpty(anonymousDescription))
+			{
+				anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(variable.TypeName, variables);
+			}
 			if (string.IsNullOrEmpty(anonymousDescription))
 			{
 				// 变量的类型中包含匿名类型时（例如 IEnumerable<'a>），给出匿名类型的定义
