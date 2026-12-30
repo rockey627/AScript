@@ -1134,6 +1134,16 @@ foreach(var a in q4){ }
 			}
 
 			{
+				int caret = text.IndexOf("Where") + 5;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "Where没有补全提示");
+				Assert.AreEqual("Where", result.Items[0].DisplayText);
+				Console.WriteLine(result.Items[0].Description);
+				StringAssert.Contains(result.Items[0].Description, "IEnumerable<'a> IEnumerable<'a>.Where(Func<'a, bool> predicate)");
+				StringAssert.Contains(result.Items[0].Description, "'a 是 new { int Age2 }");
+			}
+
+			{
 				int position = text.IndexOf("q4") + 1;
 				var hover = TemplateHover.GetHover(document, position);
 
@@ -1159,7 +1169,7 @@ foreach(var a in q4){ }
 		{
 			string text = @"
 @context user = new { Name = ""John"" };
-@{user.Name}
+@{var name = user.Name}
 @user.";
 			var document = TemplateDocument.Parse(text);
 
@@ -1191,6 +1201,15 @@ foreach(var a in q4){ }
 				Console.WriteLine(hover.Description);
 				StringAssert.Contains(hover.Description, "(属性) string 'a.Name");
 				StringAssert.Contains(hover.Description, "'a 是 new { string Name }");
+			}
+
+			{
+				int position = text.IndexOf("var name") + 6;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual("(局部变量) string name", hover.Description);
 			}
 
 			{
