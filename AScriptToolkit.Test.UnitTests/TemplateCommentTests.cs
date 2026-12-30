@@ -457,6 +457,61 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void Test03_text3_2()
+		{
+			string text = "h@a=5";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 4, 0);
+
+			Assert.AreEqual("@*h@a=5*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text3_3()
+		{
+			string text = "h@{a=5}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 4, 0);
+
+			Assert.AreEqual("@*h@{a=5}*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text3_4()
+		{
+			string text = "h@{a=5\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 4, 0);
+
+			Assert.AreEqual("h@{//a=5\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text3_5()
+		{
+			string text = "h@{a=5\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 8);
+
+			Assert.AreEqual("@*h@{a=5\n}*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test03_text3_6()
+		{
+			string text = "@{a=5\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 0, 7);
+
+			Assert.AreEqual("@*@{a=5\n}*@", Apply(text, edits));
+		}
+
+		[TestMethod]
 		public void Test03_text4()
 		{
 			string text = "@a=5\n@}";
@@ -651,6 +706,61 @@ namespace AScriptToolkit.Test.UnitTests
 			var commentDocument = TemplateDocument.Parse(commentText);
 			var uncommentEdits = TemplateComment.Uncomment(commentDocument, 0, commentText.Length);
 			Assert.AreEqual(text, Apply(commentText, uncommentEdits));
+		}
+
+		[TestMethod]
+		public void 脚本标记前只有空白时仍按脚本注释()
+		{
+			string text = "  @var a = 1;";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 4, 0);
+
+			Assert.AreEqual("  @//var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 脚本文件中的行首空白不影响脚本注释()
+		{
+			string text = "  var a = 1;";
+			var document = TemplateDocument.ParseScript(text);
+
+			var edits = TemplateComment.Comment(document, 4, 0);
+
+			Assert.AreEqual("  //var a = 1;", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 光标在脚本块结束符后时整行按普通文本注释()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 15, 0);
+
+			Assert.AreEqual("@*@{ var a = 1; }*@", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 光标在脚本块结束符前时整行按脚本注释()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 14, 0);
+
+			Assert.AreEqual("@{ /*var a = 1; */}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 光标在脚本块结束符前时整行按脚本注释2()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 13, 0);
+
+			Assert.AreEqual("@{ /*var a = 1; */}", Apply(text, edits));
 		}
 
 		/// <summary>

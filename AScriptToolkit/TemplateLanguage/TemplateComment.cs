@@ -66,9 +66,25 @@ namespace AScriptToolkit.TemplateLanguage
 			// 选中的文本全是空白符时不插入注释符
 			if (blank && length > 0) return result;
 
-			// 没有选中文本时，光标必须落在脚本内容之内，
-			// 光标落在 @、@{ 这些标记上时整行按普通文本处理
-			if (length == 0 && !IsInScriptContent(document, start))
+			// 没有选中文本时，按光标所在的整行处理：
+			// 光标必须落在脚本内容之内，而且这一行是纯粹的脚本行时才按脚本处理，
+			// 其余情况（光标落在 @、@{ 这些标记上，或者脚本标记之前还有其他内容）整行按普通文本处理
+			if (length == 0)
+			{
+				if (!IsInScriptContent(document, start)
+					|| NeedsTextComment(document, text, start, s, e))
+				{
+					// 已经在注释块中的文本不再包裹
+					if (FindCommentRegion(document, s, e) != null) return result;
+					result.Add(new TemplateTextEdit(s, 0, "@*"));
+					result.Add(new TemplateTextEdit(e, 0, "*@"));
+					return result;
+				}
+			}
+
+			// 选区从某个区域的起始位置开始，并且包含脚本区域的 @ 标记时，
+			// 整段按普通文本处理，@ 标记被注释掉之后脚本区域就不再生效
+			if (length > 0 && IsRegionStart(document, s) && ContainsScriptMarker(document, text, s, e))
 			{
 				// 已经在注释块中的文本不再包裹
 				if (FindCommentRegion(document, s, e) != null) return result;
@@ -77,19 +93,19 @@ namespace AScriptToolkit.TemplateLanguage
 				return result;
 			}
 
-			// 选区中包含脚本行的 @ 标记时，整段按普通文本处理，
-			// 用 @* *@ 包裹，@ 标记被注释掉之后这一行不再是脚本行
-			if (length > 0 && ContainsScriptLineMarker(document, text, s, e))
+			TemplateRegion first;
+			TemplateRegion last;
+			if (length == 0)
 			{
-				// 已经在注释块中的文本不再包裹
-				if (FindCommentRegion(document, s, e) != null) return result;
-				result.Add(new TemplateTextEdit(s, 0, "@*"));
-				result.Add(new TemplateTextEdit(e, 0, "*@"));
-				return result;
+				// 没有选中文本时，按光标所在的脚本区域处理
+				first = document.FindRegion(start);
+				last = first;
 			}
-
-			TemplateRegion first = document.FindRegion(blank ? s : selStart);
-			TemplateRegion last = document.FindRegion(blank ? e - 1 : selEnd - 1);
+			else
+			{
+				first = document.FindRegion(blank ? s : selStart);
+				last = document.FindRegion(blank ? e - 1 : selEnd - 1);
+			}
 			if (first == null || last == null) return result;
 
 			if (first.IsScript && last.IsScript)
@@ -438,18 +454,57 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
-		/// <para>选区中是否包含脚本行的 @ 标记</para>
-		/// <para>包含 @ 标记的选区不能按脚本处理，@ 被注释掉之后这一行不再是脚本行</para>
+		/// <para>选区中是否包含脚本区域的 @ 标记</para>
+		/// <para>包含 @ 标记的选区不能按脚本处理，@ 被注释掉之后脚本区域就不再生效</para>
 		/// </summary>
-		private static bool ContainsScriptLineMarker(TemplateDocument document, string text, int s, int e)
+		private static bool ContainsScriptMarker(TemplateDocument document, string text, int s, int e)
 		{
+			// 脚本文件整个文档都是脚本，没有模板标记
+			if (document.IsScript) return false;
+
 			foreach (TemplateRegion region in document.Regions)
 			{
-				if (region.Type != TemplateRegionType.ScriptLine) continue;
+				if (region.Type != TemplateRegionType.ScriptLine && region.Type != TemplateRegionType.ScriptBlock) continue;
 				if (region.Start < s || region.Start >= e) continue;
 				if (region.Start < text.Length && text[region.Start] == '@') return true;
 			}
 			return false;
+		}
+
+		/// <summary>
+		/// <para>指定位置是否是某个区域的起始位置</para>
+		/// <para>选区从区域的起始位置开始时，选区与区域的结构是对齐的</para>
+		/// </summary>
+		private static bool IsRegionStart(TemplateDocument document, int offset)
+		{
+			foreach (TemplateRegion region in document.Regions)
+			{
+				if (region.Start == offset) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// <para>光标所在行是否需要按普通文本处理</para>
+		/// <para>脚本标记之前还有其他内容、而且脚本区域没有跨行时，</para>
+		/// <para>这一行不能单独作为脚本处理，只能整行按普通文本注释</para>
+		/// </summary>
+		private static bool NeedsTextComment(TemplateDocument document, string text, int caret,
+			int lineStart, int lineEnd)
+		{
+			// 脚本文件整个文档都是脚本
+			if (document.IsScript) return false;
+
+			TemplateRegion region = document.FindRegion(caret);
+			if (region == null || !region.IsScript) return false;
+
+			// 脚本区域跨行时，光标所在行只是脚本区域的一部分，仍按脚本处理
+			if (region.Start < lineStart || region.End > lineEnd) return false;
+
+			// 脚本标记之前还有其他内容时，这一行不能单独作为脚本处理
+			int first = lineStart;
+			while (first < lineEnd && IsSpace(text[first])) first++;
+			return region.Start != first;
 		}
 
 		/// <summary>
@@ -460,7 +515,14 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			TemplateRegion region = document.FindRegion(offset);
 			if (region == null || !region.IsScript) return false;
-			return region.ContentStart <= offset && offset <= region.ContentEnd;
+			if (offset < region.ContentStart) return false;
+
+			// 脚本块与表达式的结束符所在位置不算脚本内容
+			char close = GetCloseChar(region);
+			if (close != '\0' && offset == region.ContentEnd
+				&& offset < document.Text.Length && document.Text[offset] == close) return false;
+
+			return offset <= region.ContentEnd;
 		}
 
 		/// <summary>
