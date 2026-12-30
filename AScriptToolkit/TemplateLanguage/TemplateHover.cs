@@ -730,7 +730,11 @@ namespace AScriptToolkit.TemplateLanguage
 					}
 
 					// 项目自身的类型：程序集在 VS 中无法加载时，成员信息来自源代码
-					return FindSourceMemberDescription(variable.TypeName, word);
+					string sourceDescription = FindSourceMemberDescription(variable.TypeName, word);
+					if (!string.IsNullOrEmpty(sourceDescription)) return sourceDescription;
+					// 找不到时继续：也可能是 LINQ 查询的范围变量
+					// （例如 foreach(var a in q4) 中的 a 与查询中的范围变量同名）
+					continue;
 				}
 
 				// 带作用域的参数（方法参数、lambda 参数）的成员

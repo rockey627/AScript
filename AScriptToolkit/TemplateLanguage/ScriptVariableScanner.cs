@@ -564,6 +564,17 @@ namespace AScriptToolkit.TemplateLanguage
 				if (string.IsNullOrEmpty(elementType)) continue;
 
 				SetVariableType(variables, name, elementType);
+
+				// 集合的元素是匿名类型时，循环变量的说明用集合的说明
+				// （不同查询中的匿名类型都叫 'a，按类型名查会拿到别的查询的匿名类型）
+				if (!ScriptAnonymousTypes.IsAnonymousName(elementType)) continue;
+				foreach (ScriptVariable variable in variables)
+				{
+					if (!string.Equals(variable.Name, collection, StringComparison.Ordinal)) continue;
+					if (string.IsNullOrEmpty(variable.TypeDescription)) break;
+					SetVariableDescription(variables, name, variable.TypeDescription);
+					break;
+				}
 			}
 		}
 
