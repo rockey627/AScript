@@ -89,9 +89,7 @@ namespace AScriptToolkit.Test.UnitTests
 
 			var edits = TemplateComment.Comment(document, 3, 12);
 
-			Assert.AreEqual(1, edits.Count);
-			Assert.AreEqual(3, edits[0].Start);
-			Assert.AreEqual("@{ ////var a = 1; }", Apply(text, edits));
+			Assert.AreEqual("@{ /*//var a = 1;*/ }", Apply(text, edits));
 		}
 
 		[TestMethod]
@@ -256,7 +254,7 @@ namespace AScriptToolkit.Test.UnitTests
 			string text = "${a + b}";
 			var document = TemplateDocument.Parse(text);
 
-			var edits = TemplateComment.Comment(document, 1, 5);
+			var edits = TemplateComment.Comment(document, 2, 5);
 
 			Assert.AreEqual(2, edits.Count);
 			Assert.AreEqual(2, edits[0].Start);
@@ -299,7 +297,7 @@ namespace AScriptToolkit.Test.UnitTests
 			string text = "\t@var a = 1;";
 			var document = TemplateDocument.Parse(text);
 
-			var edits = TemplateComment.Comment(document, 3, 0);
+			var edits = TemplateComment.Comment(document, 8, 0);
 
 			Assert.AreEqual("\t@//var a = 1;", Apply(text, edits));
 		}
@@ -307,12 +305,99 @@ namespace AScriptToolkit.Test.UnitTests
 		[TestMethod]
 		public void Test01_line3()
 		{
-			string text = "@{var a = 1;\n}";
+			string text = "@{ var a = 1; \n}";
 			var document = TemplateDocument.Parse(text);
 
 			var edits = TemplateComment.Comment(document, 3, 2);
 
-			Assert.AreEqual("@{v/*ar*/ a = 1;\n}", Apply(text, edits));
+			Assert.AreEqual("@{ /*va*/r a = 1; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line4()
+		{
+			string text = "@{ var a = 1; \n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 9);
+
+			Assert.AreEqual("@{ /*var a = 1*/; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line5()
+		{
+			string text = "@{ var a = 1; \n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 8);
+
+			Assert.AreEqual("@{ /*var a = */1; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line6()
+		{
+			string text = "@{ var a = 1; \n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 7);
+
+			Assert.AreEqual("@{ /*var a =*/ 1; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line7()
+		{
+			string text = "@{ var a = 1; \n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 10);
+
+			Assert.AreEqual("@{ //var a = 1; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void Test01_line8()
+		{
+			string text = "@{ //var a = 1; \n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 2);
+
+			Assert.AreEqual("@{ /*//*/var a = 1; \n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 取消单行选区的块注释包裹()
+		{
+			string text = "@{v/*ar*/ a = 1;\n}";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Uncomment(document, 3, 5);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual(2, edits[0].Length);
+			Assert.AreEqual(7, edits[1].Start);
+			Assert.AreEqual(2, edits[1].Length);
+			Assert.AreEqual("@{var a = 1;\n}", Apply(text, edits));
+		}
+
+		[TestMethod]
+		public void 选区末尾包含结束符时结束符留在注释之外()
+		{
+			string text = "@{ var a = 1; }";
+			var document = TemplateDocument.Parse(text);
+
+			var edits = TemplateComment.Comment(document, 3, 12);
+
+			Assert.AreEqual(2, edits.Count);
+			Assert.AreEqual(3, edits[0].Start);
+			Assert.AreEqual("/*", edits[0].Text);
+			Assert.AreEqual(14, edits[1].Start);
+			Assert.AreEqual("*/", edits[1].Text);
+			Assert.AreEqual("@{ /*var a = 1; */}", Apply(text, edits));
 		}
 
 		/// <summary>

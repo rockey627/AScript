@@ -35,6 +35,7 @@ namespace AScriptToolkit.TemplateLanguage
 	/// <para>注释的规则：</para>
 	/// <para>- 选区在脚本块（脚本行、表达式）内：给选区涉及的每一行加 // 前缀</para>
 	/// <para>- 脚本块的结束符与脚本内容在同一行时：改用 /* *&#47; 包裹脚本内容，结束符留在注释之外</para>
+	/// <para>- 单行选区且选中的不是整行内容：用 /* *&#47; 只包裹选中的文本</para>
 	/// <para>- 选区首尾都在普通文本中：用 @* *@ 包裹选中的文本</para>
 	/// <para>- 选区首尾一个在普通文本、一个在脚本块中：忽略</para>
 	/// </summary>
@@ -56,14 +57,41 @@ namespace AScriptToolkit.TemplateLanguage
 			int s, e;
 			if (!GetRange(text, start, length, out s, out e)) return result;
 
-			TemplateRegion first = document.FindRegion(s);
-			TemplateRegion last = document.FindRegion(e - 1);
+			// 选区两端的空白不参与判断
+			int selStart = SkipLeadingSpace(text, s, e);
+			int selEnd = SkipTrailingSpace(text, s, e);
+			bool blank = selStart >= selEnd;
+
+			TemplateRegion first = document.FindRegion(blank ? s : selStart);
+			TemplateRegion last = document.FindRegion(blank ? e - 1 : selEnd - 1);
 			if (first == null || last == null) return result;
 
 			if (first.IsScript && last.IsScript)
 			{
+				// 单行选区且选中的不是整行内容：用 /* */ 只包裹选中的文本
+				if (!blank && length > 0 && !IsMultiLine(text, s, e))
+				{
+					TemplateRegion region = document.FindRegion(selStart);
+					if (region != null && region.IsScript)
+					{
+						// 注释标记要落在脚本内容之内，结束符留在注释之外
+						int contentStart = Math.Max(selStart, region.ContentStart);
+						int contentEnd = Math.Min(selEnd, region.ContentEnd);
+						int wrapStart = SkipLeadingSpace(text, contentStart, contentEnd);
+						int wrapEnd = SkipTrailingSpace(text, contentStart, contentEnd);
+						int lineLength = GetLineContentLength(text, region, selStart);
+						if (wrapEnd > wrapStart && wrapEnd - wrapStart < lineLength)
+						{
+							result.Add(new TemplateTextEdit(wrapStart, 0, "/*"));
+							result.Add(new TemplateTextEdit(wrapEnd, 0, "*/"));
+							return result;
+						}
+					}
+				}
+
 				// 脚本块内：逐行加 //，结束符所在的行改用 /* */ 包裹
-				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document, s, e);
+				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document,
+					blank ? s : selStart, blank ? e : selEnd);
 				AddLineEdits(text, blocks, true, result);
 				return result;
 			}
@@ -94,14 +122,20 @@ namespace AScriptToolkit.TemplateLanguage
 			int s, e;
 			if (!GetRange(text, start, length, out s, out e)) return result;
 
-			TemplateRegion first = document.FindRegion(s);
-			TemplateRegion last = document.FindRegion(e - 1);
+			// 选区两端的空白不参与判断
+			int selStart = SkipLeadingSpace(text, s, e);
+			int selEnd = SkipTrailingSpace(text, s, e);
+			bool blank = selStart >= selEnd;
+
+			TemplateRegion first = document.FindRegion(blank ? s : selStart);
+			TemplateRegion last = document.FindRegion(blank ? e - 1 : selEnd - 1);
 			if (first == null || last == null) return result;
 
 			if (first.IsScript && last.IsScript)
 			{
 				// 脚本块内：逐行去掉 //，或去掉 /* */
-				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document, s, e);
+				IList<TemplateCommentBlock> blocks = CollectBlocks(text, document,
+					blank ? s : selStart, blank ? e : selEnd);
 				AddLineEdits(text, blocks, false, result);
 				return result;
 			}
@@ -262,22 +296,24 @@ namespace AScriptToolkit.TemplateLanguage
 
 		/// <summary>
 		/// <para>去掉 /* */ 包裹</para>
-		/// <para>只有 /* 与 */ 成对出现时才去掉，否则交给逐行去掉 // 的逻辑</para>
+		/// <para>在脚本内容中查找成对的 /* 与 */，找到就一起去掉，
+		/// 找不到就交给逐行去掉 // 的逻辑</para>
 		/// </summary>
 		private static bool RemoveBlockComment(string text, TemplateCommentBlock block,
 			IList<TemplateTextEdit> result)
 		{
-			if (!NeedsBlockComment(text, block)) return false;
+			int contentStart = Math.Max(0, block.Region.ContentStart);
+			int contentEnd = Math.Min(block.Region.ContentEnd, text.Length);
+			if (contentEnd - contentStart < 4) return false;
 
-			int start = block.Lines[0].Insert;
-			if (start + 1 >= text.Length || text[start] != '/' || text[start + 1] != '*') return false;
+			int open = text.IndexOf("/*", contentStart, contentEnd - contentStart);
+			if (open < 0) return false;
 
-			int end = block.Region.ContentEnd;
-			if (end - 2 < start || end - 1 >= text.Length) return false;
-			if (text[end - 2] != '*' || text[end - 1] != '/') return false;
+			int close = text.IndexOf("*/", open + 2, contentEnd - open - 2);
+			if (close < 0) return false;
 
-			result.Add(new TemplateTextEdit(start, 2, string.Empty));
-			result.Add(new TemplateTextEdit(end - 2, 2, string.Empty));
+			result.Add(new TemplateTextEdit(open, 2, string.Empty));
+			result.Add(new TemplateTextEdit(close, 2, string.Empty));
 			return true;
 		}
 
@@ -355,6 +391,68 @@ namespace AScriptToolkit.TemplateLanguage
 				if (region.Start <= s && e <= region.End) return region;
 			}
 			return null;
+		}
+
+		/// <summary>
+		/// <para>跳过选区开头的空白，返回第一个非空白字符的位置</para>
+		/// </summary>
+		private static int SkipLeadingSpace(string text, int start, int end)
+		{
+			int i = start;
+			while (i < end && IsSpace(text[i])) i++;
+			return i;
+		}
+
+		/// <summary>
+		/// <para>跳过选区末尾的空白，返回最后一个非空白字符之后的位置</para>
+		/// </summary>
+		private static int SkipTrailingSpace(string text, int start, int end)
+		{
+			int i = end;
+			while (i > start && IsSpace(text[i - 1])) i--;
+			return i;
+		}
+
+		/// <summary>
+		/// 是否为空白字符
+		/// </summary>
+		private static bool IsSpace(char c)
+		{
+			return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+		}
+
+		/// <summary>
+		/// 范围是否跨了行
+		/// </summary>
+		private static bool IsMultiLine(string text, int start, int end)
+		{
+			for (int i = start; i < end; i++)
+			{
+				if (text[i] == '\n' || text[i] == '\r') return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// <para>当前行在脚本内容中的文本长度，两端的空白不算在内</para>
+		/// <para>用来判断选中的文本是不是整行的内容</para>
+		/// </summary>
+		private static int GetLineContentLength(string text, TemplateRegion region, int selStart)
+		{
+			int contentStart = Math.Max(0, region.ContentStart);
+			int contentEnd = Math.Min(region.ContentEnd, text.Length);
+			if (contentEnd <= contentStart) return 0;
+
+			int lineStart = selStart;
+			while (lineStart > contentStart && text[lineStart - 1] != '\n') lineStart--;
+			int lineEnd = selStart;
+			while (lineEnd < contentEnd && text[lineEnd] != '\n' && text[lineEnd] != '\r') lineEnd++;
+			if (lineStart < contentStart) lineStart = contentStart;
+			if (lineEnd > contentEnd) lineEnd = contentEnd;
+
+			while (lineStart < lineEnd && IsSpace(text[lineStart])) lineStart++;
+			while (lineEnd > lineStart && IsSpace(text[lineEnd - 1])) lineEnd--;
+			return lineEnd - lineStart;
 		}
 
 		/// <summary>
