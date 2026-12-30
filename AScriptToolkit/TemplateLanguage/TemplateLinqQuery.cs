@@ -545,6 +545,54 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>推断范围变量的匿名类型说明</para>
+		/// <para>数据源是变量时（例如 from a in q2），匿名类型的说明取自这个变量，</para>
+		/// <para>不能按类型名查找：不同查询中的匿名类型都叫 'a，按名字查找会拿到别的查询的匿名类型</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">当前所在的区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="source">数据源表达式</param>
+		/// <returns>推断不出来时返回 null</returns>
+		public static string GetAnonymousDescription(TemplateDocument document, TemplateRegion region,
+			IList<ScriptVariable> variables, string source)
+		{
+			if (string.IsNullOrEmpty(source)) return null;
+			string text = source.Trim();
+
+			// 名称链取最后一段（orders.Items 的 Items）
+			int dot = text.LastIndexOf('.');
+			string name = dot >= 0 ? text.Substring(dot + 1).Trim() : text;
+			// 去掉调用的参数（GetOrders() 的 GetOrders）
+			int paren = name.IndexOf('(');
+			if (paren >= 0) name = name.Substring(0, paren).Trim();
+			if (name.Length == 0) return null;
+
+			foreach (ScriptVariable variable in variables)
+			{
+				if (!string.Equals(variable.Name, name, StringComparison.Ordinal)) continue;
+				// 变量的补充说明就是这个匿名类型的定义
+				if (IsAnonymousDescription(variable.TypeDescription)) return variable.TypeDescription;
+				// 变量的元素是匿名类型时，按类型名查找
+				string element = ScriptTypeResolver.GetElementTypeName(variable.TypeName);
+				if (string.IsNullOrEmpty(element)) return null;
+				if (!ScriptAnonymousTypes.IsAnonymousName(element)) return null;
+				return TemplateAnonymousType.GetAnonymousDescription(element, variables);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>是否是匿名类型的说明</para>
+		/// <para>格式是「'a 是 new { int Age }」</para>
+		/// </summary>
+		private static bool IsAnonymousDescription(string description)
+		{
+			if (string.IsNullOrEmpty(description)) return false;
+			return description.Contains(" 是 new {");
+		}
+
+		/// <summary>
 		/// <para>范围变量的显示文本（类型名可以替换）</para>
 		/// <para>类型名中的匿名类型要按提示的上下文重新编号，因此显示时可以替换类型名</para>
 		/// </summary>

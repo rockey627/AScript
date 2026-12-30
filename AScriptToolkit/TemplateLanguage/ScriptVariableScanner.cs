@@ -981,8 +981,8 @@ namespace AScriptToolkit.TemplateLanguage
 				if (LinqQueryType.IsQuery(value))
 				{
 					// 查询表达式可以跨行书写：值取到语句结束为止
-					string query = GetStatementValue(scriptText, masked, match.Groups[2].Index);
-					LinqQueryTypeInfo info = LinqQueryType.Analyze(document, region, variables, query);
+					string query = GetStatementValue(scriptText, masked, match.Groups[2].Index, out int queryOffset);
+					LinqQueryTypeInfo info = LinqQueryType.Analyze(document, region, variables, query, queryOffset);
 					if (!string.IsNullOrEmpty(info.TypeName))
 					{
 						SetVariableType(variables, name, info.TypeName);
@@ -1114,10 +1114,25 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
 		private static string GetStatementValue(string text, string masked, int valueStart)
 		{
-			int start = GetValueStart(text, masked, valueStart);
+			return GetStatementValue(text, masked, valueStart, out int start);
+		}
+
+		/// <summary>
+		/// <para>取语句的值（到语句结束为止）</para>
+		/// </summary>
+		/// <param name="text">脚本原文</param>
+		/// <param name="masked">屏蔽字符串与初始化器之后的文本</param>
+		/// <param name="valueStart">值在屏蔽后的文本中的起始位置</param>
+		/// <param name="start">语句内容在脚本原文中的起始位置</param>
+		private static string GetStatementValue(string text, string masked, int valueStart, out int start)
+		{
+			start = GetValueStart(text, masked, valueStart);
 			if (start < 0) return null;
 			int end = FindStatementEnd(text, start);
-			return text.Substring(start, end - start).Trim();
+			// 去掉两头的空白，起始位置跟着移动
+			while (start < end && char.IsWhiteSpace(text[start])) start++;
+			while (end > start && char.IsWhiteSpace(text[end - 1])) end--;
+			return text.Substring(start, end - start);
 		}
 
 		/// <summary>

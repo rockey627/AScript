@@ -311,7 +311,13 @@ namespace AScriptToolkit.TemplateLanguage
 				string typeName = LinqRangeVariableType.Infer(document, region, variables, rangeVariable.Source);
 				string description = LinqRangeVariableType.GetDisplayText(rangeVariable.Name, typeName);
 				// 匿名类型的范围变量：给出匿名类型的定义（与悬停提示一致）
-				string anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+				// 不同查询中的匿名类型都叫 'a，说明要按数据源变量取
+				string anonymousDescription = LinqRangeVariableType.GetAnonymousDescription(document, region,
+					variables, rangeVariable.Source);
+				if (string.IsNullOrEmpty(anonymousDescription))
+				{
+					anonymousDescription = TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+				}
 				if (!string.IsNullOrEmpty(anonymousDescription))
 				{
 					description = description + "\n" + anonymousDescription;

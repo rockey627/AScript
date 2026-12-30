@@ -216,7 +216,13 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!string.IsNullOrEmpty(typeName)) renamer.RegisterAll(typeName);
 				string display = LinqRangeVariableType.GetDisplayText(rangeVariable.Name, renamer.Rename(typeName));
 				// 匿名类型的范围变量：给出匿名类型的定义
-				string description = GetAnonymousTypeDescription(typeName, variables);
+				// 不同查询中的匿名类型都叫 'a，说明要按数据源变量取，否则会拿到别的查询的匿名类型
+				string description = LinqRangeVariableType.GetAnonymousDescription(document, region, variables,
+					rangeVariable.Source);
+				if (string.IsNullOrEmpty(description))
+				{
+					description = GetAnonymousTypeDescription(typeName, variables);
+				}
 				if (!string.IsNullOrEmpty(description))
 				{
 					return display + "\n" + renamer.Rename(description);
@@ -745,8 +751,12 @@ namespace AScriptToolkit.TemplateLanguage
 				string rangeTypeName = GetLinqRangeVariableTypeName(document, region, expression, wordStart, variables);
 				if (!string.IsNullOrEmpty(rangeTypeName))
 				{
+					// 范围变量的类型是匿名类型时：说明按数据源变量取
+					string rangeSource = GetLinqRangeVariableSource(document, region, expression, wordStart);
+					string rangeAnonymousDescription = string.IsNullOrEmpty(rangeSource) ? null
+						: LinqRangeVariableType.GetAnonymousDescription(document, region, variables, rangeSource);
 					string anonymousMember = GetAnonymousMemberDescription(document, region, variables,
-						rangeTypeName, word);
+						rangeTypeName, word, rangeAnonymousDescription);
 					if (anonymousMember != null) return anonymousMember;
 
 					string rangeDescription = FindMemberDescriptionByTypeName(document, rangeTypeName, word);
@@ -848,9 +858,30 @@ namespace AScriptToolkit.TemplateLanguage
 		private static string GetAnonymousMemberDescription(TemplateDocument document, TemplateRegion region,
 			List<ScriptVariable> variables, string typeName, string word)
 		{
+			return GetAnonymousMemberDescription(document, region, variables, typeName, word, null);
+		}
+
+		/// <summary>
+		/// <para>获取匿名类型成员的说明</para>
+		/// <para>限定符的类型是匿名类型时（例如 lambda 参数 item 的类型是 'a），</para>
+		/// <para>成员就是匿名类型的属性</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">脚本区域中的变量（用于推导属性的类型）</param>
+		/// <param name="typeName">限定符的类型名（匿名类型时形如 'a）</param>
+		/// <param name="word">成员名</param>
+		/// <param name="anonymousDescription">匿名类型的说明（已知时给出，否则按类型名查找）</param>
+		private static string GetAnonymousMemberDescription(TemplateDocument document, TemplateRegion region,
+			List<ScriptVariable> variables, string typeName, string word, string anonymousDescription)
+		{
 			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return null;
 
-			string description = TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+			string description = anonymousDescription;
+			if (string.IsNullOrEmpty(description))
+			{
+				description = TemplateAnonymousType.GetAnonymousDescription(typeName, variables);
+			}
 			List<KeyValuePair<string, string>> properties = null;
 			if (!string.IsNullOrEmpty(description))
 			{
@@ -997,6 +1028,28 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				if (!string.Equals(rangeVariable.Name, name, StringComparison.Ordinal)) continue;
 				return LinqRangeVariableType.Infer(document, region, variables, rangeVariable.Source);
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// <para>获取 LINQ 查询的范围变量的数据源表达式</para>
+		/// <para>例如 from o in list 中的 o 的数据源是 list</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="name">范围变量的名称</param>
+		/// <param name="wordStart">成员名的起始位置（文档偏移）</param>
+		private static string GetLinqRangeVariableSource(TemplateDocument document, TemplateRegion region,
+			string name, int wordStart)
+		{
+			if (document == null || region == null) return null;
+			if (string.IsNullOrEmpty(name)) return null;
+			LinqQueryScope scope = LinqQueryScopeScanner.GetScope(document, wordStart);
+			foreach (var rangeVariable in scope.RangeVariables)
+			{
+				if (!string.Equals(rangeVariable.Name, name, StringComparison.Ordinal)) continue;
+				return rangeVariable.Source;
 			}
 			return null;
 		}

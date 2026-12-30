@@ -535,6 +535,21 @@ namespace AScriptToolkit.TemplateLanguage
 		public static string GetPropertyTypeName(TemplateDocument document, TemplateRegion region,
 			IList<ScriptVariable> variables, Property property)
 		{
+			return GetPropertyTypeName(document, region, variables, property, 0);
+		}
+
+		/// <summary>
+		/// <para>取匿名对象属性的类型名</para>
+		/// <para>字面量按写法推断；表达式（例如 o.OrderNo）按表达式的类型推断</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="property">属性</param>
+		/// <param name="scriptOffset">属性所在的脚本在脚本内容中的起始位置</param>
+		public static string GetPropertyTypeName(TemplateDocument document, TemplateRegion region,
+			IList<ScriptVariable> variables, Property property, int scriptOffset)
+		{
 			if (property == null) return null;
 			// 字面量的类型在解析时已经推断出来了
 			if (!string.IsNullOrEmpty(property.TypeName)) return property.TypeName;
@@ -554,7 +569,7 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			// 表达式解析器解析不出来时（范围变量、匿名类型的成员）按名称链逐段解析
-			int position = region == null ? -1 : region.ContentStart + property.NameStart;
+			int position = region == null ? -1 : region.ContentStart + scriptOffset + property.NameStart;
 			return GetValueTypeName(document, region, variables, value, position);
 		}
 
@@ -572,9 +587,13 @@ namespace AScriptToolkit.TemplateLanguage
 		{
 			string[] parts = value.Split('.');
 			string typeName = FindVariableTypeName(variables, parts[0]);
+			// 范围变量的匿名类型说明（不同查询中的匿名类型都叫 'a，说明要按数据源变量取）
+			string anonymousDescription = null;
+			string rangeTypeName = FindRangeVariableTypeName(document, region, variables, parts[0], position,
+				out anonymousDescription);
 			if (string.IsNullOrEmpty(typeName))
 			{
-				typeName = FindRangeVariableTypeName(document, region, variables, parts[0], position);
+				typeName = rangeTypeName;
 			}
 			if (string.IsNullOrEmpty(typeName))
 			{
@@ -585,7 +604,8 @@ namespace AScriptToolkit.TemplateLanguage
 			for (int i = 1; i < parts.Length; i++)
 			{
 				// 匿名类型的成员（item.Age 中的 Age）
-				string memberType = GetAnonymousMemberTypeName(document, region, variables, typeName, parts[i]);
+				string memberType = GetAnonymousMemberTypeName(document, region, variables, typeName, parts[i],
+					anonymousDescription);
 				if (string.IsNullOrEmpty(memberType))
 				{
 					// 其它类型：按类型查成员（成员的类型来自类型定义或源代码）
@@ -597,6 +617,8 @@ namespace AScriptToolkit.TemplateLanguage
 				}
 				if (string.IsNullOrEmpty(memberType)) return null;
 				typeName = memberType;
+				// 匿名类型的说明只对第一段有效
+				anonymousDescription = null;
 			}
 			return typeName;
 		}
@@ -618,15 +640,19 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <summary>
 		/// <para>取 LINQ 查询的范围变量的类型</para>
 		/// <para>例如 from a in list 中的 a，类型是 list 的元素类型</para>
+		/// <para>范围变量是匿名类型时，同时给出匿名类型的说明（按数据源变量取）</para>
 		/// </summary>
 		private static string FindRangeVariableTypeName(TemplateDocument document, TemplateRegion region,
-			IList<ScriptVariable> variables, string name, int position)
+			IList<ScriptVariable> variables, string name, int position, out string anonymousDescription)
 		{
+			anonymousDescription = null;
 			if (document == null || position < 0) return null;
 			LinqQueryScope scope = LinqQueryScopeScanner.GetScope(document, position);
 			foreach (LinqRangeVariable rangeVariable in scope.RangeVariables)
 			{
 				if (!string.Equals(rangeVariable.Name, name, StringComparison.Ordinal)) continue;
+				anonymousDescription = LinqRangeVariableType.GetAnonymousDescription(document, region, variables,
+					rangeVariable.Source);
 				return LinqRangeVariableType.Infer(document, region, variables, rangeVariable.Source);
 			}
 			return null;
@@ -676,10 +702,27 @@ namespace AScriptToolkit.TemplateLanguage
 		public static string GetAnonymousMemberTypeName(TemplateDocument document, TemplateRegion region,
 			IList<ScriptVariable> variables, string typeName, string memberName)
 		{
+			return GetAnonymousMemberTypeName(document, region, variables, typeName, memberName, null);
+		}
+
+		/// <summary>
+		/// <para>取匿名类型中某个属性的类型</para>
+		/// <para>匿名类型的定义来自可见变量中的说明（'a 是 new { int Age, string Name }），</para>
+		/// <para>说明中没有时从脚本中的匿名对象声明中取</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
+		/// <param name="memberName">属性名</param>
+		/// <param name="description">匿名类型的说明（已知时给出，否则按类型名查找）</param>
+		public static string GetAnonymousMemberTypeName(TemplateDocument document, TemplateRegion region,
+			IList<ScriptVariable> variables, string typeName, string memberName, string description)
+		{
 			if (string.IsNullOrEmpty(typeName) || string.IsNullOrEmpty(memberName)) return null;
 			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return null;
 
-			string description = GetAnonymousDescription(typeName, variables);
+			if (string.IsNullOrEmpty(description)) description = GetAnonymousDescription(typeName, variables);
 			List<KeyValuePair<string, string>> properties = null;
 			if (!string.IsNullOrEmpty(description))
 			{

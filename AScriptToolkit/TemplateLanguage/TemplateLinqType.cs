@@ -65,21 +65,24 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="region">脚本区域</param>
 		/// <param name="variables">可见的变量</param>
 		/// <param name="query">查询表达式的文本</param>
+		/// <param name="queryOffset">查询表达式在脚本内容中的起始位置</param>
 		public static LinqQueryTypeInfo Analyze(TemplateDocument document, TemplateRegion region,
-			IList<ScriptVariable> variables, string query)
+			IList<ScriptVariable> variables, string query, int queryOffset)
 		{
 			var info = new LinqQueryTypeInfo();
 			if (document == null || region == null) return info;
 			if (string.IsNullOrEmpty(query)) return info;
 
 			string text = query.Trim();
+			// 查询文本去掉两头的空白后，起始位置跟着移动
+			queryOffset += query.Length - query.TrimStart().Length;
 
 			// 查询中的范围变量（可以有多个 from、join 子句）
 			List<RangeVariableInfo> rangeVariables = ReadRangeVariables(text);
 			if (rangeVariables.Count == 0) return info;
 
 			// select 之后的表达式
-			string selectExpression = ReadSelectExpression(text, rangeVariables[0].SourceEnd);
+			string selectExpression = ReadSelectExpression(text, rangeVariables[0].SourceEnd, out int selectOffset);
 			if (string.IsNullOrEmpty(selectExpression)) return info;
 
 			foreach (RangeVariableInfo rangeVariable in rangeVariables)
@@ -89,7 +92,7 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			string elementType = ResolveElementType(document, region, variables, rangeVariables,
-				selectExpression, info);
+				selectExpression, info, queryOffset + selectOffset);
 			if (string.IsNullOrEmpty(elementType)) return info;
 			info.TypeName = ResolveContainerType(document, region, variables, rangeVariables[0].Source)
 				+ "<" + elementType + ">";
@@ -125,9 +128,10 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="rangeVariables">查询中的范围变量</param>
 		/// <param name="selectExpression">select 之后的表达式</param>
 		/// <param name="info">结果（元素是匿名类型时在其中给出元素的说明）</param>
+		/// <param name="selectOffset">select 表达式在脚本内容中的起始位置</param>
 		private static string ResolveElementType(TemplateDocument document, TemplateRegion region,
 			IList<ScriptVariable> variables, List<RangeVariableInfo> rangeVariables,
-			string selectExpression, LinqQueryTypeInfo info)
+			string selectExpression, LinqQueryTypeInfo info, int selectOffset)
 		{
 			IList<ScriptVariable> scope = GetScopeVariables(variables, rangeVariables);
 
@@ -137,7 +141,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (anonymous != null)
 			{
 				info.ElementDescription = TemplateAnonymousType.GetTypeDescription(anonymous.Properties,
-					p => TemplateAnonymousType.GetPropertyTypeName(document, region, scope, p));
+					p => TemplateAnonymousType.GetPropertyTypeName(document, region, scope, p, selectOffset));
 				return TemplateAnonymousType.TypeName;
 			}
 
@@ -286,8 +290,10 @@ namespace AScriptToolkit.TemplateLanguage
 		/// </summary>
 		/// <param name="text">查询表达式的文本</param>
 		/// <param name="start">开始查找的位置</param>
-		private static string ReadSelectExpression(string text, int start)
+		/// <param name="offset">select 表达式在查询文本中的起始位置</param>
+		private static string ReadSelectExpression(string text, int start, out int offset)
 		{
+			offset = -1;
 			int i = start;
 			while (i < text.Length)
 			{
@@ -307,7 +313,13 @@ namespace AScriptToolkit.TemplateLanguage
 				string word = text.Substring(wordStart, i - wordStart);
 				if (string.Equals(word, "select", StringComparison.Ordinal))
 				{
-					return text.Substring(i).Trim();
+					// 去掉表达式两头的空白，起始位置跟着移动
+					int begin = i;
+					while (begin < text.Length && char.IsWhiteSpace(text[begin])) begin++;
+					int end = text.Length;
+					while (end > begin && char.IsWhiteSpace(text[end - 1])) end--;
+					offset = begin;
+					return text.Substring(begin, end - begin);
 				}
 			}
 			return null;

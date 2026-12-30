@@ -912,6 +912,102 @@ var query = list.AsQueryable.Where(a=>a>0);
 		}
 
 		[TestMethod]
+		public void Test23_linq()
+		{
+			string text = @"
+@{
+var list = new List<int>();
+var q1 = from a in list select new { Age = a };
+var q2 = from a in list select new { Age2 = a };
+var q3 = from a in list select new { Age3 = a };
+}";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.IndexOf("q1") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q1");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age }");
+			}
+
+			{
+				int position = text.IndexOf("q2") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q2");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+
+			{
+				int position = text.IndexOf("q3") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q3");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age3 }");
+			}
+		}
+
+		[TestMethod]
+		public void Test23_linq2()
+		{
+			string text = @"
+@{
+var list = new List<int>();
+var q1 = from a in list select new { Age = a };
+var q2 = from a in q1 select new { Age2 = a.Age };
+var q3 = from a in q2 select new { Age3 = a.Age2 };
+}";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int position = text.IndexOf("q1") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q1");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age }");
+			}
+
+			{
+				int position = text.IndexOf("q2") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q2");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+
+			{
+				int position = text.IndexOf("a.Age2");
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(范围变量) 'a a");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+
+			{
+				int position = text.IndexOf("q3") + 1;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(局部变量) IEnumerable<'a> q3");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age3 }");
+			}
+		}
+
+		[TestMethod]
 		public void 多个from子句的查询结果类型是范围变量的类型_Order()
 		{
 			// 查询有多个 from 子句时，select 之后的范围变量决定元素类型
@@ -1030,6 +1126,23 @@ var query = list.AsQueryable.Where(a=>a>0);
 					// 临时目录删除失败不影响测试结果
 				}
 			}
+		}
+
+		[TestMethod]
+		public void 数据源是查询时属性的类型按数据源的匿名类型推断()
+		{
+			// q2 的数据源是 q1（元素是匿名类型），
+			// 属性 Age2 的值是范围变量的成员 a.Age，类型按 q1 的匿名类型推断；
+			// 前面还有一个匿名类型不同的查询，按类型名查找会拿到它的匿名类型
+			string text = "@{ var list = new List<int>(); var q0 = from a in list select new { Other = a }; var q1 = from a in list select new { Age = a }; var q2 = from a in q1 select new { Age2 = a.Age }; }";
+			var document = TemplateDocument.Parse(text);
+			int position = text.IndexOf("Age2 = a") + 2;
+
+			var hover = TemplateHover.GetHover(document, position);
+
+			Assert.IsNotNull(hover, "Age2没有悬停提示");
+			StringAssert.Contains(hover.Description, "(属性) int 'a.Age2");
+			StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
 		}
 
 		[TestMethod]
