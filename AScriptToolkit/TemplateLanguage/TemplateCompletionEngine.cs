@@ -465,6 +465,24 @@ namespace AScriptToolkit.TemplateLanguage
 					int start = pos;
 					while (pos < caret && IsIdentifierChar(text[pos])) pos++;
 					string word = text.Substring(start, pos - start);
+					// 控制流语句的头部（foreach (var a in list)）中声明的变量不是语句级的声明，
+					// 头部中的 var 不会让后面的表达式被当成变量定义
+					if (IsControlHeaderKeyword(word))
+					{
+						int open = pos;
+						while (open < caret && char.IsWhiteSpace(text[open])) open++;
+						if (open < caret && text[open] == '(')
+						{
+							int close = FindMatchingParen(text, open, caret);
+							// 头部还没有写完或者光标在头部中：不是语句级的变量声明
+							if (close < 0 || caret <= close) return false;
+							// 跳过整个头部，头部中的声明不影响后面的语句
+							pos = close + 1;
+							seenType = false;
+							seenAssign = false;
+							continue;
+						}
+					}
 					if (!seenType && IsDeclarationType(text, start, pos, caret, stmtStart, word))
 					{
 						// 脚本中定义的变量或方法与类型同名时，按变量、方法处理
@@ -518,6 +536,78 @@ namespace AScriptToolkit.TemplateLanguage
 			// 首字母大写的名称：后面已经跟着变量名时才当作类型
 			if (!char.IsUpper(word[0])) return false;
 			return next < caret;
+		}
+
+		/// <summary>
+		/// <para>是否是控制流语句的关键字</para>
+		/// <para>这些关键字后面跟着圆括号时是语句的头部（头部中可以有变量声明）</para>
+		/// </summary>
+		private static bool IsControlHeaderKeyword(string word)
+		{
+			if (string.IsNullOrEmpty(word)) return false;
+			switch (word)
+			{
+				case "foreach":
+				case "for":
+				case "while":
+				case "if":
+				case "switch":
+				case "catch":
+				case "using":
+				case "lock":
+				case "fixed":
+					return true;
+				default:
+					return false;
+			}
+		}
+
+		/// <summary>
+		/// <para>查找与左圆括号配对的右圆括号</para>
+		/// <para>没有找到时返回 -1</para>
+		/// </summary>
+		private static int FindMatchingParen(string text, int open, int limit)
+		{
+			int depth = 0;
+			int max = Math.Min(limit, text.Length);
+			for (int i = open; i < max; i++)
+			{
+				char c = text[i];
+				if (c == '\'' || c == '"')
+				{
+					i = SkipLiteral(text, i) - 1;
+					continue;
+				}
+				if (c == '(') depth++;
+				else if (c == ')')
+				{
+					depth--;
+					if (depth == 0) return i;
+				}
+			}
+			return -1;
+		}
+
+		/// <summary>
+		/// <para>跳过字符串（"..."）或字符（'...'）字面量</para>
+		/// <para>返回字面量结束之后的位置</para>
+		/// </summary>
+		private static int SkipLiteral(string text, int start)
+		{
+			char quote = text[start];
+			int i = start + 1;
+			while (i < text.Length)
+			{
+				char c = text[i];
+				if (c == '\\')
+				{
+					i += 2;
+					continue;
+				}
+				if (c == quote) return i + 1;
+				i++;
+			}
+			return text.Length;
 		}
 
 		/// <summary>

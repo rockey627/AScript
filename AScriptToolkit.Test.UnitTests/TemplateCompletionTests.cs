@@ -868,6 +868,30 @@ var q = list.As.Where(a=>a>0);
 		}
 
 		[TestMethod]
+		public void Test30_foreach()
+		{
+			string text = "@foreach(var a in s";
+			var document = TemplateDocument.Parse(text);
+			int caret = text.Length;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(result.Items.Count > 0, "没有补全列表");
+		}
+
+		[TestMethod]
+		public void 语句中定义变量时不提供补全()
+		{
+			// 语句级的变量声明（Order o = ...）仍然不弹出补全列表
+			string text = "@{ Order o";
+			var document = TemplateDocument.Parse(text);
+
+			var result = TemplateCompletionEngine.GetCompletions(document, text.Length);
+
+			Assert.AreEqual(0, result.Items.Count, "定义变量时不应该有补全列表");
+		}
+
+		[TestMethod]
 		public void 光标在脚本内容起始处仍然提供补全()
 		{
 			// 光标紧跟在 @{ 之后，属于脚本内容，应该有补全列表
