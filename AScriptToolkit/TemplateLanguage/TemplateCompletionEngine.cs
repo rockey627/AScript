@@ -82,6 +82,19 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>指定位置是否提供智能提示</para>
+		/// <para>光标必须落在脚本内容之内，落在 @{、} 这些标记上时不提供智能提示</para>
+		/// </summary>
+		/// <param name="region">模板区域</param>
+		/// <param name="caret">光标位置（文档偏移）</param>
+		/// <returns></returns>
+		public static bool CanComplete(TemplateRegion region, int caret)
+		{
+			if (!CanComplete(region)) return false;
+			return caret >= region.ContentStart && caret <= region.ContentEnd;
+		}
+
+		/// <summary>
 		/// 获取指定位置的补全结果
 		/// </summary>
 		/// <param name="document">模板文档</param>
@@ -121,7 +134,7 @@ namespace AScriptToolkit.TemplateLanguage
 			if (caret < 0 || caret > document.Text.Length) return TemplateCompletionResult.Empty;
 
 			var region = document.FindRegion(caret);
-			if (!CanComplete(region)) return TemplateCompletionResult.Empty;
+			if (!CanComplete(region, caret)) return TemplateCompletionResult.Empty;
 
 			// 注释中不提供智能提示
 			if (TemplateScript.IsInComment(document, region, caret)) return TemplateCompletionResult.Empty;

@@ -227,7 +227,8 @@ namespace AScriptToolkit.Editor
 
 			var region = document.FindRegion(caret);
 			// 只有脚本块、脚本行、表达式中才提供智能提示，模板的普通文本中不提供
-			if (!TemplateCompletionEngine.CanComplete(region)) return CompletionStartData.DoesNotParticipateInCompletion;
+			// 光标必须落在脚本内容之内，落在 @{、} 这些标记上时也不提供
+			if (!TemplateCompletionEngine.CanComplete(region, caret)) return CompletionStartData.DoesNotParticipateInCompletion;
 
 			// 记录当前文档所属的项目，用于补全当前项目的命名空间与类型
 			UpdateProjectInfo();

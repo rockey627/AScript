@@ -856,6 +856,43 @@ var q = list.As.Where(a=>a>0);
 		}
 
 		[TestMethod]
+		public void Test29()
+		{
+			string text = "S@{ }";
+			var document = TemplateDocument.Parse(text);
+			int caret = 1;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(result.Items.Count == 0, "不应该有补全列表");
+		}
+
+		[TestMethod]
+		public void 光标在脚本内容起始处仍然提供补全()
+		{
+			// 光标紧跟在 @{ 之后，属于脚本内容，应该有补全列表
+			string text = "@{ }";
+			var document = TemplateDocument.Parse(text);
+			int caret = 2;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(result.Items.Count > 0, "应该有补全列表");
+		}
+
+		[TestMethod]
+		public void Test29_2()
+		{
+			string text = "@{ }";
+			var document = TemplateDocument.Parse(text);
+			int caret = 0;
+
+			var result = TemplateCompletionEngine.GetCompletions(document, caret);
+
+			Assert.IsTrue(result.Items.Count == 0, "不应该有补全列表");
+		}
+
+		[TestMethod]
 		public void 可查询对象上补全的是可查询的扩展方法()
 		{
 			// IQueryable<int> 上补全出的 Where 是 Queryable 的那个
