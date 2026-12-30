@@ -44,10 +44,16 @@ namespace AScriptToolkit.TemplateLanguage
 	{
 		/// <summary>上一个区域结束时是否还在查询表达式中</summary>
 		private bool _inQuery;
+		/// <summary>是否在等待范围变量的名字（from、join 之后）</summary>
+		private bool _expectRangeVariable;
+		/// <summary>是否在等待范围变量之后的 in</summary>
+		private bool _expectIn;
 
 		/// <summary>
 		/// <para>找出脚本中处于查询子句位置的关键字位置</para>
 		/// <para>返回的是关键字在脚本内容中的起始位置</para>
+		/// <para>范围变量之后的 in（from x in list）也是查询语法的关键字，一并返回，</para>
+		/// <para>这样它与 foreach 中的 in 可以区分开</para>
 		/// </summary>
 		/// <param name="script">脚本内容</param>
 		public List<int> FindKeywordPositions(string script)
@@ -60,6 +66,8 @@ namespace AScriptToolkit.TemplateLanguage
 			List<int> statementEnds = FindStatementEnds(script);
 			int endIndex = 0;
 			bool inQuery = _inQuery;
+			bool expectRangeVariable = _expectRangeVariable;
+			bool expectIn = _expectIn;
 
 			for (int i = 0; i < tokens.Count; i++)
 			{
@@ -70,15 +78,40 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					endIndex++;
 					inQuery = false;
+					expectRangeVariable = false;
+					expectIn = false;
 				}
 
 				if (token.Kind != ScriptTokenKind.Identifier && token.Kind != ScriptTokenKind.Keyword) continue;
 
 				string word = script.Substring(token.Start, token.Length);
+				// 成员访问（a.select）不是关键字
+				bool isMemberAccess = IsMemberAccess(script, token.Start);
+
+				// from、join 之后的名字是范围变量
+				if (expectRangeVariable && !isMemberAccess && token.Kind == ScriptTokenKind.Identifier)
+				{
+					expectRangeVariable = false;
+					expectIn = true;
+					continue;
+				}
+
+				// 范围变量之后的 in：查询语法的 in，与 foreach 中的 in 区分开
+				if (expectIn)
+				{
+					expectIn = false;
+					if (!isMemberAccess && string.Equals(word, "in", StringComparison.Ordinal))
+					{
+						result.Add(token.Start);
+						continue;
+					}
+				}
+
 				bool isFrom = string.Equals(word, "from", StringComparison.Ordinal);
+				bool isJoin = string.Equals(word, "join", StringComparison.Ordinal);
 				if (!isFrom && !TemplateLinqQuery.IsLinqKeyword(word)) continue;
 				// 成员访问（a.select）不是关键字
-				if (IsMemberAccess(script, token.Start)) continue;
+				if (isMemberAccess) continue;
 
 				if (!inQuery)
 				{
@@ -87,6 +120,13 @@ namespace AScriptToolkit.TemplateLanguage
 					inQuery = true;
 				}
 				result.Add(token.Start);
+
+				// from、join 之后是范围变量
+				if (isFrom || isJoin)
+				{
+					expectRangeVariable = true;
+					expectIn = false;
+				}
 			}
 
 			// 区域末尾的分号同样结束查询表达式
@@ -94,9 +134,13 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				endIndex++;
 				inQuery = false;
+				expectRangeVariable = false;
+				expectIn = false;
 			}
 
 			_inQuery = inQuery;
+			_expectRangeVariable = expectRangeVariable;
+			_expectIn = expectIn;
 			return result;
 		}
 

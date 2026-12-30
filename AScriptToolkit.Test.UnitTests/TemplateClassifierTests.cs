@@ -64,6 +64,30 @@ namespace AScriptToolkit.Test.UnitTests
 		}
 
 		[TestMethod]
+		public void 查询表达式中范围变量之后的in按关键字着色()
+		{
+			string text = "@{ var r = from x in list where x > 1 select x; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("Keyword", KindAt(document, text.IndexOf("x in list") + 2, 2));
+		}
+
+		[TestMethod]
+		public void join子句中范围变量之后的in按关键字着色()
+		{
+			string text = "@{ var r = from a in list join b in other on a.Id equals b.Id select a; }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("Keyword", KindAt(document, text.IndexOf("b in other") + 2, 2));
+		}
+
+		[TestMethod]
+		public void foreach中的in仍按控制流关键字着色()
+		{
+			string text = "@{ foreach (var x in list) { } }";
+			var document = TemplateDocument.Parse(text);
+			Assert.AreEqual("ControlKeyword", KindAt(document, text.IndexOf("x in list") + 2, 2));
+		}
+
+		[TestMethod]
 		public void 控制流关键字按控制流关键字着色()
 		{
 			string text = "@{ if (a) { b = 1; } }";
@@ -230,6 +254,20 @@ Sys }";
 			string text = "@{ var DateTime = 1; var t = DateTime; }";
 			var document = TemplateDocument.Parse(text);
 			Assert.AreEqual("LocalVariable", KindOf(document, "DateTime", 2));
+		}
+
+		/// <summary>
+		/// <para>指定位置的着色分类</para>
+		/// <para>按位置查找，避免按单词查找时把 join 单词里的 in 也算进去</para>
+		/// </summary>
+		private static string KindAt(TemplateDocument document, int position, int length)
+		{
+			var spans = TemplateClassifier.GetClassifications(document);
+			foreach (var span in spans)
+			{
+				if (span.Start == position && span.Length == length) return span.Kind.ToString();
+			}
+			return "<none>";
 		}
 	}
 }
