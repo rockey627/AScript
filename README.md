@@ -27,16 +27,20 @@ QQ交流群：1124393316
 
 ## 介绍
 
-C#动态脚本解析、编译、执行引擎；ATemplate模板引擎。
+三大功能：
+1. AScript脚本引擎
+2. ATemplate模板引擎
+3. A3模板
+
+安装：`install-package AScript`
+
+## AScript脚本引擎
 
 * 支持注入变量
 * 支持定义变量
 * 支持注入函数
 * 支持定义函数
 * 支持注入类型
-* 支持LINQ语法、Lambda表达式
-* 支持元组类型、匿名类型、动态类型
-* 支持事件处理
 * 支持异步
 * 支持16进制整数表示：0x0A
 * 支持多语句：用分号分隔多条语句
@@ -83,18 +87,6 @@ script.Eval("sum(10,20)"); // 如果RewriteFunctions为false，则抛异常函�
 var sum = script.Context.GetFunc<int, int, int>("sum");
 int result = sum(10, 20);
 ```
-
-## 安装
-
-`install-package AScript`
-
-## 使用说明
-
-* 命名空间：`using AScript;`
-* 已内置C#常用数据类型：`int/bool/string/long/double/DateTime`等
-* 已内置Convert数据转换方法：`'12'.ToInt32()`等同于`ToInt32('12')`或者`Convert.ToInt32('12')`
-* 已内置Enumerable扩展方法：`list.Where(a=>xxx).Select(a=>new { xxx })`
-* 已内置Queryable扩展方法：`query.Where(a=>xxx).Select(a=>new { xxx })`
 
 #### 注入类型及类型中的方法
 ```C#
@@ -975,3 +967,28 @@ namespace MyTest.Model
 	}
 }
 ```
+
+## A3模板
+
+支持vs2022和vs2026环境，在【扩展】中搜索`AScriptToolkit`插件，点击安装即可。
+
+对于项目中扩展名为`.as(AScript脚本文件)`和`.a3(A3模板文件)`的文件内容有着色、智能提示、补全列表功能。
+
+A3模板分为`A3运行时文本模板`和`A3文本模板`。
+
+语法与模板引擎语法一致，新增关键字语法：
+* using 命名空间;
+* parameter 参数名 [类型] [=初始值];
+* context 变量名 [类型] [=初始值];
+
+#### A3运行时文本模板
+
+项目右键【添加】->【新建项】窗口中，选择【A3运行时文本模板】，创建一个名为`A3RuntimeTextTemplate1.a3`的文件，其【属性】->【自定义工具】为`A3FilePreprocessor`。
+
+更改文件会自动生成一个`A3RuntimeTextTemplate1.g.cs`源代码文件，编译阶段将模板内容转化为代码形式来生成模板，提高运行时性能。
+
+#### A3文本模板
+
+项目右键【添加】->【新建项】窗口中，选择【A3文本模板】，创建一个名为`A3TextTemplate1.a3`的文件，其【属性】->【自定义工具】为`A3FileGenerator`。
+
+模板中使用`parameter extension = ".html"`参数指定生成文件的扩展名。
