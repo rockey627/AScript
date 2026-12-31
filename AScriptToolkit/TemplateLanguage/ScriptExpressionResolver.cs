@@ -80,6 +80,7 @@ namespace AScriptToolkit.TemplateLanguage
 
 			ScriptTypeReference current = null;
 			bool staticAccess = false;
+			ScriptVariable baseVariable = null;
 
 			// 变量优先于类型：变量名可能与类型名相似
 			bool foundVariable = false;
@@ -89,6 +90,7 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					if (!string.Equals(variable.Name, baseName, StringComparison.Ordinal)) continue;
 					foundVariable = true;
+					baseVariable = variable;
 					current = ScriptTypeReference.FromTypeName(variable.TypeName);
 					break;
 				}
@@ -153,11 +155,48 @@ namespace AScriptToolkit.TemplateLanguage
 					}
 				}
 
+				// 限定符是匿名类型的变量时（@context user = new { Name = "John" }）：
+				// 成员的类型从匿名类型的定义中取
+				ScriptTypeReference anonymousMember = ResolveAnonymousMemberType(baseVariable, current, memberName);
+				if (anonymousMember != null)
+				{
+					current = anonymousMember;
+					staticAccess = false;
+					continue;
+				}
+
 				current = ResolveMemberType(document, current, memberName, staticAccess, namespaces);
 				if (current == null) return null;
 				staticAccess = false;
 			}
 			return current;
+		}
+
+		/// <summary>
+		/// <para>取匿名类型成员的类型</para>
+		/// <para>变量的类型是匿名类型时（例如 @context user = new { Name = "John" }），</para>
+		/// <para>成员的类型从变量自己的匿名类型定义中取</para>
+		/// </summary>
+		/// <param name="variable">限定符的变量</param>
+		/// <param name="owner">限定符的类型</param>
+		/// <param name="memberName">成员名</param>
+		private static ScriptTypeReference ResolveAnonymousMemberType(ScriptVariable variable,
+			ScriptTypeReference owner, string memberName)
+		{
+			if (variable == null || owner == null) return null;
+			if (owner.ClrType != null) return null;
+			if (!ScriptAnonymousTypes.IsAnonymousName(owner.TypeName)) return null;
+			if (string.IsNullOrEmpty(variable.TypeDescription)) return null;
+
+			List<KeyValuePair<string, string>> properties =
+				TemplateAnonymousType.ParseDescriptionProperties(variable.TypeDescription, owner.TypeName);
+			if (properties == null) return null;
+			foreach (KeyValuePair<string, string> property in properties)
+			{
+				if (!string.Equals(property.Key, memberName, StringComparison.Ordinal)) continue;
+				return ScriptTypeReference.FromTypeName(property.Value);
+			}
+			return null;
 		}
 
 		/// <summary>

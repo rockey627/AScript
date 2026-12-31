@@ -2172,14 +2172,14 @@ namespace AScriptToolkit.TemplateLanguage
 				{
 					if (!string.Equals(variable.Name, expression, StringComparison.Ordinal)) continue;
 					// 变量的类型是匿名类型时：补全匿名类型的属性
+					// 变量自己的说明最准确（不同查询中的匿名类型都叫 'a）
 					if (AddAnonymousTypeProperties(items, document, region, visibleVariables,
-						variable.TypeName, caret))
+						variable.TypeName, caret, variable.TypeDescription))
 					{
 						return true;
 					}
 					AddInstanceMembers(items, ScriptTypeReference.FromTypeName(variable.TypeName), visibleNamespaces,
-						TemplateAnonymousType.GetElementDescription(
-							ScriptTypeResolver.GetElementTypeName(variable.TypeName), visibleVariables));
+						GetAnonymousElementDescription(variable, visibleVariables));
 					return true;
 				}
 
@@ -2256,6 +2256,26 @@ namespace AScriptToolkit.TemplateLanguage
 			}
 
 			return false;
+		}
+
+		/// <summary>
+		/// <para>取变量元素类型的补充说明</para>
+		/// <para>元素是匿名类型时（例如 IEnumerable&lt;'a&gt;），给出匿名类型的定义；</para>
+		/// <para>变量自己的说明最准确（不同查询中的匿名类型都叫 'a）</para>
+		/// </summary>
+		/// <param name="variable">变量</param>
+		/// <param name="variables">可见的变量</param>
+		private static string GetAnonymousElementDescription(ScriptVariable variable,
+			IList<ScriptVariable> variables)
+		{
+			string elementTypeName = ScriptTypeResolver.GetElementTypeName(
+				variable == null ? null : variable.TypeName);
+			if (variable != null && !string.IsNullOrEmpty(variable.TypeDescription)
+				&& ScriptAnonymousTypes.IsAnonymousName(elementTypeName))
+			{
+				return variable.TypeDescription;
+			}
+			return TemplateAnonymousType.GetElementDescription(elementTypeName, variables);
 		}
 
 		/// <summary>
@@ -2526,15 +2546,17 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="variables">可见的变量</param>
 		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
 		/// <param name="caret">补全的位置（文档偏移）</param>
+		/// <param name="description">匿名类型的说明（已知时给出，否则按类型名查找）</param>
 		/// <returns>类型不是匿名类型或找不到属性时返回 false</returns>
 		private static bool AddAnonymousTypeProperties(List<TemplateCompletionEntry> items, TemplateDocument document,
-			TemplateRegion region, IList<ScriptVariable> variables, string typeName, int caret)
+			TemplateRegion region, IList<ScriptVariable> variables, string typeName, int caret,
+			string description = null)
 		{
 			if (items == null) return false;
 			if (!ScriptAnonymousTypes.IsAnonymousName(typeName)) return false;
 
 			List<KeyValuePair<string, string>> properties =
-				FindAnonymousTypeProperties(document, region, variables, typeName, caret);
+				FindAnonymousTypeProperties(document, region, variables, typeName, caret, description);
 			if (properties == null || properties.Count == 0) return false;
 
 			foreach (var property in properties)
@@ -2560,9 +2582,18 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="variables">可见的变量</param>
 		/// <param name="typeName">匿名类型的名字（例如 'a）</param>
 		/// <param name="caret">补全的位置（文档偏移）</param>
+		/// <param name="description">匿名类型的说明（已知时给出，否则按类型名查找）</param>
 		private static List<KeyValuePair<string, string>> FindAnonymousTypeProperties(TemplateDocument document,
-			TemplateRegion region, IList<ScriptVariable> variables, string typeName, int caret)
+			TemplateRegion region, IList<ScriptVariable> variables, string typeName, int caret,
+			string description = null)
 		{
+			// 已知的说明最准确（不同查询中的匿名类型都叫 'a，按类型名查会拿到别的查询的）
+			if (!string.IsNullOrEmpty(description))
+			{
+				List<KeyValuePair<string, string>> described =
+					ParseAnonymousDescriptionProperties(description, typeName);
+				if (described != null) return described;
+			}
 			if (variables != null)
 			{
 				foreach (ScriptVariable variable in variables)
