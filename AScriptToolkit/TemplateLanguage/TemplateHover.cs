@@ -160,6 +160,37 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>取变量的补充说明</para>
+		/// <para>foreach 循环变量：同一个名字可以被多个 foreach 声明（例如两个 foreach 都用 a），</para>
+		/// <para>位置处的变量属于最后一次声明的那个，说明按它的集合来取</para>
+		/// </summary>
+		/// <param name="document">模板文档</param>
+		/// <param name="region">脚本区域</param>
+		/// <param name="variables">可见的变量</param>
+		/// <param name="variable">变量</param>
+		/// <param name="position">位置（脚本内容内的偏移）</param>
+		private static string GetVariableTypeDescription(TemplateDocument document, TemplateRegion region,
+			IList<ScriptVariable> variables, ScriptVariable variable, int position)
+		{
+			string typeDescription = variable.TypeDescription;
+			if (variable.ForeachCollection == null) return typeDescription;
+
+			string collection;
+			if (!ScriptVariableScanner.TryGetForeachCollection(document.GetScriptText(region), variable.Name,
+				position, out collection))
+			{
+				collection = variable.ForeachCollection;
+			}
+			foreach (ScriptVariable item in variables)
+			{
+				if (!string.Equals(item.Name, collection, StringComparison.Ordinal)) continue;
+				if (string.IsNullOrEmpty(item.TypeDescription)) break;
+				return item.TypeDescription;
+			}
+			return typeDescription;
+		}
+
+		/// <summary>
 		/// <para>获取脚本关键字（例如 @lang）的说明</para>
 		/// <para>脚本行以 @ 开头，因此模板中写作 @@lang：第一个 @ 是脚本行的标记，@lang 才是关键字</para>
 		/// </summary>
@@ -198,7 +229,10 @@ namespace AScriptToolkit.TemplateLanguage
 			// 此时提示的应该是变量而不是类型
 			// 悬停时扫描整个脚本区域，变量在光标之后声明也能提示；
 			// 之前的脚本块中声明的变量同样可以提示
-			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+			// 按位置解析变量：同一个名字可以被多次声明（例如两个 foreach 都用 a），
+			// 悬停处的变量属于该位置之前最后一次声明的那个
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength,
+				wordStart - region.ContentStart);
 
 			// 带作用域的参数（方法参数、lambda 参数）：参数只在方法体、表达式体内部可见
 			string scopedDescription = GetScopedParameterDescription(document, region, wordStart, word, variables);
@@ -238,7 +272,8 @@ namespace AScriptToolkit.TemplateLanguage
 					region.ContentEnd);
 				if (anonymous != null) return GetAnonymousTypeDescription(document, region, variables, variable, anonymous);
 				// 类型的补充说明（例如 LINQ 查询的元素是匿名类型时的说明）
-				string typeDescription = variable.TypeDescription;
+				string typeDescription = GetVariableTypeDescription(document, region, variables, variable,
+					wordStart - region.ContentStart);
 				if (string.IsNullOrEmpty(typeDescription))
 				{
 					// 类型中包含匿名类型时（例如 List<'a>），给出匿名类型的定义
@@ -678,7 +713,10 @@ namespace AScriptToolkit.TemplateLanguage
 			string expression = GetQualifierExpression(document.Text, wordStart, region.ContentStart);
 			if (string.IsNullOrEmpty(expression)) return null;
 
-			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength);
+			// 按位置解析变量：同一个名字可以被多次声明（例如两个 foreach 都用 a），
+			// 悬停处的限定符属于该位置之前最后一次声明的那个
+			var variables = ScriptVariableScanner.ScanDocument(document, region, region.ContentLength,
+				wordStart - region.ContentStart);
 
 			// 简单的限定符：变量或类型
 			if (expression.IndexOf('(') < 0 && expression.IndexOf('.') < 0)

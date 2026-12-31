@@ -1,10 +1,11 @@
+using AScriptToolkit.TemplateLanguage;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using AScriptToolkit.TemplateLanguage;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Xml.Linq;
 using static AScriptToolkit.Test.UnitTests.TemplateTestHelper;
 
 namespace AScriptToolkit.Test.UnitTests
@@ -1194,8 +1195,11 @@ foreach(var a in q4){
 }
 foreach(var a in q3){ 
 	var ag2 = a.Age3;
+	foreach(var b in q2) {
+		var ag3 = a.Age3 + b.Age2;
+	}
 }
-}";
+a}";
 			var document = TemplateDocument.Parse(text);
 
 			{
@@ -1341,6 +1345,42 @@ foreach(var a in q3){
 				Assert.AreEqual("(局部变量) int ag2", hover.Description);
 			}
 
+			{
+				int position = text.IndexOf("var ag3 = a.Age3 + b.Age2") + 14;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "a.Age3没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Age3");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age3 }");
+			}
+
+			{
+				int position = text.IndexOf("var ag3 = a.Age3 + b.Age2") + 23;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "b.Age2没有悬停提示");
+				Console.WriteLine(hover.Description);
+				StringAssert.Contains(hover.Description, "(属性) int 'a.Age2");
+				StringAssert.Contains(hover.Description, "'a 是 new { int Age2 }");
+			}
+
+			{
+				int position = text.IndexOf("var ag3 = a.Age3 + b.Age2") + 6;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "ag3没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual("(局部变量) int ag3", hover.Description);
+			}
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "a没有补全提示");
+				Assert.IsFalse(HasItem(result, "a"), "不应该有a补全项");
+			}
+
 		}
 
 		[TestMethod]
@@ -1451,6 +1491,224 @@ foreach(var a in q3){
 					// 临时目录删除失败不影响测试结果
 				}
 			}
+		}
+
+		[TestMethod]
+		public void Test25_linq2()
+		{
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
+@{
+	//var b = new JsonDocument();
+	var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+	var r4 = list2.AsQueryable().Where(a=>a.Amount>5 && a.OrderNo=="""");
+	var values = new List<int>();
+	var q2 = from a in list2
+		from b in list2.AsQueryable()
+		left join c in values on b.ProductCount equals c
+		where a.OrderNo == b.OrderNo && a.ProductCount > 3
+		select new { a.OrderNo, b.Amount, c };
+
+	var q3 = from a in q2 select new { X = a.Amount };
+	
+	foreach(var a in q3){
+		var age = a.X;
+		foreach(var b in q2){
+			var x = a.X + b.Amount;
+		}
+	}
+}";
+				var document = TemplateDocument.Parse(text);
+
+				{
+					int position = text.IndexOf("var x = a.X + b.Amount") + 11;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "a.X没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(属性) decimal 'a.X");
+					StringAssert.Contains(hover.Description, "'a 是 new { decimal X }");
+				}
+
+				{
+					int position = text.IndexOf("var x = a.X + b.Amount") + 15;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "b没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(局部变量) 'a b");
+					StringAssert.Contains(hover.Description, "'a 是 new { string OrderNo, decimal Amount, int c }");
+				}
+
+				{
+					int position = text.IndexOf("var x = a.X + b.Amount") + 18;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "b.Amount没有悬停提示");
+					Console.WriteLine(hover.Description);
+					StringAssert.Contains(hover.Description, "(属性) decimal 'a.Amount");
+					StringAssert.Contains(hover.Description, "'a 是 new { string OrderNo, decimal Amount, int c }");
+				}
+
+				{
+					int position = text.IndexOf("var x = a.X + b.Amount") + 5;
+					var hover = TemplateHover.GetHover(document, position);
+
+					Assert.IsNotNull(hover, "x没有悬停提示");
+					Console.WriteLine(hover.Description);
+					Assert.AreEqual("(局部变量) decimal x", hover.Description);
+				}
+
+
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
+			}
+		}
+
+		[TestMethod]
+		public void Test26_scope()
+		{
+			string text = @"@{
+	{
+		var x = 10;
+	}
+x}";
+
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
+		}
+
+		[TestMethod]
+		public void Test26_scope2()
+		{
+			string text = @"@{
+	for(var x=0;x<10;x++){}
+x}";
+
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
+		}
+
+		[TestMethod]
+		public void Test26_scope3()
+		{
+			string text = @"@{
+	var values = new List<int>();
+	foreach(var a in values) {
+		var x = a;
+	}
+x}";
+
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
+		}
+
+		[TestMethod]
+		public void Test26_scope4()
+		{
+			string text = @"@{
+	for(var i=0;i<10;i++){var x=i;}
+x}";
+
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
+		}
+
+		[TestMethod]
+		public void Test26_scope5()
+		{
+			string text = @"@{
+	while(true){var x=10;}
+x}";
+
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
+		}
+
+		[TestMethod]
+		public void Test26_scope6()
+		{
+			string text = @"@{
+	if(true){var x=10;}
+x}";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
+		}
+
+		[TestMethod]
+		public void Test26_scope7()
+		{
+			string text = @"@{
+	if(true) {var y=10;}
+	else {var x = 10;
+var a=20;}
+x}";
+			var document = TemplateDocument.Parse(text);
+
+			{
+				int caret = text.Length - 1;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "x没有补全提示");
+				Assert.IsFalse(HasItem(result, "x"), "不应该有x补全项");
+			}
+
 		}
 
 		[TestMethod]

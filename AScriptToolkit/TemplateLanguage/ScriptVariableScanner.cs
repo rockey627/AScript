@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace AScriptToolkit.TemplateLanguage
@@ -37,6 +38,18 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <para>例如 LINQ 查询的元素是匿名类型时的说明（'a 是 new { int Age }）</para>
 		/// </summary>
 		public string TypeDescription { get; set; }
+
+		/// <summary>
+		/// <para>声明在脚本内容中的位置</para>
+		/// <para>不知道时为 -1</para>
+		/// </summary>
+		public int DeclarationStart { get; set; } = -1;
+
+		/// <summary>
+		/// <para>foreach 循环的集合</para>
+		/// <para>不是 foreach 声明的变量为 null</para>
+		/// </summary>
+		public string ForeachCollection { get; set; }
 
 		public ScriptVariable(string name, string typeName, string description, bool isStatement,
 			ScriptVariableCategory category = ScriptVariableCategory.Local)
@@ -188,10 +201,19 @@ namespace AScriptToolkit.TemplateLanguage
 		/// <param name="document">模板文档</param>
 		/// <param name="currentRegion">当前所在的区域</param>
 		/// <param name="caretInCurrentRegion">光标在当前区域脚本内容中的偏移</param>
-		public static List<ScriptVariable> ScanDocument(TemplateDocument document, TemplateRegion currentRegion, int caretInCurrentRegion)
+		/// <param name="positionCaret">
+		/// <para>按位置解析变量时使用的位置（脚本内容内的偏移）</para>
+		/// <para>同一个名字可以被多次声明（例如两个 foreach 都用 a）时，</para>
+		/// <para>按这个位置决定用哪一个声明；为 -1 时与光标的位置相同</para>
+		/// </param>
+		public static List<ScriptVariable> ScanDocument(TemplateDocument document, TemplateRegion currentRegion,
+			int caretInCurrentRegion, int positionCaret = -1)
 		{
 			var result = ScanStatements(document);
 			if (document == null || currentRegion == null) return result;
+
+			// 按位置解析变量时使用的位置
+			int resolveCaret = positionCaret < 0 ? caretInCurrentRegion : positionCaret;
 
 			foreach (var region in document.Regions)
 			{
@@ -202,7 +224,7 @@ namespace AScriptToolkit.TemplateLanguage
 				string script = document.GetScriptText(region);
 				if (region.Start == currentRegion.Start)
 				{
-					result.AddRange(ScanLocals(script, caretInCurrentRegion));
+					result.AddRange(ScanLocals(script, caretInCurrentRegion, resolveCaret));
 				}
 				else if (region.Start < currentRegion.Start)
 				{
@@ -223,18 +245,19 @@ namespace AScriptToolkit.TemplateLanguage
 					continue;
 				}
 				string script = document.GetScriptText(region);
-				InferTypes(script, result);
+				int regionCaret = region.Start == currentRegion.Start ? resolveCaret : -1;
+				// 推断类型时忽略注释中的内容（注释中的代码不是脚本的一部分）
+				InferTypes(ScriptLexer.MaskComments(script), result);
 				InferExpressionTypes(document, region, script, result);
-				InferForeachElementTypes(script, result);
+				InferForeachElementTypes(script, result, regionCaret);
 				// 类型之间有依赖：foreach 变量的类型要用集合变量的类型，
 				// 集合变量的类型是推断出来的（例如 var q = q1.Where(...)），
 				// 因此再推断一轮，后面的变量才能用上前面变量的类型
 				InferExpressionTypes(document, region, script, result);
-				InferForeachElementTypes(script, result);
+				InferForeachElementTypes(script, result, regionCaret);
 				// 光标所在区域中的 lambda 参数按光标的位置确定类型：
 				// 同名的参数出现在多个 lambda 中时，用光标处可见的那一个
-				InferLambdaParameterTypes(script, result, namespaces,
-					region.Start == currentRegion.Start ? caretInCurrentRegion : -1);
+				InferLambdaParameterTypes(script, result, namespaces, regionCaret);
 			}
 
 			return result;
@@ -550,6 +573,8 @@ namespace AScriptToolkit.TemplateLanguage
 				var replacement = new ScriptVariable(variable.Name, typeName, variable.Description,
 					variable.IsStatement, variable.Category);
 				replacement.TypeDescription = variable.TypeDescription;
+				replacement.DeclarationStart = variable.DeclarationStart;
+				replacement.ForeachCollection = variable.ForeachCollection;
 				variables[i] = replacement;
 				return;
 			}
@@ -580,19 +605,62 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>找出某个位置之前最后一次声明的 foreach 循环变量</para>
+		/// <para>同一个名字可以被多个 foreach 声明（例如两个 foreach 都用 a），</para>
+		/// <para>位置处的变量属于最后一次声明的那个</para>
+		/// </summary>
+		/// <param name="scriptText">脚本内容</param>
+		/// <param name="name">变量的名字</param>
+		/// <param name="position">位置（脚本内容内的偏移）</param>
+		/// <param name="collection">循环的集合</param>
+		/// <returns>找到时返回 true</returns>
+		public static bool TryGetForeachCollection(string scriptText, string name, int position,
+			out string collection)
+		{
+			collection = null;
+			if (string.IsNullOrEmpty(scriptText) || string.IsNullOrEmpty(name)) return false;
+			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
+			foreach (Match match in _foreachRegex.Matches(masked))
+			{
+				if (!string.Equals(match.Groups[2].Value, name, StringComparison.Ordinal)) continue;
+				// 位置之后的声明在位置处还看不到
+				if (match.Index > position) continue;
+				collection = match.Groups[3].Value.Trim();
+			}
+			return !string.IsNullOrEmpty(collection);
+		}
+
+		/// <summary>
 		/// <para>推断 foreach 循环变量的类型</para>
 		/// <para>集合变量的类型是泛型容器时，取它的元素类型作为循环变量的类型</para>
 		/// </summary>
 		/// <param name="scriptText">脚本内容</param>
 		/// <param name="variables">可见的变量（会被就地更新）</param>
-		private static void InferForeachElementTypes(string scriptText, List<ScriptVariable> variables)
+		/// <param name="caret">光标在脚本内容中的位置（不知道时为 -1）</param>
+		private static void InferForeachElementTypes(string scriptText, List<ScriptVariable> variables, int caret)
 		{
 			if (string.IsNullOrEmpty(scriptText) || variables == null || variables.Count == 0) return;
 			string masked = ScriptLexer.MaskStringsAndComments(scriptText);
 
+			// 同一个名字可以被多个 foreach 声明（例如两个 foreach 都用 a），
+			// 光标处可见的是光标之前的最后一个声明
+			var declarations = new Dictionary<string, Match>(StringComparer.Ordinal);
+			var order = new List<string>();
 			foreach (Match match in _foreachRegex.Matches(masked))
 			{
+				// 光标之后的声明在光标处还看不到
+				if (caret >= 0 && match.Index > caret) continue;
+				// 循环变量的作用域是整个 foreach 语句：作用域之外不可见
+				if (caret >= 0 && FindStatementScopeEnd(masked, match.Index + match.Length) < caret) continue;
 				string name = match.Groups[2].Value;
+				if (string.IsNullOrEmpty(name)) continue;
+				if (!declarations.ContainsKey(name)) order.Add(name);
+				declarations[name] = match;
+			}
+
+			foreach (string name in order)
+			{
+				Match match = declarations[name];
 				string collection = match.Groups[3].Value.Trim();
 				if (collection.Length == 0) continue;
 
@@ -618,17 +686,207 @@ namespace AScriptToolkit.TemplateLanguage
 		}
 
 		/// <summary>
+		/// <para>求语句的作用域结束位置</para>
+		/// <para>循环变量（foreach、for）的作用域是整个语句（包含它的代码块），语句之后不可见</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="bodyStart">语句头之后的位置</param>
+		/// <returns>作用域的结束位置，找不到时为内容的末尾</returns>
+		private static int FindStatementScopeEnd(string text, int bodyStart)
+		{
+			if (string.IsNullOrEmpty(text)) return 0;
+			int i = bodyStart;
+			while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+			if (i >= text.Length) return text.Length;
+			// 代码块：作用域到与左括号配对的右括号为止
+			if (text[i] == '{')
+			{
+				int depth = 0;
+				for (int j = i; j < text.Length; j++)
+				{
+					char c = text[j];
+					if (c == '{') depth++;
+					else if (c == '}')
+					{
+						depth--;
+						if (depth == 0) return j;
+					}
+				}
+				return text.Length;
+			}
+			// 不是代码块：作用域到语句结束为止
+			int end = ScriptMethodScanner.FindExpressionEnd(text, i);
+			return end < 0 ? text.Length : end;
+		}
+
+		/// <summary>
+		/// <para>求位置所在的代码块的结束位置</para>
+		/// <para>局部变量的作用域是所在的代码块，代码块之后不可见；</para>
+		/// <para>不在代码块中时作用域到内容末尾</para>
+		/// </summary>
+		/// <param name="blocks">内容中的代码块（每项是起始位置与结束位置）</param>
+		/// <param name="position">位置</param>
+		private static int FindEnclosingBlockEnd(List<int[]> blocks, int position)
+		{
+			if (blocks == null) return int.MaxValue;
+			int end = int.MaxValue;
+			foreach (int[] block in blocks)
+			{
+				if (block[0] >= position) continue;
+				if (block[1] < position) continue;
+				if (block[1] < end) end = block[1];
+			}
+			return end;
+		}
+
+		/// <summary>
+		/// <para>找出内容中的所有代码块</para>
+		/// <para>每项是左括号与右括号的位置</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		private static List<int[]> FindBlocks(string text)
+		{
+			var result = new List<int[]>();
+			if (string.IsNullOrEmpty(text)) return result;
+			var starts = new Stack<int>();
+			for (int i = 0; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '{') starts.Push(i);
+				else if (c == '}' && starts.Count > 0)
+				{
+					result.Add(new[] { starts.Pop(), i });
+				}
+			}
+			return result;
+		}
+
+		/// <summary>
+		/// <para>屏蔽 foreach 的括号部分</para>
+		/// <para>循环变量的声明由 foreach 单独处理，屏蔽之后不会被当成普通的变量声明</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		private static string MaskForeachHeaders(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return text;
+			var sb = new StringBuilder(text);
+			foreach (Match match in _foreachRegex.Matches(text))
+			{
+				int end = match.Index + match.Length;
+				if (end > sb.Length) end = sb.Length;
+				for (int i = match.Index; i < end; i++) sb[i] = ' ';
+			}
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// <para>屏蔽 for 的括号部分</para>
+		/// <para>循环变量的声明由 for 单独处理，屏蔽之后不会被当成普通的变量声明</para>
+		/// <para>（否则 for(var x=0;...) 中的 var x 会被当成块级局部变量，for 之后也可见）</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		private static string MaskForHeaders(string text)
+		{
+			if (string.IsNullOrEmpty(text)) return text;
+			var sb = new StringBuilder(text);
+			int i = 0;
+			while (i < text.Length)
+			{
+				if (!IsKeywordAt(text, i, "for"))
+				{
+					i++;
+					continue;
+				}
+				int open = i + 3;
+				while (open < text.Length && char.IsWhiteSpace(text[open])) open++;
+				if (open >= text.Length || text[open] != '(')
+				{
+					i += 3;
+					continue;
+				}
+				int close = FindMatchingParen(text, open);
+				if (close < 0)
+				{
+					break;
+				}
+				for (int j = i; j <= close && j < sb.Length; j++) sb[j] = ' ';
+				i = close + 1;
+			}
+			return sb.ToString();
+		}
+
+		/// <summary>
+		/// <para>位置处是否是关键字（前后不是标识符字符）</para>
+		/// </summary>
+		/// <param name="text">文本</param>
+		/// <param name="index">位置</param>
+		/// <param name="keyword">关键字</param>
+		private static bool IsKeywordAt(string text, int index, string keyword)
+		{
+			if (index + keyword.Length > text.Length) return false;
+			if (string.Compare(text, index, keyword, 0, keyword.Length, StringComparison.Ordinal) != 0) return false;
+			if (index > 0 && IsIdentifierChar(text[index - 1])) return false;
+			int after = index + keyword.Length;
+			if (after < text.Length && IsIdentifierChar(text[after])) return false;
+			return true;
+		}
+
+		/// <summary>
+		/// <para>求与左括号配对的右括号的位置</para>
+		/// <para>找不到时返回 -1</para>
+		/// </summary>
+		/// <param name="text">文本</param>
+		/// <param name="open">左括号的位置</param>
+		private static int FindMatchingParen(string text, int open)
+		{
+			int depth = 0;
+			for (int i = open; i < text.Length; i++)
+			{
+				char c = text[i];
+				if (c == '(') depth++;
+				else if (c == ')')
+				{
+					depth--;
+					if (depth == 0) return i;
+				}
+			}
+			return -1;
+		}
+
+		/// <summary>
+		/// <para>求 for 语句的作用域结束位置</para>
+		/// <para>循环变量的作用域是整个 for 语句（头部与循环体）</para>
+		/// </summary>
+		/// <param name="text">脚本内容（字符串与注释已经屏蔽）</param>
+		/// <param name="forIndex">for 关键字的位置</param>
+		private static int FindForScopeEnd(string text, int forIndex)
+		{
+			int open = forIndex + 3;
+			while (open < text.Length && char.IsWhiteSpace(text[open])) open++;
+			if (open >= text.Length || text[open] != '(') return FindStatementScopeEnd(text, forIndex);
+			int close = FindMatchingParen(text, open);
+			if (close < 0) return text.Length;
+			return FindStatementScopeEnd(text, close + 1);
+		}
+
+		/// <summary>
 		/// 扫描脚本区域中声明的局部变量
 		/// </summary>
 		/// <param name="scriptText">脚本内容</param>
 		/// <param name="caret">光标位置（脚本内容内的偏移），只扫描该位置之前的声明</param>
-		public static List<ScriptVariable> ScanLocals(string scriptText, int caret)
+		/// <param name="positionCaret">
+		/// <para>按作用域过滤声明时使用的位置（脚本内容内的偏移）</para>
+		/// <para>为 -1 时与光标的位置相同</para>
+		/// </param>
+		public static List<ScriptVariable> ScanLocals(string scriptText, int caret, int positionCaret = -1)
 		{
 			var result = new List<ScriptVariable>();
 			if (string.IsNullOrEmpty(scriptText)) return result;
 
 			int limit = caret < 0 ? scriptText.Length : Math.Min(caret, scriptText.Length);
 			string head = scriptText.Substring(0, limit);
+			// 按作用域过滤声明时使用的位置
+			int position = positionCaret < 0 ? limit : positionCaret;
 
 			// 参数只在方法体（或 lambda 表达式体）内部可见：
 			// 方法体与表达式体的位置需要在完整的内容中计算，因此先处理完整的内容
@@ -640,34 +898,67 @@ namespace AScriptToolkit.TemplateLanguage
 			// 屏蔽之后由下面的参数解析按可见范围重新加入
 			string masked = MaskParameterLists(fullMasked, methods).Substring(0, limit);
 
+			// 声明过的变量名：这些名字是局部变量，不是模板的字段
+			// （不论声明的作用域在哪里，都不是字段）
+			var declaredNames = new HashSet<string>(StringComparer.Ordinal);
+			foreach (Match match in _foreachRegex.Matches(masked))
+			{
+				declaredNames.Add(match.Groups[2].Value);
+			}
+
 			// foreach (var item in list)
 			foreach (Match match in _foreachRegex.Matches(masked))
 			{
+				// 循环变量的作用域是整个 foreach 语句：作用域之外不可见
+				int scopeEnd = FindStatementScopeEnd(fullMasked, match.Index + match.Length);
+				if (position > scopeEnd) continue;
+
 				string typeName = match.Groups[1].Value == "var" ? null : match.Groups[1].Value;
-				result.Add(new ScriptVariable(match.Groups[2].Value, typeName, "foreach 循环变量", false));
+				var variable = new ScriptVariable(match.Groups[2].Value, typeName, "foreach 循环变量", false);
+				variable.DeclarationStart = match.Groups[2].Index;
+				variable.ForeachCollection = match.Groups[3].Value.Trim();
+				result.Add(variable);
 			}
 
+			// foreach 的括号部分屏蔽之后，循环变量不会被当成普通的变量声明
+			string withoutForeach = MaskForeachHeaders(masked);
+			// for 的括号部分屏蔽之后，循环变量不会被当成普通的变量声明
+			string withoutControl = MaskForHeaders(withoutForeach);
+			// 代码块：局部变量的作用域是所在的代码块
+			List<int[]> blocks = FindBlocks(fullMasked);
+
 			// for (int i = 0; ...)
-			foreach (Match match in _forRegex.Matches(masked))
+			foreach (Match match in _forRegex.Matches(withoutForeach))
 			{
+				declaredNames.Add(match.Groups[2].Value);
+				// 循环变量的作用域是整个 for 语句：作用域之外不可见
+				int scopeEnd = FindForScopeEnd(fullMasked, match.Index);
+				if (position > scopeEnd) continue;
+
 				string typeName = match.Groups[1].Value == "var" ? null : match.Groups[1].Value;
 				result.Add(new ScriptVariable(match.Groups[2].Value, typeName, "for 循环变量", false));
 			}
 
 			// var name
-			foreach (Match match in _varRegex.Matches(masked))
+			foreach (Match match in _varRegex.Matches(withoutControl))
 			{
+				declaredNames.Add(match.Groups[1].Value);
+				// 局部变量的作用域是所在的代码块：代码块之后不可见
+				if (position > FindEnclosingBlockEnd(blocks, match.Groups[1].Index)) continue;
 				result.Add(new ScriptVariable(match.Groups[1].Value, null, "局部变量", false));
 			}
 
 			// 初始化器中的「属性名 = 值」是这个对象的属性，不是变量声明，
 			// 因此扫描类型声明时也要把初始化器中的内容屏蔽掉
 			// （否则 Amount = 5m 会被当成「类型 Amount 的变量 t」之类的声明）
-			string withoutInitializers = TemplateObjectInitializer.MaskInitializers(masked);
+			string withoutInitializers = TemplateObjectInitializer.MaskInitializers(withoutControl);
 
 			// Type name
 			foreach (Match match in _typedRegex.Matches(withoutInitializers))
 			{
+				declaredNames.Add(match.Groups[2].Value);
+				// 局部变量的作用域是所在的代码块：代码块之后不可见
+				if (position > FindEnclosingBlockEnd(blocks, match.Groups[2].Index)) continue;
 				result.Add(new ScriptVariable(match.Groups[2].Value, match.Groups[1].Value, "局部变量", false));
 			}
 
@@ -677,6 +968,7 @@ namespace AScriptToolkit.TemplateLanguage
 				if (!method.Contains(limit)) continue;
 				foreach (ScriptVariable parameter in ParseParameters(method))
 				{
+					declaredNames.Add(parameter.Name);
 					result.Add(parameter);
 				}
 			}
@@ -684,6 +976,7 @@ namespace AScriptToolkit.TemplateLanguage
 			// lambda 表达式的参数：参数只在表达式体内部可见
 			foreach (ScriptVariable parameter in ParseLambdaParameters(fullMasked, limit))
 			{
+				declaredNames.Add(parameter.Name);
 				result.Add(parameter);
 			}
 
@@ -694,10 +987,15 @@ namespace AScriptToolkit.TemplateLanguage
 				string name = match.Groups[1].Value;
 				// using、parameter、context 也可能是变量名，因此不排除这三个关键字
 				if (AScriptSymbols.IsKeyword(name) && !IsStatementKeyword(name)) continue;
+				// 已经声明过的名字是局部变量，不是字段
+				// （例如 var x = 1; 中的 x 不能当成字段，否则作用域之外也会出现在补全中）
+				if (declaredNames.Contains(name)) continue;
 				result.Add(new ScriptVariable(name, null, "字段赋值", false, ScriptVariableCategory.Field));
 			}
 
-			return InferTypes(head, Deduplicate(result));
+			// 推断类型时忽略注释中的内容（注释中的代码不是脚本的一部分），
+			// 字符串中的内容要保留（var name = "abc" 的类型是 string）
+			return InferTypes(ScriptLexer.MaskComments(head), Deduplicate(result));
 		}
 
 		/// <summary>
