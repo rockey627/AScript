@@ -8,5 +8,6 @@ dotnet pack ../AScript.Lang.Lua/AScript.Lang.Lua.csproj -c Release -o .
 dotnet pack ../AScript.Lang.Lua.io/AScript.Lang.Lua.io.csproj -c Release -o .
 dotnet pack ../AScript.Lang.Python3/AScript.Lang.Python3.csproj -c Release -o .
 dotnet pack ../AScript.Lang.Sql/AScript.Lang.Sql.csproj -c Release -o .
+dotnet pack ../AScript.Generation/AScript.Generation.csproj -c Release -o .
 dotnet nuget push *.nupkg --skip-duplicate --source https://api.nuget.org/v3/index.json
 pause
