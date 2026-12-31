@@ -1192,6 +1192,9 @@ var q4 = q2.Where(a=>a.Age2>0);
 foreach(var a in q4){ 
 	var age = a.Age2;
 }
+foreach(var a in q3){ 
+	var ag2 = a.Age3;
+}
 }";
 			var document = TemplateDocument.Parse(text);
 
@@ -1286,7 +1289,7 @@ foreach(var a in q4){
 			}
 
 			{
-				int position = text.IndexOf("var a") + 5;
+				int position = text.IndexOf("var a in q4") + 5;
 				var hover = TemplateHover.GetHover(document, position);
 
 				Assert.IsNotNull(hover, "没有悬停提示");
@@ -1314,6 +1317,28 @@ foreach(var a in q4){
 				Assert.IsNotNull(hover, "没有悬停提示");
 				Console.WriteLine(hover.Description);
 				Assert.AreEqual("(局部变量) int age", hover.Description);
+			}
+
+			{
+				int caret = text.IndexOf("var ag2 = a") + 11;
+				var result = TemplateCompletionEngine.GetCompletions(document, caret);
+				Assert.IsTrue(result.Items.Count > 0, "a没有补全提示");
+				Assert.AreEqual("a", result.Items[0].DisplayText);
+				Assert.IsFalse(HasItem(result, "Name"), "不应该有Name补全项");
+				Assert.IsFalse(HasItem(result, "Age2"), "不应该有Age2补全项");
+				Assert.IsFalse(HasItem(result, "Age3"), "不应该有Age2补全项");
+				Console.WriteLine(result.Items[0].Description);
+				StringAssert.Contains(result.Items[0].Description, "(局部变量) 'a a");
+				StringAssert.Contains(result.Items[0].Description, "'a 是 new { int Age3 }");
+			}
+
+			{
+				int position = text.IndexOf("var ag2 = a") + 6;
+				var hover = TemplateHover.GetHover(document, position);
+
+				Assert.IsNotNull(hover, "没有悬停提示");
+				Console.WriteLine(hover.Description);
+				Assert.AreEqual("(局部变量) int ag2", hover.Description);
 			}
 
 		}

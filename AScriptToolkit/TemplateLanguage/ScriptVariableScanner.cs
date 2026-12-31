@@ -268,6 +268,9 @@ namespace AScriptToolkit.TemplateLanguage
 
 				List<string> typeNames = GetLambdaParameterTypeNames(masked, lambda, variables, namespaces,
 					parameters.Count);
+				// lambda 的作用域：从参数列表到表达式体结束
+				int scopeEnd = ScriptMethodScanner.FindBodyEnd(masked, lambda.Index + lambda.Length);
+				if (scopeEnd < 0) scopeEnd = masked.Length;
 				for (int i = 0; i < parameters.Count && i < typeNames.Count; i++)
 				{
 					if (string.IsNullOrEmpty(typeNames[i])) continue;
@@ -276,28 +279,48 @@ namespace AScriptToolkit.TemplateLanguage
 						Name = parameters[i].Name,
 						TypeName = typeNames[i],
 						Start = parameters[i].Start,
+						ScopeStart = lambda.Index,
+						ScopeEnd = scopeEnd,
 					});
-					SetVariableType(variables, parameters[i].Name, typeNames[i]);
 				}
 			}
 
-			if (caret < 0 || candidates.Count == 0) return;
+			if (candidates.Count == 0) return;
 
-			// 光标之前最后一个（也是最内层的）同名参数才是光标处可见的那个
+			if (caret < 0)
+			{
+				// 不知道光标的位置：各个 lambda 的参数类型都按推断结果给出
+				foreach (LambdaParameterType candidate in candidates)
+				{
+					SetVariableType(variables, candidate.Name, candidate.TypeName);
+				}
+				return;
+			}
+
+			// 光标处可见的 lambda 参数：光标在它的作用域之内
+			// （作用域之外时这个参数不可见，不能用它覆盖同名变量的类型，
+			//  例如 foreach(var a in q3) 中的 a 与前面 lambda 中的参数 a 同名）
+			var visible = new List<LambdaParameterType>();
 			var handled = new HashSet<string>(StringComparer.Ordinal);
 			foreach (LambdaParameterType candidate in candidates)
 			{
 				if (!handled.Add(candidate.Name)) continue;
-				LambdaParameterType visible = FindVisibleLambdaParameter(candidates, candidate.Name, caret);
-				if (visible == null) continue;
+				LambdaParameterType found = FindVisibleLambdaParameter(candidates, candidate.Name, caret);
+				if (found == null) continue;
+				visible.Add(found);
+			}
+
+			foreach (LambdaParameterType candidate in visible)
+			{
 				// 覆盖之前推断出来的类型：前面 lambda 中的同名参数不能影响这里
-				SetVariableType(variables, visible.Name, visible.TypeName, true);
+				SetVariableType(variables, candidate.Name, candidate.TypeName, true);
 			}
 		}
 
 		/// <summary>
 		/// <para>找出光标处可见的同名 lambda 参数</para>
-		/// <para>取光标之前最后一个（也是最内层的）那个；光标在所有参数之前时取第一个</para>
+		/// <para>光标要在参数的作用域之内才算可见；</para>
+		/// <para>作用域重叠时取最内层的那个（参数的位置最靠后的）</para>
 		/// </summary>
 		/// <param name="candidates">各个 lambda 中参数的类型</param>
 		/// <param name="name">参数名</param>
@@ -306,16 +329,14 @@ namespace AScriptToolkit.TemplateLanguage
 			string name, int caret)
 		{
 			LambdaParameterType visible = null;
-			LambdaParameterType first = null;
 			foreach (LambdaParameterType candidate in candidates)
 			{
 				if (!string.Equals(candidate.Name, name, StringComparison.Ordinal)) continue;
-				if (first == null) first = candidate;
-				// 光标之后的参数还看不到
-				if (candidate.Start > caret) continue;
+				// 光标不在这个参数的作用域内：它在光标处不可见
+				if (caret < candidate.ScopeStart || caret > candidate.ScopeEnd) continue;
 				if (visible == null || candidate.Start > visible.Start) visible = candidate;
 			}
-			return visible ?? first;
+			return visible;
 		}
 
 		/// <summary>
@@ -772,6 +793,12 @@ namespace AScriptToolkit.TemplateLanguage
 			public string Name { get; set; }
 			public string TypeName { get; set; }
 			public int Start { get; set; }
+
+			/// <summary>作用域的起始位置（参数列表的起始位置）</summary>
+			public int ScopeStart { get; set; }
+
+			/// <summary>作用域的结束位置（表达式体的结束位置）</summary>
+			public int ScopeEnd { get; set; }
 		}
 
 		/// <summary>
