@@ -1777,7 +1777,15 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.Write("\tRender(");
 				_writer.Write(Template.DefaultOptions.ModelVar);
-				_writer.WriteLine(", output);");
+				_writer.Write(", output");
+				foreach (var item in _generator.MethodParameters)
+				{
+					if (item.Key == Template.DefaultOptions.OutputVar) continue;
+					if (item.Key == Template.DefaultOptions.ModelVar) continue;
+					_writer.Write(", ");
+					_writer.Write(item.Key);
+				}
+				_writer.WriteLine(");");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("\treturn output.ToString();");
 				_writer.Write(this.Indentation);
@@ -1820,7 +1828,15 @@ namespace AScript.Generation
 				_writer.Write(this.Indentation);
 				_writer.Write("\t\tRender(");
 				_writer.Write(Template.DefaultOptions.ModelVar);
-				_writer.WriteLine(", output);");
+				_writer.Write(", output");
+				foreach (var item in _generator.MethodParameters)
+				{
+					if (item.Key == Template.DefaultOptions.OutputVar) continue;
+					if (item.Key == Template.DefaultOptions.ModelVar) continue;
+					_writer.Write(", ");
+					_writer.Write(item.Key);
+				}
+				_writer.WriteLine(");");
 				_writer.Write(this.Indentation);
 				_writer.WriteLine("\t}");
 				_writer.Write(this.Indentation);
