@@ -82,8 +82,12 @@ now.ToString('yyyy-MM-dd')+'ok}'
 			var script = new Script();
 			script.Context.SetVar("name", "Tom");
 			var result = script.Translate(s);
-			Console.WriteLine(result);
-			var expected = $"Hello Tom, today is {DateTime.Now.AddDays(1).ToString("yyyy-MM-dd") + "ok}"}" + "hi{aa}" + DateTime.Now.Year;
+			Console.WriteLine(result); 
+			var now = DateTime.Now;
+			{
+				now = now.AddDays(1);
+			}
+			var expected = $"Hello Tom, today is {now.ToString("yyyy-MM-dd") + "ok}"}" + "hi{aa}" + now.Year;
 			Assert.AreEqual(expected, result);
 			Assert.IsNull(script.Context.EvalVar("now"));
 		}
@@ -103,7 +107,11 @@ now.ToString('yyyy-MM-dd')+'ok}'
 			script.Context.SetVar("name", "Tom");
 			var result = script.Translate(s);
 			Console.WriteLine(result);
-			var expected = $"Hello Tom, today is {DateTime.Now.AddDays(1).ToString("yyyy-MM-dd") + "ok}"}" + "hi{aa}" + DateTime.Now.Year;
+			var now = DateTime.Now;
+			{
+				now = now.AddDays(1);
+			}
+			var expected = $"Hello Tom, today is {now.ToString("yyyy-MM-dd") + "ok}"}" + "hi{aa}" + now.Year;
 			Assert.AreEqual(expected, result);
 			Assert.IsNull(script.Context.EvalVar("now"));
 		}
@@ -122,7 +130,11 @@ now.ToString('yyyy-MM-dd')+'ok}'
 			script.Context.SetVar("name", "Tom");
 			var result = script.Translate(s, ECompileMode.All);
 			Console.WriteLine(result);
-			var expected = $"Hello Tom, today is {DateTime.Now.AddDays(1).ToString("yyyy-MM-dd") + "ok}"}" + "hi{aa}" + DateTime.Now.Year;
+			var now = DateTime.Now;
+			{
+				now = now.AddDays(1);
+			}
+			var expected = $"Hello Tom, today is {now.ToString("yyyy-MM-dd") + "ok}"}" + "hi{aa}" + now.Year;
 			Assert.AreEqual(expected, result);
 			Assert.IsNull(script.Context.EvalVar("now"));
 		}

@@ -123,6 +123,11 @@ namespace AScript.Readers
 		/// 包含模板文件的基准目录（相对路径的基准）
 		/// </summary>
 		public string BaseDirectory { get; set; }
+		/// <summary>
+		/// <para>文本长度上限，文本长度超过该值时分成多个记号输出</para>
+		/// <para>0表示不限制（默认）</para>
+		/// </summary>
+		public int MaxTextLengthForToken { get; set; }
 
 		public TemplateTokenReader(ITokenStream stream, bool autoDisposeStream) : base(stream, autoDisposeStream)
 		{
@@ -217,12 +222,21 @@ namespace AScript.Readers
 					{
 						this.CharReader.Read();
 						AppendText(esc.Value);
+						// 文本长度达到上限，先输出已读取的文本
+						if (IsTextLimitReached()) break;
 						c = this.CharReader.Read();
 						continue;
 					}
 				}
 				AppendText(c.Value);
+				// 文本长度达到上限，先输出已读取的文本
+				if (IsTextLimitReached()) break;
 				c = this.CharReader.Read();
+			}
+			if (IsTextLimitReached())
+			{
+				// 文本长度达到上限，先输出已读取的文本，其余文本下次继续读取
+				return BuildWriteStringToken();
 			}
 			if (!c.HasValue)
 			{
@@ -577,6 +591,15 @@ namespace AScript.Readers
 		private static bool IsWhiteSpace(char c)
 		{
 			return c == ' ' || c == '\t' || c == '\r' || c == '\n';
+		}
+
+		/// <summary>
+		/// 已读取的文本长度是否达到上限
+		/// </summary>
+		/// <returns></returns>
+		private bool IsTextLimitReached()
+		{
+			return this.MaxTextLengthForToken > 0 && _buffer.Length >= this.MaxTextLengthForToken;
 		}
 
 		/// <summary>
@@ -1007,12 +1030,21 @@ namespace AScript.Readers
 					{
 						await this.CharReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 						AppendText(esc.Value);
+						// 文本长度达到上限，先输出已读取的文本
+						if (IsTextLimitReached()) break;
 						c = await this.CharReader.ReadAsync(cancellationToken).ConfigureAwait(false);
 						continue;
 					}
 				}
 				AppendText(c.Value);
+				// 文本长度达到上限，先输出已读取的文本
+				if (IsTextLimitReached()) break;
 				c = await this.CharReader.ReadAsync(cancellationToken).ConfigureAwait(false);
+			}
+			if (IsTextLimitReached())
+			{
+				// 文本长度达到上限，先输出已读取的文本，其余文本下次继续读取
+				return BuildWriteStringAsyncToken(cancellationToken);
 			}
 			if (!c.HasValue)
 			{

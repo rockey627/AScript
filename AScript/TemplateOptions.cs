@@ -36,6 +36,11 @@ namespace AScript
 		/// 目录
 		/// </summary>
 		public string BaseDirectory { get; set; }
+		/// <summary>
+		/// <para>文本长度上限，模板中的文本长度超过该值时分成多个记号输出</para>
+		/// <para>0表示不限制</para>
+		/// </summary>
+		public int? MaxTextLengthForToken { get; set; }
 
 		public TemplateOptions() { }
 	}

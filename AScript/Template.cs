@@ -27,6 +27,8 @@ namespace AScript
 			ModelVar = "model",
 			LoadMethod = "load",
 			IncludeMethod = "include",
+			// 每个token的文本长度
+			MaxTextLengthForToken = 255,
 			// 文件版本号默认为文件修改时间
 			CacheVersion = (tpl, cacheKey) => (tpl as FileInfo)?.LastWriteTime.ToFileTimeUtc().ToString()
 		};
@@ -248,6 +250,7 @@ namespace AScript
 				OutputMethod = Method_Output_Write,
 				IncludeMethod = _options?.IncludeMethod ?? DefaultOptions.IncludeMethod,
 				BaseDirectory = _template is FileInfo fi ? fi.DirectoryName : (_options?.BaseDirectory ?? DefaultOptions.BaseDirectory),
+				MaxTextLengthForToken = _options?.MaxTextLengthForToken ?? DefaultOptions.MaxTextLengthForToken ?? 0,
 			};
 			script.Options.Standalone = standalone;
 			// 兼容模板中的异步调用

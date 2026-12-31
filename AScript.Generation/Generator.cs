@@ -17,6 +17,7 @@ namespace AScript.Generation
 		public string ClassName { get; set; }
 		public string MethodName { get; set; }
 		public object MethodReturnType { get; set; }
+		public int? MaxTextLengthForToken { get; set; }
 
 		private readonly HashSet<string> _Using = new HashSet<string>();
 		private readonly Dictionary<string, GenerateVariable> _MethodParameters = new Dictionary<string, GenerateVariable>();
@@ -138,7 +139,8 @@ namespace AScript.Generation
 						OutputVar = Template.DefaultOptions.OutputVar,
 						OutputMethod = Template.Method_Output_Write,
 						IncludeMethod = Template.DefaultOptions.IncludeMethod,
-						BaseDirectory = baseDirectory
+						BaseDirectory = baseDirectory,
+						MaxTextLengthForToken = this.MaxTextLengthForToken ?? Template.DefaultOptions.MaxTextLengthForToken ?? 0
 					}
 				};
 			}

@@ -571,6 +571,92 @@ namespace Test
 			Assert.AreEqual(expected, code);
 		}
 
+		[TestMethod]
+		public void Test10()
+		{
+			string s = @"@using Test.Model;
+@parameter model Test.User;
+@context orders List<Order>  new List<Order>() ;
+@context title string=   ""默认标题""   ;
+@context count int	=	 0;
+@context ratio decimal =0.5m	;
+Hello World!
+Happy New Year!
+订单：${orders.Count}";
+			var generator = new Generator(s, true) { MaxTextLengthForToken = 10 };
+			generator.Namespace = "Test";
+			generator.ClassName = "MyClass";
+			var code = generator.Generate();
+			var expected = @"using System;
+using System.Collections.Generic;
+using System.Linq;
+using Test.Model;
+
+namespace Test
+{
+	public partial class MyClass
+	{
+		public Test.User model { get; private set; }
+		public System.IO.TextWriter output { get; private set; }
+
+		public List<Order> orders { get; set; } = new List<Order>();
+		public string title { get; set; } = ""默认标题"";
+		public int count { get; set; } = 0;
+		public decimal ratio { get; set; } = 0.5m;
+
+		public IDictionary<string, object> Context { get; set; }
+
+		public string Render(Test.User model)
+		{
+			var output = new System.IO.StringWriter();
+			Render(model, output);
+			return output.ToString();
+		}
+
+		public void Render(Test.User model, string outputPath)
+		{
+			using (var output = new System.IO.StreamWriter(outputPath, false, System.Text.Encoding.UTF8))
+			{
+				Render(model, output);
+			}
+		}
+
+		public virtual void Render(Test.User model, System.IO.TextWriter output)
+		{
+			this.model = model;
+			this.output = output;
+			if (this.Context != null)
+			{
+				if (this.Context.TryGetValue(""orders"", out var __orders__))
+				{
+					this.orders = (List<Order>)__orders__;
+				}
+				if (this.Context.TryGetValue(""title"", out var __title__))
+				{
+					this.title = (string)__title__;
+				}
+				if (this.Context.TryGetValue(""count"", out var __count__))
+				{
+					this.count = (int)__count__;
+				}
+				if (this.Context.TryGetValue(""ratio"", out var __ratio__))
+				{
+					this.ratio = (decimal)__ratio__;
+				}
+			}
+
+			output.Write(""Hello Worl"");
+			output.Write(""d!\r\nHappy "");
+			output.Write(""New Year!\r"");
+			output.Write(""\n订单："");
+			output.Write(orders.Count);
+		}
+	}
+}
+";
+			Assert.AreEqual(expected, code);
+		}
+
 		private static string GetExtension(object extObj)
 		{
 			if (extObj is string s)
