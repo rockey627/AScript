@@ -158,6 +158,7 @@ namespace AScriptToolkit.Test.UnitTests
 				+ "	{" + Environment.NewLine
 				+ "		public string OrderNo { get; set; }" + Environment.NewLine
 				+ "		public decimal Amount { get; set; }" + Environment.NewLine
+				+ "		public int ProductCount { get; set; }" + Environment.NewLine
 				+ "	}" + Environment.NewLine
 				+ "}" + Environment.NewLine);
 
@@ -1307,7 +1308,7 @@ foreach(var a in q4){
 			}
 
 			{
-				int position = text.IndexOf("var age = a.") + 6;
+				int position = text.IndexOf("var age = a") + 6;
 				var hover = TemplateHover.GetHover(document, position);
 
 				Assert.IsNotNull(hover, "没有悬停提示");
@@ -1371,6 +1372,59 @@ foreach(var a in q4){
 				Assert.IsTrue(result.Items.Count > 0, "user.没有补全提示");
 				Assert.IsTrue(HasItem(result, "Name"), "补全列表中没有 Name");
 				Assert.IsTrue(HasItem(result, "ToString"), "补全列表中没有 ToString");
+			}
+		}
+
+		[TestMethod]
+		public void Test25_linq()
+		{
+			string directory = CreateSampleProject();
+			try
+			{
+				string text = @"
+@{
+	var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""""}, 
+		new Order{ Amount = 5, OrderNo = """"}
+	};
+	var r4 = list2.AsQueryable().Where(a=>a.Amount>5 && a.OrderNo=="""");
+	var values = new List<int>();
+	var q2 = from a in list2
+		from b in list2.AsQueryable()
+		left join c in values on b.ProductCount equals c
+		where a.OrderNo == b.OrderNo && a.ProductCount > 3
+		select new { a.OrderNo, b.Amount, c };
+
+	var q3 = from a in q2 select new { X = a.Amount };
+	
+	foreach(var a in q3){
+		var age = a.;
+	}
+}";
+				var document = TemplateDocument.Parse(text);
+
+				{
+					int caret = text.IndexOf("var age = a.") + 12;
+					var result = TemplateCompletionEngine.GetCompletions(document, caret);
+					Assert.IsTrue(result.Items.Count > 0, "a.没有补全提示");
+					Assert.IsFalse(HasItem(result, "Amount"), "不应该有Amount补全项");
+					Assert.IsFalse(HasItem(result, "OrderNo"), "不应该有OrderNo补全项");
+					Assert.IsTrue(HasItem(result, "X"), "没有X补全项");
+					Assert.IsTrue(HasItem(result, "ToString"), "没有ToString补全项");
+				}
+
+			}
+			finally
+			{
+				TemplateProjectInfo.ClearCurrentScope();
+				try
+				{
+					if (Directory.Exists(directory)) Directory.Delete(directory, true);
+				}
+				catch (Exception)
+				{
+					// 临时目录删除失败不影响测试结果
+				}
 			}
 		}
 

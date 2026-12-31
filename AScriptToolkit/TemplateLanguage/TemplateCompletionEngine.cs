@@ -143,10 +143,10 @@ namespace AScriptToolkit.TemplateLanguage
 			if (TemplateScript.IsInString(document, region, caret)) return TemplateCompletionResult.Empty;
 
 			string text = document.Text;
-			// 编辑器给出的触发点可能正好落在刚输入的点号上，此时按点号之后的位置计算，
-			// 成员名才会插入到点号后面
+			// 光标位置就是查询位置：光标在点号之前时（var age = a|.Age2），
+			// 用户正在输入的是点号之前的标识符，按普通补全处理；
+			// 刚输入点号的情况由编辑器层（GetEffectiveCaret）把位置挪到点号之后
 			int effectiveCaret = caret;
-			if (caret < text.Length && text[caret] == '.') effectiveCaret = caret + 1;
 
 			// LINQ 查询表达式：from、join、into 之后写的是范围变量的名字，
 			// 名字由用户自己指定，这个位置不弹出补全列表
@@ -2740,11 +2740,6 @@ namespace AScriptToolkit.TemplateLanguage
 			{
 				// 点号正好在标识符的起点（前面没有输入内容）
 				dot = wordStart;
-			}
-			else if (caret < text.Length && text[caret] == '.' && caret > wordStart)
-			{
-				// 点号正好在光标位置：编辑器的触发点可能位于插入的字符之前
-				dot = caret;
 			}
 			if (dot < 0) return false;
 

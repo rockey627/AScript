@@ -226,6 +226,11 @@ namespace AScriptToolkit.TemplateLanguage
 				InferTypes(script, result);
 				InferExpressionTypes(document, region, script, result);
 				InferForeachElementTypes(script, result);
+				// 类型之间有依赖：foreach 变量的类型要用集合变量的类型，
+				// 集合变量的类型是推断出来的（例如 var q = q1.Where(...)），
+				// 因此再推断一轮，后面的变量才能用上前面变量的类型
+				InferExpressionTypes(document, region, script, result);
+				InferForeachElementTypes(script, result);
 				// 光标所在区域中的 lambda 参数按光标的位置确定类型：
 				// 同名的参数出现在多个 lambda 中时，用光标处可见的那一个
 				InferLambdaParameterTypes(script, result, namespaces,
