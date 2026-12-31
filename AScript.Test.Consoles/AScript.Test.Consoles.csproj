@@ -46,6 +46,18 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<None Update="A3RuntimeTextTemplate1.a3">
+		  <Generator>A3FilePreprocessor</Generator>
+		  <LastGenOutput>A3RuntimeTextTemplate1.g.cs</LastGenOutput>
+		</None>
+		<None Update="A3TextTemplate1.a3">
+		  <Generator>A3FileGenerator</Generator>
+		  <LastGenOutput>A3TextTemplate1.html</LastGenOutput>
+		</None>
+		<None Update="A3TextTemplate1.html">
+		  <AutoGen>True</AutoGen>
+		  <DependentUpon>A3TextTemplate1.a3</DependentUpon>
+		</None>
 		<None Update="Benchmarks\ExpressionTest10.txt">
 			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
 		</None>
@@ -114,6 +126,13 @@
 
 	<ItemGroup>
 	  <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <Compile Update="A3RuntimeTextTemplate1.g.cs">
+	    <AutoGen>True</AutoGen>
+	    <DependentUpon>A3RuntimeTextTemplate1.a3</DependentUpon>
+	  </Compile>
 	</ItemGroup>
 
 </Project>

@@ -1,0 +1,108 @@
+@*
+A3运行时文本模板
+编译时由 A3FilePreprocessor 生成运行时代码（.g.cs），模板在运行时渲染：
+var template = new XxxTemplate();
+template.title = "hi";
+template.message = "Hello world!";
+string s = template.Render(new { Name = "Tom" });
+*@
+@parameter model dynamic;
+@parameter exts List<Order>;
+@context title string = "custom title";
+@context message string;
+@context list3 List<Order>;
+@context abc string;
+@{
+	int sum(int a1, int a2) {
+		return a1 + a2;
+	}
+	
+	var encoding = System.Text.Encoding.UTF8;
+	
+	int mul(int b1, int b2) => b1*b2;
+	//var b = new JsonDocument();
+	var now = DateTime.Now;
+	var year = now.Year;
+	var context = sum(1,2);
+	
+	var order2 = new Order{ 
+		Amount = 5m,
+		OrderNo = "",
+		UserName = ""
+	};
+	var o = new{ order2.OrderNo, order2.Amount};
+	var no = o.OrderNo;
+	var no2 = order2.OrderNo;
+	var list2 = new List<Order> { 
+		new Order{Amount=1, OrderNo=""}, 
+		new Order{ Amount = 5, OrderNo = ""}
+	};
+	Console.WriteLine('"abcd".Length');
+	Console.WriteLine("'abcd'.Length");
+	Console.WriteLine("10.ToString()");
+	var r4 = list2.AsQueryable().Where(a=>a.Amount>5 && a.OrderNo=="");
+	var values = new List<int>();
+	var length = "var sl=\"abcd\".Length".Length;
+	
+	var q = from c in list2.AsQueryable()
+			where c.ProductCount > 3
+			orderby c.Amount descending
+			select new { c.OrderNo, c.Amount, Tot=c.Amount };
+	var r5 = q.Where(a=>a.Amount>0);
+	
+	var r2 = q.Select(a=>new {Amount=a.Amount, a.OrderNo});
+	var r3 = list2.Select(a=>new {a.Amount,a.OrderNo});
+	var r6 = from item in q where item.Amount>0m select new {item.Amount, ON=item.OrderNo};
+	
+	var q2 = from a in list2
+		from b in list2.AsQueryable()
+		left join c in values on b.ProductCount equals c
+		where a.OrderNo == b.OrderNo && a.ProductCount > 3
+		select new { a.OrderNo, b.Amount, c };
+
+	var q3 = from a in q2 select new { X = a.Amount };
+	
+	foreach(var a in q3){
+		var age = a.X;
+		var cc = o.OrderNo;
+		foreach(var b in q2){
+			var x = a.X + b.Amount;
+		}
+	}
+
+	foreach(var a in exts){
+		var amount = a.Amount;
+	}
+
+	for(var x1 = 0; x1 < 10; x1++) {
+		for(var i=0;i<10;i++) {
+			var a = x1+i;
+		}
+		
+	}
+
+	{
+		var x2 = 10;
+	
+	}
+	
+}
+<html>
+<head>
+	<title>${title}</title>
+</head>
+<body>
+	<h1>当前日期：${now.ToString("yyyy-MM-dd")}</h1>
+	<p>${model.Name}: ${message}</p>   
+	<div>
+	@* 输出1~10，偶数标记为红色 *@
+	@for(var n=1; n<=10; n++) {
+		@if (n % 2 == 0) {
+		<label style="color:red">${n}</label>
+		@} else {
+		<label>${n}</label>
+		@}
+	@}
+	</div>
+</body>
+</html>
