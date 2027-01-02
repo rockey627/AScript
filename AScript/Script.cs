@@ -62,7 +62,12 @@ namespace AScript
 		/// <summary>
 		/// 
 		/// </summary>
-		public Script() : this(ScriptContext.Create()) { }
+		public Script() : this(new ScriptContext()) { }
+		/// <summary>
+		/// 
+		/// </summary>
+		/// <param name="lang"></param>
+		public Script(object lang) : this(new ScriptContext { Lang = lang }) { }
 		/// <summary>
 		/// 
 		/// </summary>
