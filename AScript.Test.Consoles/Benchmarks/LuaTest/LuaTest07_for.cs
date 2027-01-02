@@ -22,23 +22,24 @@ end
 return total";
 		private static readonly long r = 10001 * 5000;
 
-		static LuaTest07_for()
-		{
-			Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
-		}
+		//static LuaTest07_for()
+		//{
+		//	Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
+		//}
 
 		[Benchmark]
 		public void AScript1()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s);
 			if (result != r) throw new Exception("result error");
 		}
 
+		// 只编译循环语句
 		[Benchmark]
 		public void AScript1_Loop()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, ECompileMode.Loop);
 			if (result != r) throw new Exception("result error");
 		}
@@ -70,7 +71,7 @@ return total";
 		[Benchmark]
 		public void AScript2_Compile()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, ECompileMode.All);
 			if (result != r) throw new Exception("result error");
 		}
@@ -78,7 +79,7 @@ return total";
 		[Benchmark]
 		public void AScript3_Cache()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, -1);
 			if (result != r) throw new Exception("result error");
 		}

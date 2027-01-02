@@ -21,15 +21,15 @@ local c = 6
 return a * (b + 5) * (c-2)";
 		private static readonly long r = 100 * (5 + 5) * (6 - 2);
 
-		static LuaTest02_local()
-		{
-			Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
-		}
+		//static LuaTest02_local()
+		//{
+		//	Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
+		//}
 
 		[Benchmark]
 		public void AScript1()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s);
 			if (result != r) throw new Exception("result error");
 		}
@@ -61,7 +61,7 @@ return a * (b + 5) * (c-2)";
 		[Benchmark]
 		public void AScript2_Compile()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, ECompileMode.All);
 			if (result != r) throw new Exception("result error");
 		}
@@ -69,7 +69,7 @@ return a * (b + 5) * (c-2)";
 		[Benchmark]
 		public void AScript3_Cache()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, -1);
 			if (result != r) throw new Exception("result error");
 		}

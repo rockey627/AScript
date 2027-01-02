@@ -17,15 +17,16 @@ namespace AScript.Test.Consoles.Benchmarks.LuaTest
 		private static readonly string s = "return 100 * (5 + 5) * (6-2)";
 		private static readonly long r = 100 * (5 + 5) * (6 - 2);
 
-		static LuaTest01_const()
-		{
-			Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
-		}
+		//static LuaTest01_const()
+		//{
+		//	Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
+		//}
 
+		// AScript解释模式
 		[Benchmark]
 		public void AScript1()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s);
 			if (result != r) throw new Exception("result error");
 		}
@@ -68,18 +69,20 @@ namespace AScript.Test.Consoles.Benchmarks.LuaTest
 			if (result != r) throw new Exception("result error");
 		}
 
+		// AScript编译模式
 		[Benchmark]
 		public void AScript2_Compile()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, ECompileMode.All);
 			if (result != r) throw new Exception("result error");
 		}
 
+		// AScript缓存模式
 		[Benchmark]
 		public void AScript3_Cache()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, -1);
 			if (result != r) throw new Exception("result error");
 		}

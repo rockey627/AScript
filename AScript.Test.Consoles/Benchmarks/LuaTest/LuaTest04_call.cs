@@ -17,15 +17,15 @@ namespace AScript.Test.Consoles.Benchmarks.LuaTest
 		private static readonly string s = @"return sum(5, 8)";
 		private static readonly long r = 13;
 
-		static LuaTest04_call()
-		{
-			Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
-		}
+		//static LuaTest04_call()
+		//{
+		//	Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
+		//}
 
 		[Benchmark]
 		public void AScript1()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			script.Context.AddFunc<long, long, long>("sum", (a, b) => a + b);
 			var result = script.Eval<long>(s);
 			if (result != r) throw new Exception("result error");
@@ -67,7 +67,7 @@ namespace AScript.Test.Consoles.Benchmarks.LuaTest
 		[Benchmark]
 		public void AScript2_Compile()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			script.Context.AddFunc<long, long, long>("sum", (a, b) => a + b);
 			var result = script.Eval<long>(s, ECompileMode.All);
 			if (result != r) throw new Exception("result error");
@@ -76,7 +76,7 @@ namespace AScript.Test.Consoles.Benchmarks.LuaTest
 		[Benchmark]
 		public void AScript3_Cache()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			script.Context.AddFunc<long, long, long>("sum", (a, b) => a + b);
 			var result = script.Eval<long>(s, -1);
 			if (result != r) throw new Exception("result error");

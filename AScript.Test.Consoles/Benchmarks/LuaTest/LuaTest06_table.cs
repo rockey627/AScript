@@ -40,15 +40,15 @@ local person1 = Person:new('Alice', 30)
 return person1:introduce()";
 		private static readonly string r = "My name is Alice and I am 30 years old.";
 
-		static LuaTest06_table()
-		{
-			Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
-		}
+		//static LuaTest06_table()
+		//{
+		//	Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
+		//}
 
 		[Benchmark]
 		public void AScript1()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<string>(s);
 			if (result != r) throw new Exception("result error");
 		}
@@ -89,7 +89,7 @@ return person1:introduce()";
 		[Benchmark]
 		public void AScript2_Compile()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<string>(s, ECompileMode.All);
 			if (result != r) throw new Exception("result error");
 		}
@@ -97,7 +97,7 @@ return person1:introduce()";
 		[Benchmark]
 		public void AScript3_Cache()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<string>(s, -1);
 			if (result != r) throw new Exception("result error");
 		}

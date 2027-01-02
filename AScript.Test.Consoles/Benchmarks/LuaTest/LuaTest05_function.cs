@@ -24,15 +24,15 @@ end
 return factorial(5)";
 		private static readonly long r = 5 * 4 * 3 * 2 * 1;
 
-		static LuaTest05_function()
-		{
-			Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
-		}
+		//static LuaTest05_function()
+		//{
+		//	Script.Langs.Set("lua", LuaLang.Instance, setDefault: true);
+		//}
 
 		[Benchmark]
 		public void AScript1()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s);
 			if (result != r) throw new Exception("result error");
 		}
@@ -64,7 +64,7 @@ return factorial(5)";
 		[Benchmark]
 		public void AScript2_Compile()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, ECompileMode.All);
 			if (result != r) throw new Exception("result error");
 		}
@@ -72,7 +72,7 @@ return factorial(5)";
 		[Benchmark]
 		public void AScript3_Cache()
 		{
-			var script = new Script();
+			var script = new Script(LuaLang.Instance);
 			var result = script.Eval<long>(s, -1);
 			if (result != r) throw new Exception("result error");
 		}
